@@ -205,3 +205,57 @@ test('entered times are read as Denver and stored with that zone', () => {
   assert.equal(byKey['2026-12-02'].events.length, 0);
   assert.equal(model.eventFromDenverFields({ start: '2026-12-01T09:00:00Z', end: '2026-12-01T10:00:00Z' }), null);
 });
+
+test('colors follow the category, then a keyword, then a stable hash', () => {
+  const podcast = model.toneForEvent({ category: 'podcast', title: 'Pay the bill' });
+  assert.equal(podcast.tone, 'podcast');
+  assert.equal(podcast.label, 'Podcast');
+  assert.equal(model.toneForEvent({ category: 'podcasts', title: 'Show' }).key, 'podcast');
+
+  const church = model.toneForEvent({ category: 'church', title: 'Office hours' });
+  assert.equal(church.tone, 'church');
+  assert.equal(church.label, 'Church');
+
+  const fromTitle = model.toneForEvent({ category: 'general', title: 'Pay the electric bill', source: 'sample' });
+  assert.equal(fromTitle.tone, 'bills');
+  assert.equal(fromTitle.label, 'Bills');
+
+  const fromSource = model.toneForEvent({ category: 'general', title: 'Weekly hold', source: 'church-bot' });
+  assert.equal(fromSource.tone, 'church');
+
+  const plain = model.toneForEvent({ category: 'general', title: 'Hold', source: 'sample' });
+  assert.equal(plain.tone, 'general');
+
+  const soccer = model.toneForEvent({ category: 'soccer', title: 'Practice' });
+  const again = model.toneForEvent({ category: 'soccer', title: 'Match' });
+  assert.equal(soccer.tone, again.tone);
+  assert.equal(soccer.label, 'Soccer');
+  assert.notEqual(soccer.tone, 'general');
+
+  const legend = model.legendEntries([
+    { category: 'work', title: 'Standup', status: 'confirmed' },
+    { category: 'podcast', title: 'Recording', status: 'confirmed' },
+    { category: 'podcasts', title: 'Second show', status: 'tentative' },
+    { category: 'church', title: 'Service', status: 'cancelled' },
+    { category: 'general', title: 'Pay the electric bill', status: 'confirmed' }
+  ]);
+  assert.deepEqual(legend.map((item) => item.label), ['Podcast', 'Work', 'Bills']);
+});
+
+test('month cells carry the event tone', () => {
+  const event = {
+    id: 'show',
+    title: 'Demo podcast',
+    starts_at: at('2026-12-03 09:00', 'America/Denver'),
+    ends_at: at('2026-12-03 10:00', 'America/Denver'),
+    tz: 'America/Denver',
+    all_day: false,
+    category: 'podcast',
+    status: 'confirmed'
+  };
+  const grid = model.monthGrid(2026, 12, 'America/Denver', [event], AFTER);
+  const cell = grid.cells.find((item) => item.key === '2026-12-03');
+  assert.equal(cell.events[0].tone, 'podcast');
+  assert.equal(cell.events[0].categoryLabel, 'Podcast');
+  assert.equal(cell.events[0].title, 'Demo podcast');
+});

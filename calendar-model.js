@@ -302,11 +302,16 @@
         day: date.day,
         inMonth,
         isToday: key === today,
-        events: dayEvents.map((event) => ({
-          id: String(event.id),
-          title: String(event.title || 'Untitled'),
-          overlap: overlaps.has(String(event.id))
-        }))
+        events: dayEvents.map((event) => {
+          const tone = toneForEvent(event);
+          return {
+            id: String(event.id),
+            title: String(event.title || 'Untitled'),
+            overlap: overlaps.has(String(event.id)),
+            tone: tone.tone,
+            categoryLabel: tone.label
+          };
+        })
       });
     }
     const label = new Intl.DateTimeFormat('en-US', {
@@ -387,6 +392,124 @@
     return 'Times are Mountain Time (MT). Today and each day follow America/Denver.';
   }
 
+  /* Named categories keep a fixed color. A general row can still pick one up
+   * from a keyword in the title, place, or source. Anything else hashes to a
+   * tone so the same category always looks the same. */
+  const TONE_LABELS = {
+    podcast: 'Podcast',
+    interview: 'Interview',
+    church: 'Church',
+    family: 'Family',
+    work: 'Work',
+    bills: 'Bills',
+    planning: 'Planning',
+    health: 'Health',
+    travel: 'Travel',
+    personal: 'Personal',
+    general: 'General'
+  };
+  const NAMED_TONES = {
+    podcast: 'podcast',
+    podcasts: 'podcast',
+    interview: 'interview',
+    interviews: 'interview',
+    church: 'church',
+    worship: 'church',
+    chapel: 'church',
+    parish: 'church',
+    family: 'family',
+    work: 'work',
+    office: 'work',
+    meeting: 'work',
+    meetings: 'work',
+    bill: 'bills',
+    bills: 'bills',
+    payment: 'bills',
+    payments: 'bills',
+    invoice: 'bills',
+    invoices: 'bills',
+    mortgage: 'bills',
+    planning: 'planning',
+    health: 'health',
+    gym: 'health',
+    workout: 'health',
+    fitness: 'health',
+    travel: 'travel',
+    trip: 'travel',
+    flight: 'travel',
+    personal: 'personal',
+    general: 'general'
+  };
+  const KEYWORD_RULES = [
+    ['podcast', /\bpodcasts?\b/i],
+    ['interview', /\binterviews?\b/i],
+    ['church', /\b(church|worship|chapel|parish)\b/i],
+    ['family', /\bfamily\b/i],
+    ['bills', /\b(bills?|payments?|invoices?|mortgage)\b/i],
+    ['work', /\b(work|office|meetings?|standup)\b/i],
+    ['planning', /\bplanning\b/i],
+    ['health', /\b(health|gym|workout|fitness)\b/i],
+    ['travel', /\b(travel|trips?|flights?)\b/i],
+    ['personal', /\bpersonal\b/i]
+  ];
+  const HASH_TONES = ['tide', 'moss', 'dusk', 'copper', 'rose', 'stone'];
+  const TONE_ORDER = ['podcast', 'interview', 'church', 'family', 'work', 'bills', 'planning', 'health', 'travel', 'personal', 'general'].concat(HASH_TONES);
+
+  function labelWords(value) {
+    return String(value || '').replace(/_/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  }
+
+  function hashTone(value) {
+    let hash = 2166136261;
+    const raw = String(value || '');
+    for (let i = 0; i < raw.length; i += 1) {
+      hash ^= raw.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return HASH_TONES[(hash >>> 0) % HASH_TONES.length];
+  }
+
+  function keywordTone(event) {
+    const fields = [event && event.title, event && event.location, event && event.source];
+    for (const field of fields) {
+      const raw = String(field || '');
+      if (!raw) continue;
+      for (const [tone, pattern] of KEYWORD_RULES) {
+        if (pattern.test(raw)) return tone;
+      }
+    }
+    return '';
+  }
+
+  function toneForEvent(event) {
+    const category = String(event && event.category || '').trim().toLowerCase();
+    const named = NAMED_TONES[category];
+    if (named && named !== 'general') {
+      return { key: named, tone: named, label: TONE_LABELS[named] || labelWords(category) };
+    }
+    if (category && category !== 'general') {
+      const tone = hashTone(category);
+      return { key: category, tone, label: labelWords(category) };
+    }
+    const keyword = keywordTone(event || {});
+    if (keyword) return { key: keyword, tone: keyword, label: TONE_LABELS[keyword] };
+    return { key: 'general', tone: 'general', label: TONE_LABELS.general };
+  }
+
+  function legendEntries(events) {
+    const seen = new Map();
+    for (const event of events || []) {
+      if (!event || isCancelled(event)) continue;
+      const tone = toneForEvent(event);
+      if (!seen.has(tone.key)) seen.set(tone.key, tone);
+    }
+    return [...seen.values()].sort((a, b) => {
+      const left = TONE_ORDER.indexOf(a.tone);
+      const right = TONE_ORDER.indexOf(b.tone);
+      return (left === -1 ? 99 : left) - (right === -1 ? 99 : right) || a.label.localeCompare(b.label);
+    });
+  }
+
   function isMissingRelation(error) {
     if (!error) return false;
     const code = String(error.code || '');
@@ -423,6 +546,8 @@
     eventsOnDay,
     monthGrid,
     zoneNote,
+    toneForEvent,
+    legendEntries,
     isMissingRelation,
     safeHttpsUrl
   };

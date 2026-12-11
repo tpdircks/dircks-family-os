@@ -258,6 +258,152 @@
     };
   }
 
+  function langPick(source, lang, ptKeys, enKeys) {
+    const bag = source && typeof source === 'object' ? source : {};
+    const order = lang === 'en' ? enKeys.concat(ptKeys) : ptKeys.concat(enKeys);
+    for (const key of order) {
+      const value = bag[key];
+      if (value == null || value === '') continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+      return value;
+    }
+    return undefined;
+  }
+
+  function asStrings(value) {
+    if (Array.isArray(value)) {
+      return value.filter((item) => item != null && String(item) !== '').map((item) => String(item));
+    }
+    if (typeof value === 'string' && value !== '') return [value];
+    return [];
+  }
+
+  function asObjectList(value) {
+    if (!Array.isArray(value)) return [];
+    return value.filter((item) => item && typeof item === 'object');
+  }
+
+  function textBlocks(value) {
+    if (typeof value === 'string' && value) return [{ label: '', text: value }];
+    if (!Array.isArray(value)) return [];
+    return value.map((item) => {
+      if (typeof item === 'string') return { label: '', text: item };
+      if (!item || typeof item !== 'object') return null;
+      return {
+        label: String(item.label ?? item.title ?? ''),
+        text: String(item.text ?? item.body ?? '')
+      };
+    }).filter((item) => item && (item.label || item.text));
+  }
+
+  function timedBlocks(value) {
+    return asObjectList(value).map((item) => ({
+      when: String(item.when ?? item.time ?? ''),
+      what: String(item.what ?? item.text ?? '')
+    })).filter((item) => item.when || item.what);
+  }
+
+  function aliasTarget(bag, canonical, alts) {
+    if (bag[canonical] != null && bag[canonical] !== '') return;
+    for (const key of alts) {
+      if (bag[key] != null && bag[key] !== '') {
+        bag[canonical] = bag[key];
+        return;
+      }
+    }
+  }
+
+  function targetsView(raw) {
+    const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const targets = {};
+    for (const [key, value] of Object.entries(source)) {
+      if (value == null || value === '' || typeof value === 'object') continue;
+      if (typeof value === 'number') {
+        targets[key] = num(value);
+        continue;
+      }
+      const numeric = num(value);
+      if (typeof value === 'string' && numeric != null && /^[-+]?\d/.test(value.trim())) targets[key] = numeric;
+      else targets[key] = value;
+    }
+    aliasTarget(targets, 'kcal_min', ['kcalMin']);
+    aliasTarget(targets, 'kcal_max', ['kcalMax']);
+    aliasTarget(targets, 'protein_g', ['proteinG']);
+    aliasTarget(targets, 'protein_g_min', ['proteinGMin', 'protein_min_g']);
+    aliasTarget(targets, 'last_meal_by', ['lastMealBy']);
+    aliasTarget(targets, 'dinner_by', ['dinnerBy']);
+    return targets;
+  }
+
+  function shiftISODate(iso, days) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!match) return '';
+    const parsed = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    parsed.setDate(parsed.getDate() + days);
+    return localISODate(parsed);
+  }
+
+  function averageMorningKg(rows, endDate) {
+    const end = String(endDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return null;
+    const start = shiftISODate(end, -6);
+    if (!start) return null;
+    const values = [];
+    for (const row of rows || []) {
+      if (row?.time_of_day !== 'morning') continue;
+      const day = String(row.measured_on || '').slice(0, 10);
+      if (day < start || day > end) continue;
+      const kg = num(row.weight_kg);
+      if (kg == null) continue;
+      values.push(kg);
+    }
+    if (!values.length) return null;
+    const total = values.reduce((sum, value) => sum + value, 0);
+    return Math.round((total / values.length) * 100) / 100;
+  }
+
+  function isCutPlan(plan) {
+    if (!plan) return false;
+    return plan.kind === 'cut_plan' || (plan.targets != null && plan.targets.kcal_min != null);
+  }
+
+  function tipRepeats(tip, plan) {
+    const text = String(tip || '').toLowerCase();
+    if (!text) return false;
+    if ((plan.dayTypes || []).some((day) => day.meals && day.meals.length > 2 && text.includes(String(day.meals).toLowerCase()))) return true;
+    if ((plan.adjustRules || []).some((rule) => rule.length >= 16 && text.includes(rule.toLowerCase().slice(0, 24)))) return true;
+    if ((plan.christmas || []).some((entry) => {
+      const body = String(entry.text || '');
+      if (body.length >= 20 && text.includes(body.toLowerCase().slice(0, 24))) return true;
+      const label = String(entry.label || '');
+      return label.length >= 8 && text.includes(label.toLowerCase());
+    })) return true;
+    if ((plan.swaps || []).some((swap) => {
+      const from = String(swap.from || '');
+      const to = String(swap.to || '');
+      return from.length >= 4 && to.length >= 4 && text.includes(from.toLowerCase()) && text.includes(to.toLowerCase());
+    })) return true;
+    if ((plan.checkins || []).some((check) => {
+      if (check.avg7TargetKg == null) return false;
+      const raw = String(check.avg7TargetKg);
+      const fixed = Number(check.avg7TargetKg).toFixed(1);
+      return text.includes(raw) || text.includes(fixed);
+    })) return true;
+    const groceryHits = ((plan.grocery && plan.grocery.items) || []).filter((item) => {
+      const name = String(item.item || '');
+      return name.length > 3 && text.includes(name.toLowerCase());
+    }).length;
+    if (groceryHits >= 3) return true;
+    if ((plan.dailyHabits || []).some((habit) => habit && text === String(habit).toLowerCase())) return true;
+    return false;
+  }
+
+  function visibleTips(plan) {
+    const tips = plan && Array.isArray(plan.tips) ? plan.tips : [];
+    if (!isCutPlan(plan)) return tips.slice();
+    return tips.filter((tip) => !tipRepeats(tip, plan));
+  }
+
   function planView(plan, lang, now) {
     if (!plan) return null;
     const data = asJson(plan.data, {}) || {};
@@ -275,6 +421,25 @@
     const macros = data.macros && typeof data.macros === 'object' ? data.macros : {};
     const previous = macros.previous && typeof macros.previous === 'object' ? macros.previous : {};
     const hydration = data.hydration && typeof data.hydration === 'object' ? data.hydration : {};
+    const language = lang === 'en' ? 'en' : 'pt';
+    const dayTypes = asObjectList(langPick(data, language, ['day_types', 'dayTypes'], ['day_types', 'dayTypes'])).map((item) => ({
+      code: item.code == null ? '' : String(item.code),
+      meals: String(langPick(item, language, ['meals_pt', 'mealsPt'], ['meals_en', 'mealsEn']) || item.meals || ''),
+      kcal: num(item.kcal),
+      proteinG: num(item.protein_g != null ? item.protein_g : item.proteinG)
+    }));
+    const calendar = asObjectList(data.calendar).map((item) => ({
+      date: String(item.date || '').slice(0, 10),
+      dayType: String(item.day_type != null ? item.day_type : (item.dayType != null ? item.dayType : '')),
+      note: String(langPick(item, language, ['note_pt', 'notePt'], ['note_en', 'noteEn']) || item.note || '')
+    }));
+    const today = localISODate(moment);
+    const todayCode = (calendar.find((item) => item.date === today) || {}).dayType || '';
+    const todayType = dayTypes.find((item) => item.code && item.code === todayCode) || null;
+    const grocerySource = data.grocery && typeof data.grocery === 'object' && !Array.isArray(data.grocery) ? data.grocery : {};
+    const weekSource = langPick(grocerySource, language, ['weeks_pt', 'weeksPt'], ['weeks_en', 'weeksEn']);
+    const weeks = asStrings(weekSource != null ? weekSource : grocerySource.weeks);
+    const swapSource = data.swaps_us || data.swapsUs || data.swaps;
     return {
       title: plan.title ? String(plan.title) : '',
       author: data.author ? String(data.author) : '',
@@ -312,7 +477,35 @@
         timing: item?.timing == null ? '' : String(item.timing),
         note: pickLang(item, lang, 'note_pt', 'note_en')
       })),
-      tips: (Array.isArray(data.tips) ? data.tips : []).map((tip) => pickLang(tip, lang, 'pt', 'en')).filter(Boolean)
+      tips: (Array.isArray(data.tips) ? data.tips : []).map((tip) => pickLang(tip, lang, 'pt', 'en')).filter(Boolean),
+      kind: data.kind == null ? '' : String(data.kind),
+      startsOn: String(data.starts_on || data.startsOn || '').slice(0, 10),
+      endsOn: String(data.ends_on || data.endsOn || '').slice(0, 10),
+      targets: targetsView(data.targets),
+      checkins: asObjectList(data.checkins).map((item) => ({
+        date: String(item.date || '').slice(0, 10),
+        avg7TargetKg: num(item.avg7_target_kg != null ? item.avg7_target_kg : (item.avg7TargetKg != null ? item.avg7TargetKg : item.avg_7_target_kg)),
+        measureWaist: isReferenceFlag(item.measure_waist) || isReferenceFlag(item.measureWaist)
+      })),
+      adjustRules: asStrings(langPick(data, language, ['adjust_rules_pt', 'adjustRules_pt', 'adjustRulesPt'], ['adjust_rules_en', 'adjustRules_en', 'adjustRulesEn'])),
+      dayTypes,
+      calendar,
+      todayType,
+      christmas: textBlocks(langPick(data, language, ['christmas_pt', 'christmasPt'], ['christmas_en', 'christmasEn'])),
+      sampleDay: timedBlocks(langPick(data, language, ['sample_day_pt', 'sampleDay_pt', 'sampleDayPt'], ['sample_day_en', 'sampleDay_en', 'sampleDayEn'])),
+      dailyHabits: asStrings(langPick(data, language, ['daily_habits_pt', 'dailyHabits_pt', 'dailyHabitsPt'], ['daily_habits_en', 'dailyHabits_en', 'dailyHabitsEn'])),
+      grocery: {
+        weeks,
+        items: asObjectList(grocerySource.items).map((item) => ({
+          item: String(langPick(item, language, ['item_pt', 'itemPt'], ['item_en', 'itemEn']) || ''),
+          week1: String(langPick(item, language, ['week1_pt', 'week1Pt'], ['week1_en', 'week1En']) || ''),
+          week2: String(langPick(item, language, ['week2_pt', 'week2Pt'], ['week2_en', 'week2En']) || '')
+        }))
+      },
+      swaps: asObjectList(swapSource).map((item) => ({
+        from: String(langPick(item, language, ['from_pt', 'fromPt'], ['from_en', 'fromEn']) || ''),
+        to: String(langPick(item, language, ['to_pt', 'toPt'], ['to_en', 'toEn']) || '')
+      }))
     };
   }
 
@@ -398,6 +591,9 @@
     statusTone,
     buildViewModel,
     weighInPayload,
-    localISODate
+    localISODate,
+    averageMorningKg,
+    isCutPlan,
+    visibleTips
   };
 });

@@ -10,7 +10,7 @@
   let token = 0;
   let client = null;
   let cache = null;
-  let lang = 'pt';
+  let lang = 'en';
   let optionPicks = new Map();
   let pendingDeleteId = null;
   let wired = false;
@@ -61,9 +61,9 @@
 
   function savedLang() {
     try {
-      return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'pt';
+      return localStorage.getItem(LANG_KEY) === 'pt' ? 'pt' : 'en';
     } catch (error) {
-      return 'pt';
+      return 'en';
     }
   }
 
@@ -231,7 +231,7 @@
       ? [view.reference.methodLabel, friendlyDate(view.reference.date)].filter(Boolean).join(' · ')
       : (view.assessmentsState === 'ok' ? 'No reference assessment yet' : 'Reference unavailable');
     $('health-countdown').textContent = view.countdown.label;
-    $('health-countdown-meta').textContent = view.countdown.detail;
+    $('health-countdown-meta').textContent = model.isCutPlan(view.plan) ? planCopy().weekly : view.countdown.detail;
   }
 
   function timeLabel(value) {
@@ -395,6 +395,99 @@
     }
   }
 
+  function planCopy() {
+    if (lang === 'en') {
+      return {
+        calories: 'Calories',
+        protein: 'Protein',
+        lastMeal: 'Last meal',
+        minimum: 'minimum',
+        today: 'Today',
+        day: 'Day',
+        starts: 'Starts',
+        ended: 'Plan ended',
+        checkin: 'Check-in',
+        targetAvg: '7-day average target',
+        actualAvg: 'Actual 7-day average',
+        noWeighins: 'No morning weigh-ins',
+        notSet: 'Not set',
+        measureWaist: 'Measure waist',
+        adjustments: 'Adjustments',
+        christmas: 'Christmas plan',
+        grocery: 'Grocery list',
+        item: 'Item',
+        week1: 'Week 1',
+        week2: 'Week 2',
+        utah: 'In Utah swap',
+        habits: 'Daily habits',
+        sample: 'Sample day',
+        weekly: 'Weekly check-in',
+        dinnerBy: 'Dinner by',
+        kcal: 'kcal',
+        to: 'to',
+        planDays: '14-day plan'
+      };
+    }
+    return {
+      calories: 'Calorias',
+      protein: 'Proteína',
+      lastMeal: 'Última refeição',
+      minimum: 'mínimo',
+      today: 'Hoje',
+      day: 'Dia',
+      starts: 'Começa',
+      ended: 'Plano encerrado',
+      checkin: 'Check-in',
+      targetAvg: 'Meta da média de 7 dias',
+      actualAvg: 'Média real de 7 dias',
+      noWeighins: 'Sem pesagens da manhã',
+      notSet: 'Sem valor',
+      measureWaist: 'Medir a cintura',
+      adjustments: 'Ajustes',
+      christmas: 'Plano de Natal',
+      grocery: 'Lista de compras',
+      item: 'Item',
+      week1: 'Semana 1',
+      week2: 'Semana 2',
+      utah: 'Troca em Utah',
+      habits: 'Hábitos diários',
+      sample: 'Dia exemplo',
+      weekly: 'Check-in semanal',
+      dinnerBy: 'Jantar até',
+      kcal: 'kcal',
+      to: 'para',
+      planDays: 'Plano de 14 dias'
+    };
+  }
+
+  function amount(value) {
+    const number = model.num(value);
+    if (number == null) return '';
+    return plainNumber(number, Number.isInteger(number) ? 0 : 1);
+  }
+
+  function clockLabel(value) {
+    const match = String(value || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return value ? String(value) : '';
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours > 23 || minutes > 59) return String(value);
+    if (lang !== 'en') return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    const suffix = hours >= 12 ? 'pm' : 'am';
+    const hour12 = hours % 12 || 12;
+    if (minutes === 0) return `${hour12} ${suffix}`;
+    return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+  }
+
+  function shortWhen(iso) {
+    const day = text(iso).slice(0, 10);
+    const parsed = new Date(`${day}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return day;
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', {
+      weekday: 'short', month: 'short', day: 'numeric'
+    }).format(parsed);
+  }
+
   function paintPlan(view) {
     const body = $('plan-body');
     body.replaceChildren();
@@ -411,14 +504,245 @@
     const plan = view.plan;
     $('plan-title').textContent = plan.title || 'Meal plan';
     if (plan.author) body.append(el('p', 'small muted plan-author', plan.author));
+    const cut = model.isCutPlan(plan);
+    if (cut) {
+      body.append(targetTiles(plan));
+      body.append(dayStrip(plan));
+      const key = dayTypeKey(plan);
+      if (key) body.append(key);
+      const calendar = calendarGrid(plan);
+      if (calendar) body.append(calendar);
+      const checks = checkinBlock(plan, view.weighins ? view.weighins.rows : []);
+      if (checks) body.append(checks);
+      body.append(mealTimeline(plan.meals));
+      for (const block of cutDetails(plan)) body.append(block);
+    }
     if (plan.objective) body.append(paragraph('Objective', plan.objective));
     if (plan.target) body.append(paragraph('Target', plan.target));
     if (plan.frequency) body.append(paragraph('Frequency', plan.frequency));
     if (plan.hydration.min != null || plan.hydration.max != null) body.append(hydrationBlock(plan.hydration));
     if (hasMacros(plan.macros)) body.append(macroBlock(plan.macros));
-    body.append(mealTimeline(plan.meals));
+    if (!cut) body.append(mealTimeline(plan.meals));
     if (plan.supplements.length) body.append(supplementBlock(plan.supplements));
-    if (plan.tips.length) body.append(tipBlock(plan.tips));
+    const tips = model.visibleTips(plan);
+    if (tips.length) body.append(tipBlock(tips));
+  }
+
+  function targetTiles(plan) {
+    const copy = planCopy();
+    const targets = plan.targets || {};
+    const wrap = el('div', 'plan-targets');
+    const min = targets.kcal_min;
+    const max = targets.kcal_max;
+    let kcal = copy.notSet;
+    if (min != null && max != null) kcal = `${amount(min)} to ${amount(max)}`;
+    else if (min != null) kcal = amount(min);
+    else if (max != null) kcal = amount(max);
+    wrap.append(statTile(copy.calories, kcal, copy.kcal));
+    const protein = targets.protein_g;
+    const proteinMin = targets.protein_g_min;
+    let proteinValue = copy.notSet;
+    let proteinNote = '';
+    if (protein != null) {
+      proteinValue = `${amount(protein)} g`;
+      if (proteinMin != null) proteinNote = `${amount(proteinMin)} g ${copy.minimum}`;
+    } else if (proteinMin != null) {
+      proteinValue = `${amount(proteinMin)} g`;
+      proteinNote = copy.minimum;
+    }
+    wrap.append(statTile(copy.protein, proteinValue, proteinNote));
+    const last = targets.last_meal_by;
+    const dinner = targets.dinner_by;
+    const dinnerNote = dinner && dinner !== last ? `${copy.dinnerBy} ${clockLabel(dinner)}` : '';
+    wrap.append(statTile(copy.lastMeal, last ? clockLabel(last) : copy.notSet, dinnerNote));
+    return wrap;
+  }
+
+  function dayStrip(plan) {
+    const copy = planCopy();
+    const strip = el('div', 'day-type-strip');
+    const today = model.localISODate(new Date());
+    const line = el('p', 'strip-line');
+    if (plan.startsOn && today < plan.startsOn) {
+      line.append(el('strong', '', `${copy.starts} ${shortWhen(plan.startsOn)}`));
+    } else if (plan.endsOn && today > plan.endsOn) {
+      line.append(el('strong', '', copy.ended));
+    } else if (plan.todayType && plan.todayType.code) {
+      const type = plan.todayType;
+      line.append(el('strong', '', `${copy.today}: ${copy.day} ${type.code}`));
+      const bits = [];
+      if (type.meals) bits.push(type.meals);
+      if (type.kcal != null) bits.push(`${amount(type.kcal)} kcal`);
+      if (type.proteinG != null) bits.push(`${amount(type.proteinG)} g`);
+      if (bits.length) line.append(el('span', 'strip-detail', bits.join(' · ')));
+    } else {
+      line.append(el('strong', '', copy.today));
+    }
+    strip.append(line);
+    return strip;
+  }
+
+  function dayTypeKey(plan) {
+    if (!plan.dayTypes.length) return null;
+    const row = el('div', 'day-type-key');
+    for (const day of plan.dayTypes) {
+      const current = plan.todayType && plan.todayType.code === day.code;
+      const item = el('div', current ? 'day-type-key-item is-today' : 'day-type-key-item');
+      item.append(el('strong', '', day.code || planCopy().day));
+      const bits = [
+        day.meals,
+        day.kcal != null ? `${amount(day.kcal)} kcal` : '',
+        day.proteinG != null ? `${amount(day.proteinG)} g` : ''
+      ].filter(Boolean);
+      if (bits.length) item.append(el('span', '', bits.join(' · ')));
+      row.append(item);
+    }
+    return row;
+  }
+
+  function calendarGrid(plan) {
+    if (!plan.calendar.length) return null;
+    const today = model.localISODate(new Date());
+    const checkins = new Set(plan.checkins.map((item) => item.date));
+    const grid = el('div', 'plan-cal');
+    grid.setAttribute('role', 'list');
+    grid.setAttribute('aria-label', planCopy().planDays);
+    for (const day of plan.calendar) {
+      const classes = ['plan-cal-day'];
+      if (day.date === today) classes.push('is-today');
+      if (checkins.has(day.date)) classes.push('is-checkin');
+      const cell = el('div', classes.join(' '));
+      cell.setAttribute('role', 'listitem');
+      if (day.date === today) cell.setAttribute('aria-current', 'date');
+      cell.append(el('span', 'plan-cal-date', calWhen(day.date)));
+      cell.append(el('strong', '', day.dayType || ''));
+      if (day.note) cell.append(el('span', 'plan-cal-note', day.note));
+      grid.append(cell);
+    }
+    return grid;
+  }
+
+  function calWhen(iso) {
+    const day = text(iso).slice(0, 10);
+    const parsed = new Date(`${day}T12:00:00`);
+    if (Number.isNaN(parsed.getTime())) return day;
+    const dow = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'pt-BR', { weekday: 'narrow' }).format(parsed);
+    return `${dow} ${parsed.getDate()}`;
+  }
+
+  function checkinBlock(plan, rows) {
+    if (!plan.checkins.length && !plan.adjustRules.length) return null;
+    const copy = planCopy();
+    const block = el('div', 'checkin-block');
+    if (plan.checkins.length) block.append(el('p', 'eyebrow', copy.checkin));
+    for (const check of plan.checkins) {
+      const card = el('article', 'checkin-card');
+      card.append(el('h3', '', friendlyDate(check.date) || check.date || copy.notSet));
+      const stats = el('div', 'checkin-stats');
+      stats.append(statTile(copy.targetAvg, check.avg7TargetKg == null ? copy.notSet : kgText(check.avg7TargetKg)));
+      const actual = model.averageMorningKg(rows, check.date);
+      stats.append(statTile(
+        copy.actualAvg,
+        actual == null ? copy.notSet : kgText(actual),
+        actual == null ? copy.noWeighins : ''
+      ));
+      card.append(stats);
+      if (check.measureWaist) card.append(el('p', 'checkin-waist', copy.measureWaist));
+      block.append(card);
+    }
+    if (plan.adjustRules.length) {
+      const rules = el('div', 'adjust-rules');
+      rules.append(el('p', 'eyebrow', copy.adjustments));
+      const list = el('ul', 'tip-list');
+      for (const rule of plan.adjustRules) list.append(el('li', '', rule));
+      rules.append(list);
+      block.append(rules);
+    }
+    return block;
+  }
+
+  function planDetails(title) {
+    const details = el('details', 'plan-details');
+    details.append(el('summary', '', title));
+    return details;
+  }
+
+  function cutDetails(plan) {
+    const copy = planCopy();
+    const blocks = [];
+    if (plan.christmas.length) {
+      const details = planDetails(copy.christmas);
+      for (const entry of plan.christmas) {
+        const note = el('div', 'plan-note');
+        if (entry.label) note.append(el('strong', '', entry.label));
+        if (entry.text) note.append(el('p', '', entry.text));
+        details.append(note);
+      }
+      blocks.push(details);
+    }
+    if (plan.grocery.items.length) {
+      const details = planDetails(copy.grocery);
+      const wrap = el('div', 'table-wrap');
+      const table = el('table', 'grocery-table');
+      const head = el('thead');
+      const headRow = el('tr');
+      for (const label of [copy.item, plan.grocery.weeks[0] || copy.week1, plan.grocery.weeks[1] || copy.week2]) {
+        const cell = el('th', '', label);
+        cell.scope = 'col';
+        headRow.append(cell);
+      }
+      head.append(headRow);
+      const body = el('tbody');
+      for (const item of plan.grocery.items) {
+        const row = el('tr');
+        row.append(el('td', '', item.item), el('td', '', item.week1), el('td', '', item.week2));
+        body.append(row);
+      }
+      table.append(head, body);
+      wrap.append(table);
+      details.append(wrap);
+      blocks.push(details);
+    }
+    if (plan.swaps.length) {
+      const details = planDetails(copy.utah);
+      const list = el('ul', 'swap-list');
+      for (const swap of plan.swaps) {
+        const row = el('li');
+        if (swap.from) row.append(el('span', 'swap-from', swap.from));
+        row.append(document.createTextNode(swap.from && swap.to ? ` ${copy.to} ` : ''));
+        if (swap.to) row.append(el('span', 'swap-to', swap.to));
+        list.append(row);
+      }
+      details.append(list);
+      blocks.push(details);
+    }
+    if (plan.dailyHabits.length) {
+      const details = planDetails(copy.habits);
+      const list = el('ul', 'habit-list');
+      for (const habit of plan.dailyHabits) {
+        const item = el('li', 'habit-item');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.disabled = true;
+        box.tabIndex = -1;
+        box.setAttribute('aria-hidden', 'true');
+        item.append(box, el('span', '', habit));
+        list.append(item);
+      }
+      details.append(list);
+      blocks.push(details);
+    }
+    if (plan.sampleDay.length) {
+      const details = planDetails(copy.sample);
+      for (const entry of plan.sampleDay) {
+        const note = el('div', 'plan-note');
+        if (entry.when) note.append(el('strong', '', entry.when));
+        if (entry.what) note.append(el('p', '', entry.what));
+        details.append(note);
+      }
+      blocks.push(details);
+    }
+    return blocks;
   }
 
   function paragraph(label, value) {
@@ -886,8 +1210,10 @@
     try { localStorage.setItem(LANG_KEY, lang); } catch (error) { /* storage off */ }
     setLangButtons();
     if (cache) {
-      paintPlan(currentModel());
-      paintComposition(currentModel());
+      const view = currentModel();
+      paintHero(view);
+      paintPlan(view);
+      paintComposition(view);
     }
   }
 

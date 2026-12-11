@@ -472,6 +472,9 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .swatch-other { background: #7d9086; }
 .swatch-spend { width: 14px; height: 2px; border-radius: 1px; background: #143e34; }
 .book-ads-range { margin-top: 14px; }
+@media (min-width: 701px) {
+  #book-editions-card table { min-width: 1120px; }
+}
 @media (max-width: 700px) {
   .calendar-toolbar { flex-wrap: wrap; align-items: center; row-gap: 12px; }
   .calendar-heading { flex: 1 1 100%; }

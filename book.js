@@ -27,6 +27,7 @@
       editions: emptySlice(),
       sales: emptySlice(),
       ads: emptySlice(),
+      editionAds: emptySlice(),
       baselines: emptySlice(),
       payments: emptySlice()
     };
@@ -578,6 +579,16 @@
     host.append(wrap);
   }
 
+  function formatStatUnits(value) {
+    if (value == null) return '—';
+    return formatUnits(value);
+  }
+
+  function formatStatMoney(value) {
+    if (value == null) return '—';
+    return formatUsd(value);
+  }
+
   function paintEditions(editions) {
     const body = $('book-edition-rows');
     if (!body) return;
@@ -585,7 +596,7 @@
     if (!editions || !editions.length) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 7;
+      td.colSpan = 14;
       td.dataset.label = 'Editions';
       td.textContent = 'Editions will show here when they are added.';
       tr.append(td);
@@ -601,6 +612,7 @@
         else td.append(node);
         tr.append(td);
       };
+      const stats = edition.stats || {};
       add('Format', book.formatLabel(edition.format));
       add('Language', book.languageLabel(edition.language));
       add('ASIN', edition.asin || 'Not confirmed yet');
@@ -616,6 +628,13 @@
       } else {
         add('Amazon', 'Not confirmed yet');
       }
+      add('Lifetime', formatStatUnits(stats.lifetimeUnits));
+      add('Last 7', formatStatUnits(stats.last7Units));
+      add('KENP', edition.format === 'kindle' ? formatStatUnits(stats.kenpPages) : '—');
+      add('Royalties', formatStatMoney(stats.royaltiesUsd));
+      add('Ad spend', formatStatMoney(stats.adSpendUsd));
+      add('Orders', formatStatUnits(stats.adOrders));
+      add('ACOS', stats.acos == null ? '—' : formatAcos(stats.acos));
       body.append(tr);
     }
   }
@@ -628,6 +647,8 @@
       salesState: cache.sales.state,
       ads: cache.ads.rows,
       adsState: cache.ads.state,
+      editionAds: cache.editionAds.rows,
+      editionAdsState: cache.editionAds.state,
       baselines: cache.baselines.rows,
       baselineState: cache.baselines.state,
       payments: cache.payments.rows,
@@ -749,6 +770,7 @@
         editions: { rows: [], state: 'missing' },
         sales: { rows: [], state: 'missing' },
         ads: { rows: [], state: 'missing' },
+        editionAds: { rows: [], state: 'missing' },
         baselines: { rows: [], state: 'missing' },
         payments: { rows: [], state: 'missing' }
       };
@@ -761,15 +783,17 @@
     let editions;
     let sales;
     let ads;
+    let editionAds;
     let baselines;
     let payments;
     try {
-      [events, outreachRows, editions, sales, ads, baselines, payments] = await Promise.all([
+      [events, outreachRows, editions, sales, ads, editionAds, baselines, payments] = await Promise.all([
         readRows(api, 'calendar_events', 'id,title,starts_at,ends_at,tz,all_day,category,source,location,link,notes,status'),
         readOutreach(api),
         readAll(api, 'book_editions', 'edition_id,book,format,language,asin,list_price,release_date,ku_enrolled,amazon_url', ['edition_id']),
         readAll(api, 'book_sales_daily', 'sale_date,edition_id,marketplace,kind,units,kenp_pages,royalty_usd,is_preliminary,captured_at', ['sale_date', 'edition_id', 'marketplace', 'kind']),
         readAll(api, 'book_ads_daily', 'ad_date,book,campaign_name,impressions,clicks,spend_usd,ad_sales_usd,ad_orders,captured_at', ['book', 'ad_date', 'campaign_name']),
+        readAll(api, 'book_ads_edition_daily', 'ad_date,book,campaign_name,edition_id,impressions,clicks,spend_usd,ad_sales_usd,ad_orders,captured_at', ['book', 'ad_date', 'campaign_name', 'edition_id']),
         readAll(api, 'book_sales_baselines', 'book,baseline_units,rating,rating_count,updated_at', ['book']),
         readAll(api, 'book_royalty_payments', 'book,paid_on,marketplace,amount,currency,amount_usd,reference,captured_at', ['book', 'paid_on', 'marketplace', 'reference'])
       ]);
@@ -789,7 +813,7 @@
       showError('');
     }
     setStatus('');
-    cache = { events, outreach: outreachRows, editions, sales, ads, baselines, payments };
+    cache = { events, outreach: outreachRows, editions, sales, ads, editionAds, baselines, payments };
     paint(cache);
   }
 

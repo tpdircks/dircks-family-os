@@ -39,13 +39,14 @@
       outreachHeading: 'Outreach'
     }
   ];
-  /* Public catalog. Prices are list prices. The journal ASIN is not confirmed. */
+  /* Fallback catalog when book_editions has not loaded. Prices are list prices.
+   * A non-empty table replaces this list, so a later Kindle translation row is shown. */
   const EDITIONS = [
     { edition_id: 'em-kindle', book: 'elite_mindset', format: 'kindle', language: 'en', asin: 'B0GYWWKXCB', list_price: 6.99, release_date: '2026-04-29', ku_enrolled: true, amazon_url: 'https://www.amazon.com/dp/B0GYWWKXCB' },
-    { edition_id: 'em-paperback', book: 'elite_mindset', format: 'paperback', language: 'en', asin: 'B0H2RWRQGP', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0H2RWRQGP' },
-    { edition_id: 'em-kindle-pt', book: 'elite_mindset', format: 'kindle', language: 'pt', asin: 'B0HQFZZ677', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQFZZ677' },
-    { edition_id: 'em-kindle-es', book: 'elite_mindset', format: 'kindle', language: 'es', asin: 'B0HQR3Q34W', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQR3Q34W' },
-    { edition_id: 'em-journal', book: 'elite_mindset', format: 'journal', language: 'en', asin: null, list_price: null, release_date: null, ku_enrolled: false, amazon_url: null },
+    { edition_id: 'em-paperback', book: 'elite_mindset', format: 'paperback', language: 'en', asin: 'B0H2RWRQGP', list_price: 14.99, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0H2RWRQGP' },
+    { edition_id: 'em-paperback-pt', book: 'elite_mindset', format: 'paperback', language: 'pt', asin: 'B0HQFZZ677', list_price: 14.99, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQFZZ677' },
+    { edition_id: 'em-paperback-es', book: 'elite_mindset', format: 'paperback', language: 'es', asin: 'B0HQR3Q34W', list_price: 14.99, release_date: '2026-11-06', ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQR3Q34W' },
+    { edition_id: 'em-journal', book: 'elite_mindset', format: 'journal', language: 'en', asin: 'B0H2YDC8K1', list_price: 14.99, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0H2YDC8K1' },
     { edition_id: 'son-kindle', book: 'signal_over_noise', format: 'kindle', language: 'en', asin: 'B0HTT6VKPW', list_price: 6.99, release_date: '2026-12-11', ku_enrolled: true, amazon_url: 'https://www.amazon.com/dp/B0HTT6VKPW' },
     { edition_id: 'son-paperback', book: 'signal_over_noise', format: 'paperback', language: 'en', asin: 'B0HV8Y528G', list_price: 14.99, release_date: '2026-12-11', ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HV8Y528G' }
   ];
@@ -387,8 +388,8 @@
     return String(a.editionId).localeCompare(String(b.editionId));
   }
 
-  /* Empty rows use the public catalog. A non-empty list replaces it, so a later
-   * journal ASIN from the database wins without duplicating the static rows. */
+  /* Empty rows use the public catalog. Any non-empty book_editions list replaces
+   * it, including a later em-kindle-pt or em-kindle-es row. */
   function editionsFor(bookId, rows) {
     const wanted = canonicalBook(bookId) || DEFAULT_BOOK_ID;
     const hasRows = Array.isArray(rows) && rows.length > 0;
@@ -535,6 +536,81 @@
     return number;
   }
 
+  function blankEditionStats() {
+    return {
+      lifetimeUnits: null,
+      last7Units: null,
+      kenpPages: null,
+      royaltiesUsd: null,
+      adSpendUsd: null,
+      adOrders: null,
+      acos: null
+    };
+  }
+
+  /* Per-edition sales use the same placed/processed dedupe as the book summary.
+   * Edition ad rows are separate from book_ads_daily and are not added to it.
+   * A null field means there is no data for that cell. */
+  function withEditionStats(editions, sales, editionAds, today, salesKnown) {
+    const day = String(today || '').slice(0, 10);
+    const last7Start = dayUtc(day) ? addDays(day, -6) : '';
+    const stats = new Map(editions.map((edition) => [edition.editionId, blankEditionStats()]));
+    if (salesKnown) {
+      const buckets = new Map();
+      for (const row of rowsForEditions(sales, stats.keys())) {
+        const id = String(row.edition_id).trim();
+        if (!buckets.has(id)) buckets.set(id, []);
+        buckets.get(id).push(row);
+      }
+      for (const edition of editions) {
+        const rows = buckets.get(edition.editionId);
+        if (!rows || !rows.length) continue;
+        let lifetime = 0;
+        let last7 = 0;
+        let kenp = 0;
+        let royalties = 0;
+        for (const row of rows) {
+          const units = asMoney(row.units);
+          const date = String(row.sale_date).slice(0, 10);
+          lifetime += units;
+          kenp += asMoney(row.kenp_pages);
+          royalties += asMoney(row.royalty_usd);
+          if (last7Start && date >= last7Start && date <= day) last7 += units;
+        }
+        const stat = stats.get(edition.editionId);
+        stat.lifetimeUnits = lifetime;
+        stat.last7Units = last7;
+        stat.royaltiesUsd = royalties;
+        if (edition.format === 'kindle') stat.kenpPages = kenp;
+      }
+    }
+    if (Array.isArray(editionAds)) {
+      const buckets = new Map();
+      for (const row of editionAds) {
+        const id = String(row && row.edition_id || '').trim();
+        if (!stats.has(id)) continue;
+        if (!buckets.has(id)) buckets.set(id, []);
+        buckets.get(id).push(row);
+      }
+      for (const [id, rows] of buckets) {
+        if (!rows.length) continue;
+        let spend = 0;
+        let orders = 0;
+        let salesUsd = 0;
+        for (const row of rows) {
+          spend += asMoney(row.spend_usd);
+          orders += asMoney(row.ad_orders);
+          salesUsd += asMoney(row.ad_sales_usd);
+        }
+        const stat = stats.get(id);
+        stat.adSpendUsd = spend;
+        stat.adOrders = orders;
+        stat.acos = salesUsd > 0 ? spend / salesUsd : null;
+      }
+    }
+    return editions.map((edition) => ({ ...edition, stats: stats.get(edition.editionId) }));
+  }
+
   function bookDashboard(bookId, source, today) {
     const src = source || {};
     const salesState = src.salesState || 'missing';
@@ -598,14 +674,28 @@
     }
     const salesKnown = salesState === 'ok';
     const adsKnown = adsState === 'ok';
+    const editionAdsKnown = src.editionAdsState === 'ok';
     const ads = adsReport(bookId, adsKnown ? src.ads : []);
     const chart = salesChart(bookId, {
       editions: editionSource,
       sales: salesKnown ? src.sales : [],
       ads: adsKnown ? src.ads : []
     }, day);
-    return {
+    if (editionAdsKnown) {
+      for (const row of src.editionAds || []) {
+        if (!ids.has(String(row && row.edition_id || '').trim())) continue;
+        captured = laterStamp(captured, row.captured_at);
+      }
+    }
+    const editionsWithStats = withEditionStats(
       editions,
+      salesKnown ? src.sales : [],
+      editionAdsKnown ? (src.editionAds || []) : null,
+      day,
+      salesKnown
+    );
+    return {
+      editions: editionsWithStats,
       salesState,
       adsState,
       baselineState,

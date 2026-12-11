@@ -155,18 +155,26 @@ test('countdown follows the time zone and the launch day', () => {
   assert.equal(done[1].status, 'In 5 days');
 });
 
-test('edition catalog keeps public ASINs and a journal placeholder', () => {
+test('edition catalog lists the paperbacks, journal, and both books', () => {
   const elite = book.editionsFor('elite_mindset');
-  assert.deepEqual(elite.map((row) => row.asin), [
-    'B0GYWWKXCB', 'B0H2RWRQGP', '', 'B0HQFZZ677', 'B0HQR3Q34W'
+  assert.deepEqual(elite.map((row) => [row.editionId, row.format, row.asin]), [
+    ['em-kindle', 'kindle', 'B0GYWWKXCB'],
+    ['em-paperback', 'paperback', 'B0H2RWRQGP'],
+    ['em-journal', 'journal', 'B0H2YDC8K1'],
+    ['em-paperback-pt', 'paperback', 'B0HQFZZ677'],
+    ['em-paperback-es', 'paperback', 'B0HQR3Q34W']
   ]);
-  assert.equal(elite[0].format, 'kindle');
   assert.equal(elite[0].listPrice, 6.99);
   assert.equal(elite[0].kuEnrolled, true);
   assert.equal(elite[0].releaseDate, '2026-04-29');
-  assert.equal(elite[0].amazonUrl, 'https://www.amazon.com/dp/B0GYWWKXCB');
-  assert.equal(elite[2].placeholder, true);
-  assert.equal(elite[2].format, 'journal');
+  assert.equal(elite[1].listPrice, 14.99);
+  assert.equal(elite[2].listPrice, 14.99);
+  assert.equal(elite[2].placeholder, false);
+  assert.equal(elite[2].amazonUrl, 'https://www.amazon.com/dp/B0H2YDC8K1');
+  assert.equal(elite[3].listPrice, 14.99);
+  assert.equal(elite[4].listPrice, 14.99);
+  assert.equal(elite[4].releaseDate, '2026-11-06');
+  assert.equal(elite.some((row) => row.editionId === 'em-kindle-pt'), false);
   assert.equal(book.formatLabel('paperback'), 'Paperback');
   assert.equal(book.languageLabel('pt'), 'Portuguese');
   const signal = book.editionsFor('signal_over_noise');
@@ -178,19 +186,12 @@ test('edition catalog keeps public ASINs and a journal placeholder', () => {
   assert.equal(signal[1].asin, 'B0HV8Y528G');
   assert.equal(signal[1].listPrice, 14.99);
   assert.equal(signal[1].kuEnrolled, false);
-  const replaced = book.editionsFor('elite_mindset', [{
-    edition_id: 'em-journal',
-    book: 'elite_mindset',
-    format: 'journal',
-    language: 'en',
-    asin: 'B0JOURNAL1',
-    list_price: null,
-    ku_enrolled: false
-  }]);
-  assert.equal(replaced.length, 1);
-  assert.equal(replaced[0].asin, 'B0JOURNAL1');
-  assert.equal(replaced[0].amazonUrl, 'https://www.amazon.com/dp/B0JOURNAL1');
-  assert.equal(replaced[0].placeholder, false);
+  const fromTable = book.editionsFor('elite_mindset', [
+    { edition_id: 'em-kindle', book: 'elite_mindset', format: 'kindle', language: 'en', asin: 'B0GYWWKXCB', list_price: 6.99, ku_enrolled: true },
+    { edition_id: 'em-kindle-pt', book: 'elite_mindset', format: 'kindle', language: 'pt', asin: 'B0FAKEPT01', list_price: 6.99, ku_enrolled: true }
+  ]);
+  assert.deepEqual(fromTable.map((row) => row.editionId), ['em-kindle', 'em-kindle-pt']);
+  assert.equal(fromTable[1].format, 'kindle');
 });
 
 test('a processed row hides the placed row for the same order date', () => {
@@ -314,4 +315,82 @@ test('empty KDP storage stays empty without inventing totals', () => {
   const stamped = book.formatCapturedAt('2026-12-11T20:00:00Z', 'America/Denver');
   assert.equal(stamped.includes('2026'), true);
   assert.equal(stamped.includes('Dec'), true);
+  assert.equal(empty.editions[0].stats.lifetimeUnits, null);
+  assert.equal(empty.editions[0].stats.kenpPages, null);
+  assert.equal(empty.editions[0].stats.adSpendUsd, null);
+  assert.equal(empty.editions[1].stats.kenpPages, null);
+});
+
+test('each edition keeps its own sales and ads, apart from campaign totals', () => {
+  const today = '2026-12-11';
+  const editions = [
+    { edition_id: 'em-kindle', book: 'elite_mindset', format: 'kindle', language: 'en', asin: 'B0GYWWKXCB', list_price: 6.99, ku_enrolled: true },
+    { edition_id: 'em-paperback', book: 'elite_mindset', format: 'paperback', language: 'en', asin: 'B0H2RWRQGP', list_price: 14.99, ku_enrolled: false },
+    { edition_id: 'em-kindle-pt', book: 'elite_mindset', format: 'kindle', language: 'pt', asin: 'B0FAKEPT01', list_price: 6.99, ku_enrolled: true }
+  ];
+  const sales = [
+    { sale_date: '2026-12-11', edition_id: 'em-kindle', marketplace: 'Amazon.com', kind: 'processed', units: 4, kenp_pages: 100, royalty_usd: 8 },
+    { sale_date: '2026-12-11', edition_id: 'em-kindle', marketplace: 'Amazon.com', kind: 'placed', units: 9, kenp_pages: 50, royalty_usd: 20 },
+    { sale_date: '2026-12-01', edition_id: 'em-kindle', marketplace: 'Amazon.com', kind: 'processed', units: 2, kenp_pages: 10, royalty_usd: 1 },
+    { sale_date: '2026-12-11', edition_id: 'em-paperback', marketplace: 'Amazon.com', kind: 'placed', units: 3, kenp_pages: 80, royalty_usd: 5 },
+    { sale_date: '2026-12-11', edition_id: 'son-kindle', marketplace: 'Amazon.com', kind: 'processed', units: 6, kenp_pages: 1, royalty_usd: 2 }
+  ];
+  const editionAds = [
+    { ad_date: '2026-12-11', book: 'elite_mindset', campaign_name: 'Sample', edition_id: 'em-kindle', spend_usd: 2, ad_sales_usd: 8, ad_orders: 1 },
+    { ad_date: '2026-12-10', book: 'elite_mindset', campaign_name: 'Sample', edition_id: 'em-kindle', spend_usd: 1, ad_sales_usd: 0, ad_orders: 0 }
+  ];
+  const dashboard = book.bookDashboard('elite_mindset', {
+    editionState: 'ok',
+    editions,
+    salesState: 'ok',
+    sales,
+    adsState: 'ok',
+    ads: [{ ad_date: '2026-12-11', book: 'elite_mindset', campaign_name: 'Sample', spend_usd: 9, ad_sales_usd: 10, ad_orders: 3 }],
+    editionAdsState: 'ok',
+    editionAds,
+    baselineState: 'ok',
+    baselines: [],
+    paymentState: 'ok',
+    payments: []
+  }, today);
+  assert.equal(dashboard.adSpendUsd, 9);
+  assert.equal(dashboard.netUsd, 5);
+  assert.equal(dashboard.trackedUnits, 9);
+  const kindle = dashboard.editions.find((row) => row.editionId === 'em-kindle');
+  assert.equal(kindle.stats.lifetimeUnits, 6);
+  assert.equal(kindle.stats.last7Units, 4);
+  assert.equal(kindle.stats.kenpPages, 110);
+  assert.equal(kindle.stats.royaltiesUsd, 9);
+  assert.equal(kindle.stats.adSpendUsd, 3);
+  assert.equal(kindle.stats.adOrders, 1);
+  assert.equal(kindle.stats.acos, 0.375);
+  const paperback = dashboard.editions.find((row) => row.editionId === 'em-paperback');
+  assert.equal(paperback.stats.lifetimeUnits, 3);
+  assert.equal(paperback.stats.last7Units, 3);
+  assert.equal(paperback.stats.kenpPages, null);
+  assert.equal(paperback.stats.royaltiesUsd, 5);
+  assert.equal(paperback.stats.adSpendUsd, null);
+  assert.equal(paperback.stats.adOrders, null);
+  assert.equal(paperback.stats.acos, null);
+  const portuguese = dashboard.editions.find((row) => row.editionId === 'em-kindle-pt');
+  assert.equal(portuguese.format, 'kindle');
+  assert.equal(portuguese.stats.lifetimeUnits, null);
+  assert.equal(portuguese.stats.kenpPages, null);
+  assert.equal(portuguese.stats.adSpendUsd, null);
+  const withoutEditionAds = book.bookDashboard('elite_mindset', {
+    editionState: 'ok',
+    editions,
+    salesState: 'ok',
+    sales,
+    adsState: 'ok',
+    ads: [{ ad_date: '2026-12-11', book: 'elite_mindset', campaign_name: 'Sample', spend_usd: 9, ad_sales_usd: 10, ad_orders: 3 }],
+    editionAdsState: 'missing',
+    baselineState: 'ok',
+    baselines: [],
+    paymentState: 'ok',
+    payments: []
+  }, today);
+  assert.equal(withoutEditionAds.adSpendUsd, 9);
+  assert.equal(withoutEditionAds.editions[0].stats.adSpendUsd, null);
+  assert.equal(withoutEditionAds.editions[0].stats.lifetimeUnits, 6);
 });

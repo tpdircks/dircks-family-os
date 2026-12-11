@@ -28,9 +28,11 @@
 -- date is the first of that month through that date. ACOS is spend divided by
 -- attributed ad sales and is not stored.
 --
--- The journal edition keeps a null ASIN until one is confirmed. List price is the
--- public retail price, not a royalty. Portuguese and Spanish rows are the Kindle
--- editions; add another row if a print ASIN is confirmed.
+-- List price is the public retail price, not a royalty.
+-- Portuguese B0HQFZZ677 and Spanish B0HQR3Q34W are paperbacks. The journal ASIN
+-- is B0H2YDC8K1. 015 renames any earlier Kindle ids for those two ASINs. A fresh
+-- install of this seed already matches that result. Kindle translations, if added
+-- later, are separate rows such as em-kindle-pt and em-kindle-es.
 
 create schema if not exists family_private;
 create schema if not exists family_api;
@@ -59,7 +61,7 @@ create table if not exists family_private.book_sales_baselines (
 
 create table if not exists family_private.book_sales_daily (
   sale_date date not null,
-  edition_id text not null references family_private.book_editions (edition_id),
+  edition_id text not null references family_private.book_editions (edition_id) on update cascade,
   marketplace text not null check (char_length(btrim(marketplace)) between 1 and 80),
   kind text not null check (kind in ('placed', 'processed', 'preorder')),
   units integer not null default 0 check (units between -1000000 and 1000000),
@@ -455,26 +457,23 @@ grant select, insert, update, delete on family_api.book_ads_daily to service_rol
 grant select, insert, update, delete on family_api.book_royalty_payments to service_role;
 grant select on family_api.book_sales_summary to service_role;
 
--- Public catalog only. Re-running this file refreshes these rows and keeps an ASIN
--- already stored on the journal placeholder.
+-- Public catalog only. Matches the live rows after 015. Re-running updates these
+-- ids and does not insert sales or ad rows.
 insert into family_private.book_editions
   (edition_id, book, format, language, asin, list_price, release_date, ku_enrolled, amazon_url)
 values
   ('em-kindle', 'elite_mindset', 'kindle', 'en', 'B0GYWWKXCB', 6.99, '2026-04-29', true, 'https://www.amazon.com/dp/B0GYWWKXCB'),
-  ('em-paperback', 'elite_mindset', 'paperback', 'en', 'B0H2RWRQGP', null, null, false, 'https://www.amazon.com/dp/B0H2RWRQGP'),
-  ('em-kindle-pt', 'elite_mindset', 'kindle', 'pt', 'B0HQFZZ677', null, null, false, 'https://www.amazon.com/dp/B0HQFZZ677'),
-  ('em-kindle-es', 'elite_mindset', 'kindle', 'es', 'B0HQR3Q34W', null, null, false, 'https://www.amazon.com/dp/B0HQR3Q34W'),
-  ('em-journal', 'elite_mindset', 'journal', 'en', null, null, null, false, null),
+  ('em-paperback', 'elite_mindset', 'paperback', 'en', 'B0H2RWRQGP', 14.99, null, false, 'https://www.amazon.com/dp/B0H2RWRQGP'),
+  ('em-paperback-pt', 'elite_mindset', 'paperback', 'pt', 'B0HQFZZ677', 14.99, null, false, 'https://www.amazon.com/dp/B0HQFZZ677'),
+  ('em-paperback-es', 'elite_mindset', 'paperback', 'es', 'B0HQR3Q34W', 14.99, '2026-11-06', false, 'https://www.amazon.com/dp/B0HQR3Q34W'),
+  ('em-journal', 'elite_mindset', 'journal', 'en', 'B0H2YDC8K1', 14.99, null, false, 'https://www.amazon.com/dp/B0H2YDC8K1'),
   ('son-kindle', 'signal_over_noise', 'kindle', 'en', 'B0HTT6VKPW', 6.99, '2026-12-11', true, 'https://www.amazon.com/dp/B0HTT6VKPW'),
   ('son-paperback', 'signal_over_noise', 'paperback', 'en', 'B0HV8Y528G', 14.99, '2026-12-11', false, 'https://www.amazon.com/dp/B0HV8Y528G')
 on conflict (edition_id) do update set
   book = excluded.book,
   format = excluded.format,
   language = excluded.language,
-  asin = case
-    when excluded.edition_id = 'em-journal' then coalesce(family_private.book_editions.asin, excluded.asin)
-    else excluded.asin
-  end,
+  asin = excluded.asin,
   list_price = coalesce(excluded.list_price, family_private.book_editions.list_price),
   release_date = coalesce(excluded.release_date, family_private.book_editions.release_date),
   ku_enrolled = excluded.ku_enrolled,

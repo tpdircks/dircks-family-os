@@ -55,14 +55,14 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/013_book_titles.sql` is not applied by this site. Apply it in the private database after review. It adds `book` on `book_outreach`, sets existing rows to `elite_mindset`, and accepts `signal_over_noise`. Until that column exists, the Books tab still loads. Rows with no book value stay on Elite Mindset. Signal Over Noise outreach stays empty until the column exists.
 
-`supabase/014_book_sales.sql` is not applied by this site. Apply it in the private database after review. It adds the KDP sales, ads, royalty payment, and baseline tables, plus `family_api.book_sales_summary`. The file seeds the public edition catalog only. It does not insert units, royalties, ad spend, or a pre-tracking baseline. Until those views exist, the Books tab still loads and shows the same catalog from `book-model.js`.
+`supabase/014_book_sales.sql` and `supabase/015_book_editions_pt_es_ads_by_edition.sql` are already applied on the private database. Do not run them again from the site. 014 adds the KDP sales, campaign ads, royalty payment, and baseline tables, plus `family_api.book_sales_summary`. 015 records that the Portuguese and Spanish Elite Mindset listings are paperbacks, sets the journal ASIN, and adds `book_ads_edition_daily` for ad results by edition. Neither file inserts units, royalties, or ad spend. The 014 seed matches the catalog after 015, so a fresh install does not depend on the rename. Until `book_editions` has rows, the Books tab uses the same catalog from `book-model.js`. Rows returned by the table replace that list, including a later Kindle translation.
 
 | Object | Who can write | Notes |
 | --- | --- | --- |
 | `family_api.calendar_events` | service role | Read-only for the signed-in dashboard. |
 | `family_api.book_outreach` | service role | Same. `stage` is one of `found`, `drafted`, `pending_approval`, `sent`, `replied`, `booked`, `skipped`. After `013_book_titles.sql`, `book` is `elite_mindset` or `signal_over_noise`. |
 | `family_api.calendar_conflicts(starts_at, ends_at, exclude_id)` | service role and the signed-in owner | Returns overlapping rows whose status is not `cancelled`. |
-| `family_api.book_editions`, `book_sales_daily`, `book_ads_daily`, `book_royalty_payments`, `book_sales_baselines` | service role | Read-only for the signed-in dashboard. Added by `014_book_sales.sql`. |
+| `family_api.book_editions`, `book_sales_daily`, `book_ads_daily`, `book_ads_edition_daily`, `book_royalty_payments`, `book_sales_baselines` | service role | Read-only for the signed-in dashboard. `book_ads_edition_daily` is per advertised edition. Do not add it to `book_ads_daily`. |
 | `family_api.book_sales_summary` | nobody writes it | Select only. Totals per book. |
 
 `ends_at` is exclusive. A block that ends at 10:00 does not overlap a block that starts at 10:00. Cancelled rows are ignored by the conflict check and hidden in the dashboard. Overlaps are still allowed so a bot can record them. The calendar tab marks every non-cancelled overlap.
@@ -167,7 +167,7 @@ Lifetime units add `book_sales_baselines.baseline_units` to the counted daily un
 
 `sale_date` is the marketplace order date. Upsert `(sale_date, edition_id, marketplace, kind)`. `kind` is `placed`, `processed`, or `preorder`. When a placed paperback order is processed, upsert `processed` for that same key and delete the placed row. A placed row is ignored when a processed row already exists for that key. Preorder rows stay in the total, so a fulfilled preorder has to move off `preorder` or it is counted twice. `is_preliminary` stays true while KDP may still revise the day.
 
-Daily ad rows upsert on `(book, ad_date, campaign_name)`. Royalty payments upsert on `(book, paid_on, marketplace, reference)`. `reference` is required.
+Daily campaign rows upsert on `(book, ad_date, campaign_name)` in `book_ads_daily`. Per-edition ad rows upsert on `(book, ad_date, campaign_name, edition_id)` in `book_ads_edition_daily`. The editions table uses only the per-edition rows. The ads card and the book-level ad spend use only the campaign rows. Do not add the two tables together. Royalty payments upsert on `(book, paid_on, marketplace, reference)`. `reference` is required.
 
 This sample is fake and is not seeded by the migration:
 
@@ -190,15 +190,15 @@ Editions in the migration and in `book-model.js`:
 
 | Edition | Book | ASIN | List price | Notes |
 | --- | --- | --- | --- | --- |
-| Kindle | Elite Mindset | `B0GYWWKXCB` | $6.99 | KDP Select. Released 2026-04-29. |
-| Paperback | Elite Mindset | `B0H2RWRQGP` |  |  |
-| Kindle, Portuguese | Elite Mindset | `B0HQFZZ677` |  |  |
-| Kindle, Spanish | Elite Mindset | `B0HQR3Q34W` |  |  |
-| Journal | Elite Mindset |  |  | ASIN not confirmed. Placeholder `em-journal`. |
+| Kindle | Elite Mindset | `B0GYWWKXCB` | $6.99 | KDP Select. Released 2026-04-29. `em-kindle`. |
+| Paperback | Elite Mindset | `B0H2RWRQGP` | $14.99 | `em-paperback`. |
+| Paperback, Portuguese | Elite Mindset | `B0HQFZZ677` | $14.99 | `em-paperback-pt`. Not a Kindle edition. |
+| Paperback, Spanish | Elite Mindset | `B0HQR3Q34W` | $14.99 | `em-paperback-es`. Released 2026-11-06. |
+| Journal | Elite Mindset | `B0H2YDC8K1` | $14.99 | `em-journal`. |
 | Kindle | Signal Over Noise | `B0HTT6VKPW` | $6.99 | Kindle Unlimited. Released 2026-12-11. |
 | Paperback | Signal Over Noise | `B0HV8Y528G` | $14.99 | Released 2026-12-11. |
 
-A stored journal ASIN is kept if this migration is applied again.
+A later Kindle translation is a new `book_editions` row, such as `em-kindle-pt` or `em-kindle-es`. The editions table renders whatever the view returns. Each row shows lifetime units, the last 7 days, KENP for Kindle only, royalties, and that edition's ad spend, ad orders, and ACOS. A dash means there are no rows for that figure.
 
 ### Outreach rows
 

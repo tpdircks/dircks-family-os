@@ -10,10 +10,10 @@
   <meta name="theme-color" content="#122c2b">
   <title>Troy Dircks OS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261206a">
+  <link rel="stylesheet" href="styles.css?v=20261211b">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261206a" defer></script>
+  <script src="app.js?v=20261211b" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -157,7 +157,7 @@
           <div>
             <p id="book-today" class="eyebrow"></p>
             <h1 id="book-title">Elite Mindset Book.</h1>
-            <p id="book-lead" class="muted">Booked podcasts and interviews, and where outreach stands.</p>
+            <p id="book-lead" class="muted">KDP sales, ads, and editions, plus booked podcasts, interviews, and outreach.</p>
           </div>
           <div class="book-actions">
             <div id="book-switch" class="segmented" role="group" aria-label="Books"></div>
@@ -171,6 +171,64 @@
         </a>
         <p id="book-status" class="small muted" role="status" aria-live="polite"></p>
         <p id="book-error" class="error-banner is-hidden" role="alert"></p>
+
+        <section class="card" id="book-sales-card">
+          <div class="section-heading book-sales-heading">
+            <div>
+              <p class="eyebrow">KDP</p>
+              <h2>Sales and ads</h2>
+            </div>
+            <a id="book-kdp-link" class="button primary book-kdp-link" href="https://kdpreports.amazon.com" target="_blank" rel="noopener noreferrer">Open daily KDP numbers</a>
+          </div>
+          <p id="book-sales-asof" class="small muted"></p>
+          <p id="book-sales-note" class="small muted">Recent KDP numbers are preliminary and can change for a few days, especially paperback orders.</p>
+          <div id="book-sales-kpis" class="stage-grid book-kpis" aria-label="KDP sales summary"></div>
+          <div id="book-sales-chart" class="history-chart book-sales-chart"></div>
+          <p id="book-sales-legend" class="chart-legend"></p>
+        </section>
+
+        <section class="card" id="book-ads-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">AMAZON ADS</p>
+              <h2>Ad pay</h2>
+            </div>
+          </div>
+          <div id="book-ads"></div>
+        </section>
+
+        <section class="card" id="book-editions-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">EDITIONS</p>
+              <h2>Every version</h2>
+            </div>
+          </div>
+          <p class="small muted">Sales on each row use the same order-date count as the totals above. Ad spend, orders, and ACOS here are for that edition only. They are separate from the campaign totals and are not added to them. A dash means that figure has no rows yet. KENP is Kindle only.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Format</th>
+                  <th scope="col">Language</th>
+                  <th scope="col">ASIN</th>
+                  <th scope="col">List price</th>
+                  <th scope="col">Kindle Unlimited</th>
+                  <th scope="col">Released</th>
+                  <th scope="col">Amazon</th>
+                  <th scope="col">Lifetime units</th>
+                  <th scope="col">Last 7 days</th>
+                  <th scope="col">KENP</th>
+                  <th scope="col">Royalties</th>
+                  <th scope="col">Ad spend</th>
+                  <th scope="col">Ad orders</th>
+                  <th scope="col">ACOS</th>
+                </tr>
+              </thead>
+              <tbody id="book-edition-rows"></tbody>
+            </table>
+          </div>
+        </section>
 
         <div id="book-prelaunch" class="is-hidden" hidden>
           <section class="hero-grid" aria-label="Launch countdown">
@@ -227,7 +285,7 @@
           </div>
         </section>
 
-        <footer><span>Troy Dircks OS</span><span>Outreach details stay in your private account and clear when you sign out.</span></footer>
+        <footer><span>Troy Dircks OS</span><span>Sales, ads, and outreach stay in your private account and clear when you sign out.</span></footer>
       </section>
 
       <section id="panel-physical" data-tab-panel="physical" role="tabpanel" aria-labelledby="tab-physical" tabindex="0" hidden>

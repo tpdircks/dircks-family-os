@@ -451,6 +451,30 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .milestone .pill { margin-left: auto; }
 .milestone.is-done .milestone-date { background: var(--green-light); color: var(--green); }
 .milestone.is-today .milestone-date { background: var(--forest); color: #fff; }
+.book-kpis, .ads-stats { margin-top: 16px; }
+.ads-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.book-kpi small { display: block; margin-top: 4px; color: var(--ink-soft); font-size: .68rem; line-height: 1.35; font-weight: 500; }
+.book-kpi.is-negative strong { color: var(--terracotta); }
+.book-sales-heading { align-items: flex-start; }
+.book-kdp-link { flex: 0 0 auto; }
+.book-sales-chart { display: block; min-height: 180px; }
+.book-sales-chart svg { height: 220px; overflow: hidden; }
+.book-chart-axis { stroke: var(--line); stroke-width: 1; }
+.book-bar-kindle { fill: #297c60; }
+.book-bar-paperback { fill: #d5ae6b; }
+.book-bar-journal { fill: #b2694c; }
+.book-bar-other { fill: #7d9086; }
+.book-spend-line { fill: none; stroke: #143e34; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.book-legend-swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.swatch-kindle { background: #297c60; }
+.swatch-paperback { background: #d5ae6b; }
+.swatch-journal { background: #b2694c; }
+.swatch-other { background: #7d9086; }
+.swatch-spend { width: 14px; height: 2px; border-radius: 1px; background: #143e34; }
+.book-ads-range { margin-top: 14px; }
+@media (min-width: 701px) {
+  #book-editions-card table { min-width: 1120px; }
+}
 @media (max-width: 700px) {
   .calendar-toolbar { flex-wrap: wrap; align-items: center; row-gap: 12px; }
   .calendar-heading { flex: 1 1 100%; }
@@ -472,6 +496,7 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
   .book-actions { width: 100%; justify-content: stretch; }
   .book-actions .segmented { width: 100%; }
   .book-actions .segmented button { flex: 1; }
+  .book-kdp-link { width: 100%; }
   .book-notes-card { padding: 18px; }
   .milestone { align-items: flex-start; flex-wrap: wrap; }
   .milestone .pill { margin-left: 66px; }

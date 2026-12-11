@@ -33,7 +33,7 @@ The tab bar is built from `TABS`. Switching uses the `id` only (`data-tab` on th
 4. Catch section errors inside the panel. Do not write to `#data-error` or the finance nodes.
 5. Implement `clear` so sign-out wipes the new panel. Bump `ASSET_VERSION` in `app.js` when a lazy script changes.
 
-Plan language for Physical Progress uses `family-os-plan-lang` (`pt` or `en`, default `en`). Plan strings are shown as stored.
+Plan language for Physical Progress uses `family-os-plan-lang` (`pt` or `en`, default `en`). Portuguese plan strings are shown as stored. English display converts metric units to US units. Weights, lengths, and volumes stay metric in the database. Protein grams, calories, and skinfold millimeters stay as stored.
 
 ## Health data contract
 

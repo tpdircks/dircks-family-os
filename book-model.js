@@ -1,7 +1,8 @@
 /* Pure helpers for the Books tab.
- * Elite Mindset stays the published view. Signal Over Noise is pre-launch.
- * No network, no DOM, no personal data.
- * Add a milestone with { id, label, on: 'YYYY-MM-DD' }. launchOn is the countdown. */
+ * Elite Mindset and Signal Over Noise are both published.
+ * Signal Over Noise launched on 2026-12-11. launchOn is that release date.
+ * mode published hides the countdown. Add a milestone with { id, label, on: 'YYYY-MM-DD' }.
+ * No network, no DOM, no personal data. Edition rows are the public catalog only. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -11,12 +12,15 @@
 
   const DEFAULT_BOOK_ID = 'elite_mindset';
   const NOTES_URL = 'https://cursor.com/canvas/store-9aec255a-e639-4083-8ff7-a819972f266b/6374ddf5-dfbb-4d55-afb9-e43d0c8e62e9';
+  const KDP_REPORTS_URL = 'https://kdpreports.amazon.com';
+  /* KDP daily reports for Amazon.com use the Pacific calendar date. */
+  const KDP_ZONE = 'America/Los_Angeles';
   const BOOKS = [
     {
       id: 'elite_mindset',
       label: 'Elite Mindset',
       heading: 'Elite Mindset Book.',
-      lead: 'Booked podcasts and interviews, and where outreach stands.',
+      lead: 'KDP sales, ads, and editions, plus booked podcasts, interviews, and outreach.',
       mode: 'published',
       notesUrl: NOTES_URL,
       outreachHeading: 'Outreach'
@@ -25,15 +29,25 @@
       id: 'signal_over_noise',
       label: 'Signal Over Noise',
       heading: 'Signal Over Noise.',
-      lead: 'Signal Over Noise is about telling signal from noise in life. Signal raises the level you live at, and noise holds you below it.',
-      mode: 'prelaunch',
-      launchOn: '2026-12-29',
+      lead: 'KDP sales, ads, and editions, and where outreach stands. Signal Over Noise is about telling signal from noise in life. Signal raises the level you live at, and noise holds you below it.',
+      mode: 'published',
+      launchOn: '2026-12-11',
       milestones: [
         { id: 'manuscript', label: 'Manuscript final', on: '2026-12-05' },
-        { id: 'launch', label: 'Launch', on: '2026-12-29' }
+        { id: 'launch', label: 'Launch', on: '2026-12-11' }
       ],
-      outreachHeading: 'Presale and marketing'
+      outreachHeading: 'Outreach'
     }
+  ];
+  /* Public catalog. Prices are list prices. The journal ASIN is not confirmed. */
+  const EDITIONS = [
+    { edition_id: 'em-kindle', book: 'elite_mindset', format: 'kindle', language: 'en', asin: 'B0GYWWKXCB', list_price: 6.99, release_date: '2026-04-29', ku_enrolled: true, amazon_url: 'https://www.amazon.com/dp/B0GYWWKXCB' },
+    { edition_id: 'em-paperback', book: 'elite_mindset', format: 'paperback', language: 'en', asin: 'B0H2RWRQGP', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0H2RWRQGP' },
+    { edition_id: 'em-kindle-pt', book: 'elite_mindset', format: 'kindle', language: 'pt', asin: 'B0HQFZZ677', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQFZZ677' },
+    { edition_id: 'em-kindle-es', book: 'elite_mindset', format: 'kindle', language: 'es', asin: 'B0HQR3Q34W', list_price: null, release_date: null, ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HQR3Q34W' },
+    { edition_id: 'em-journal', book: 'elite_mindset', format: 'journal', language: 'en', asin: null, list_price: null, release_date: null, ku_enrolled: false, amazon_url: null },
+    { edition_id: 'son-kindle', book: 'signal_over_noise', format: 'kindle', language: 'en', asin: 'B0HTT6VKPW', list_price: 6.99, release_date: '2026-12-11', ku_enrolled: true, amazon_url: 'https://www.amazon.com/dp/B0HTT6VKPW' },
+    { edition_id: 'son-paperback', book: 'signal_over_noise', format: 'paperback', language: 'en', asin: 'B0HV8Y528G', list_price: 14.99, release_date: '2026-12-11', ku_enrolled: false, amazon_url: 'https://www.amazon.com/dp/B0HV8Y528G' }
   ];
   const BOOK_ALIASES = {
     elite_mindset: 'elite_mindset',
@@ -263,6 +277,358 @@
     return { status: 'Done', tone: 'done' };
   }
 
+  function asNumber(value) {
+    if (value == null || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function asMoney(value) {
+    const number = asNumber(value);
+    return number == null ? 0 : number;
+  }
+
+  function addDays(dayKey, delta) {
+    const utc = dayUtc(dayKey);
+    if (utc == null || !Number.isFinite(delta)) return '';
+    return new Date(utc + delta * 86400000).toISOString().slice(0, 10);
+  }
+
+  function laterStamp(current, next) {
+    const nextTime = Date.parse(next);
+    if (!Number.isFinite(nextTime)) return current || '';
+    const currentTime = Date.parse(current);
+    if (!Number.isFinite(currentTime) || nextTime >= currentTime) return String(next);
+    return current;
+  }
+
+  function normalizeKind(value) {
+    const kind = String(value || '').trim().toLowerCase();
+    if (kind === 'placed' || kind === 'processed' || kind === 'preorder') return kind;
+    return '';
+  }
+
+  function formatBucket(value) {
+    const key = String(value || '').trim().toLowerCase();
+    if (key === 'kindle' || key === 'paperback' || key === 'journal') return key;
+    return 'other';
+  }
+
+  function formatLabel(value) {
+    const key = String(value || '').trim().toLowerCase();
+    if (key === 'kindle') return 'Kindle';
+    if (key === 'paperback') return 'Paperback';
+    if (key === 'journal') return 'Journal';
+    if (!key) return 'Format not set';
+    return key.replace(/_/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  }
+
+  function languageLabel(value) {
+    const key = String(value || '').trim().toLowerCase();
+    if (key === 'en') return 'English';
+    if (key === 'pt') return 'Portuguese';
+    if (key === 'es') return 'Spanish';
+    return key ? key.toUpperCase() : '';
+  }
+
+  function shortDayLabel(value) {
+    const parts = dayParts(value);
+    if (!parts.month) return '';
+    return `${parts.month.charAt(0)}${parts.month.slice(1).toLowerCase()} ${parts.day}`;
+  }
+
+  function formatCapturedAt(value, timeZone) {
+    const instant = new Date(value);
+    if (Number.isNaN(instant.getTime())) return '';
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+        timeZone: timeZone || 'UTC'
+      }).format(instant);
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function editionView(row) {
+    const source = row || {};
+    const asin = String(source.asin || '').trim().toUpperCase();
+    const validAsin = /^B[0-9A-Z]{9}$/.test(asin) ? asin : '';
+    const editionId = String(source.edition_id || source.editionId || '').trim().toLowerCase();
+    const listRaw = source.list_price != null ? source.list_price : source.listPrice;
+    const release = String(source.release_date || source.releaseDate || '').slice(0, 10);
+    const url = safeHttpUrl(source.amazon_url || source.amazonUrl);
+    return {
+      editionId,
+      book: canonicalBook(source.book),
+      format: String(source.format || '').trim().toLowerCase(),
+      language: String(source.language || '').trim().toLowerCase(),
+      asin: validAsin,
+      listPrice: asNumber(listRaw),
+      releaseDate: dayUtc(release) ? release : '',
+      kuEnrolled: source.ku_enrolled === true || source.kuEnrolled === true,
+      amazonUrl: url || (validAsin ? `https://www.amazon.com/dp/${validAsin}` : ''),
+      placeholder: !validAsin
+    };
+  }
+
+  function compareEditions(a, b) {
+    const languages = { en: 0, pt: 1, es: 2 };
+    const formats = { kindle: 0, paperback: 1, journal: 2 };
+    const language = (languages[a.language] ?? 9) - (languages[b.language] ?? 9);
+    if (language) return language;
+    const format = (formats[a.format] ?? 9) - (formats[b.format] ?? 9);
+    if (format) return format;
+    return String(a.editionId).localeCompare(String(b.editionId));
+  }
+
+  /* Empty rows use the public catalog. A non-empty list replaces it, so a later
+   * journal ASIN from the database wins without duplicating the static rows. */
+  function editionsFor(bookId, rows) {
+    const wanted = canonicalBook(bookId) || DEFAULT_BOOK_ID;
+    const hasRows = Array.isArray(rows) && rows.length > 0;
+    return (hasRows ? rows : EDITIONS)
+      .map(editionView)
+      .filter((row) => row.book === wanted && row.editionId)
+      .sort(compareEditions);
+  }
+
+  /* Same rule as family_api.book_sales_summary: a placed row is dropped when a
+   * processed row exists for that sale date, edition, and marketplace. */
+  function countSalesRows(rows) {
+    const groups = new Map();
+    for (const row of rows || []) {
+      const kind = normalizeKind(row && row.kind);
+      const saleDate = String(row && row.sale_date || '').slice(0, 10);
+      const editionId = String(row && row.edition_id || '').trim();
+      const marketplace = String(row && row.marketplace || '').trim();
+      if (!kind || !editionId || !marketplace || !dayUtc(saleDate)) continue;
+      const key = `${saleDate}\n${editionId}\n${marketplace}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    const kept = [];
+    for (const group of groups.values()) {
+      const processed = group.some((row) => normalizeKind(row.kind) === 'processed');
+      for (const row of group) {
+        if (processed && normalizeKind(row.kind) === 'placed') continue;
+        kept.push(row);
+      }
+    }
+    return kept;
+  }
+
+  function rowsForEditions(rows, editionIds) {
+    const ids = editionIds instanceof Set ? editionIds : new Set(editionIds);
+    return countSalesRows(rows).filter((row) => ids.has(String(row.edition_id || '').trim()));
+  }
+
+  function salesChart(bookId, source, today) {
+    const day = String(today || '').slice(0, 10);
+    if (!dayUtc(day)) return { days: [], empty: true, formats: [] };
+    const src = source || {};
+    const editions = editionsFor(bookId, src.editions);
+    const byId = new Map(editions.map((row) => [row.editionId, row]));
+    const days = [];
+    for (let offset = 29; offset >= 0; offset -= 1) {
+      const date = addDays(day, -offset);
+      days.push({ date, kindle: 0, paperback: 0, journal: 0, other: 0, units: 0, adSpend: 0 });
+    }
+    const index = new Map(days.map((row, position) => [row.date, position]));
+    for (const row of rowsForEditions(src.sales, byId.keys())) {
+      const slot = index.get(String(row.sale_date).slice(0, 10));
+      if (slot == null) continue;
+      const edition = byId.get(String(row.edition_id).trim());
+      const bucket = formatBucket(edition && edition.format);
+      const units = asMoney(row.units);
+      days[slot][bucket] += units;
+      days[slot].units += units;
+    }
+    const wanted = canonicalBook(bookId) || DEFAULT_BOOK_ID;
+    for (const row of src.ads || []) {
+      if (canonicalBook(row && row.book) !== wanted) continue;
+      const slot = index.get(String(row.ad_date || '').slice(0, 10));
+      if (slot == null) continue;
+      days[slot].adSpend += asMoney(row.spend_usd);
+    }
+    const formats = ['kindle', 'paperback', 'journal', 'other'].filter((key) => days.some((row) => row[key]));
+    const empty = days.every((row) => row.units === 0 && row.adSpend === 0);
+    return { days, empty, formats };
+  }
+
+  function adsReport(bookId, rows) {
+    const wanted = canonicalBook(bookId) || DEFAULT_BOOK_ID;
+    const mine = (rows || []).filter((row) => canonicalBook(row && row.book) === wanted);
+    const campaigns = new Map();
+    let spend = 0;
+    let orders = 0;
+    let sales = 0;
+    let impressions = 0;
+    let clicks = 0;
+    let first = '';
+    let last = '';
+    for (const row of mine) {
+      const name = String(row.campaign_name || '').trim() || 'Untitled campaign';
+      const date = String(row.ad_date || '').slice(0, 10);
+      const spendUsd = asMoney(row.spend_usd);
+      const adSales = asMoney(row.ad_sales_usd);
+      const adOrders = asMoney(row.ad_orders);
+      spend += spendUsd;
+      sales += adSales;
+      orders += adOrders;
+      impressions += asMoney(row.impressions);
+      clicks += asMoney(row.clicks);
+      if (dayUtc(date)) {
+        if (!first || date < first) first = date;
+        if (!last || date > last) last = date;
+      }
+      if (!campaigns.has(name)) {
+        campaigns.set(name, { name, spendUsd: 0, salesUsd: 0, orders: 0, firstDate: '', lastDate: '' });
+      }
+      const campaign = campaigns.get(name);
+      campaign.spendUsd += spendUsd;
+      campaign.salesUsd += adSales;
+      campaign.orders += adOrders;
+      if (dayUtc(date)) {
+        if (!campaign.firstDate || date < campaign.firstDate) campaign.firstDate = date;
+        if (!campaign.lastDate || date > campaign.lastDate) campaign.lastDate = date;
+      }
+    }
+    const list = [...campaigns.values()].map((row) => ({
+      name: row.name,
+      spendUsd: row.spendUsd,
+      salesUsd: row.salesUsd,
+      orders: row.orders,
+      firstDate: row.firstDate,
+      lastDate: row.lastDate,
+      acos: row.salesUsd > 0 ? row.spendUsd / row.salesUsd : null
+    })).sort((a, b) => b.spendUsd - a.spendUsd || a.name.localeCompare(b.name));
+    return {
+      spendUsd: spend,
+      salesUsd: sales,
+      orders,
+      impressions,
+      clicks,
+      acos: sales > 0 ? spend / sales : null,
+      firstDate: first,
+      lastDate: last,
+      campaigns: list,
+      empty: mine.length === 0
+    };
+  }
+
+  function paymentUsd(row) {
+    const usd = asNumber(row && row.amount_usd);
+    if (usd != null) return usd;
+    if (String(row && row.currency || '').trim().toUpperCase() === 'USD') return asMoney(row.amount);
+    return 0;
+  }
+
+  function ratingOrNull(value) {
+    const number = asNumber(value);
+    if (number == null || number < 1 || number > 5) return null;
+    return number;
+  }
+
+  function bookDashboard(bookId, source, today) {
+    const src = source || {};
+    const salesState = src.salesState || 'missing';
+    const adsState = src.adsState || 'missing';
+    const baselineState = src.baselineState || 'missing';
+    const paymentState = src.paymentState || 'missing';
+    const editionSource = src.editionState === 'ok' && Array.isArray(src.editions) && src.editions.length
+      ? src.editions
+      : undefined;
+    const editions = editionsFor(bookId, editionSource);
+    const ids = new Set(editions.map((row) => row.editionId));
+    const wanted = canonicalBook(bookId) || DEFAULT_BOOK_ID;
+    const day = String(today || '').slice(0, 10);
+    const counted = salesState === 'ok' ? rowsForEditions(src.sales, ids) : [];
+    let tracked = 0;
+    let month = 0;
+    let last7 = 0;
+    let kenp = 0;
+    let royalties = 0;
+    let preliminary = false;
+    let captured = '';
+    const monthKey = day.slice(0, 7);
+    const last7Start = dayUtc(day) ? addDays(day, -6) : '';
+    for (const row of counted) {
+      const date = String(row.sale_date).slice(0, 10);
+      const units = asMoney(row.units);
+      tracked += units;
+      kenp += asMoney(row.kenp_pages);
+      royalties += asMoney(row.royalty_usd);
+      if (row.is_preliminary === true || String(row.is_preliminary).toLowerCase() === 'true') preliminary = true;
+      captured = laterStamp(captured, row.captured_at);
+      if (dayUtc(day) && date <= day && date.slice(0, 7) === monthKey) month += units;
+      if (last7Start && date >= last7Start && date <= day) last7 += units;
+    }
+    let baseline = 0;
+    let rating = null;
+    let ratingCount = null;
+    if (baselineState === 'ok') {
+      const row = (src.baselines || []).find((item) => canonicalBook(item && item.book) === wanted);
+      if (row) {
+        baseline = Math.max(0, Math.round(asMoney(row.baseline_units)));
+        rating = ratingOrNull(row.rating);
+        const count = asNumber(row.rating_count);
+        ratingCount = count == null ? null : Math.max(0, Math.round(count));
+        captured = laterStamp(captured, row.updated_at);
+      }
+    }
+    if (adsState === 'ok') {
+      for (const row of src.ads || []) {
+        if (canonicalBook(row && row.book) !== wanted) continue;
+        captured = laterStamp(captured, row.captured_at);
+      }
+    }
+    let payments = 0;
+    if (paymentState === 'ok') {
+      for (const row of src.payments || []) {
+        if (canonicalBook(row && row.book) !== wanted) continue;
+        payments += paymentUsd(row);
+        captured = laterStamp(captured, row.captured_at);
+      }
+    }
+    const salesKnown = salesState === 'ok';
+    const adsKnown = adsState === 'ok';
+    const ads = adsReport(bookId, adsKnown ? src.ads : []);
+    const chart = salesChart(bookId, {
+      editions: editionSource,
+      sales: salesKnown ? src.sales : [],
+      ads: adsKnown ? src.ads : []
+    }, day);
+    return {
+      editions,
+      salesState,
+      adsState,
+      baselineState,
+      paymentState,
+      trackedUnits: salesKnown ? tracked : null,
+      baselineUnits: baselineState === 'ok' ? baseline : null,
+      lifetimeUnits: salesKnown ? tracked + (baselineState === 'ok' ? baseline : 0) : null,
+      monthUnits: salesKnown ? month : null,
+      last7Units: salesKnown ? last7 : null,
+      kenpPages: salesKnown ? kenp : null,
+      royaltiesUsd: salesKnown ? royalties : null,
+      paymentsUsd: paymentState === 'ok' ? payments : null,
+      adSpendUsd: adsKnown ? ads.spendUsd : null,
+      netUsd: salesKnown && adsKnown ? royalties - ads.spendUsd : null,
+      rating,
+      ratingCount,
+      lastCapturedAt: captured,
+      hasPreliminary: salesKnown && preliminary,
+      chart,
+      ads
+    };
+  }
+
   function milestonePlan(bookId, now, timeZone) {
     const entry = bookById(bookId);
     if (!entry) return [];
@@ -310,6 +676,18 @@
     dayKeyInZone,
     daysBetween,
     launchCountdown,
-    milestonePlan
+    milestonePlan,
+    KDP_REPORTS_URL,
+    KDP_ZONE,
+    EDITIONS,
+    formatLabel,
+    languageLabel,
+    shortDayLabel,
+    formatCapturedAt,
+    editionsFor,
+    countSalesRows,
+    salesChart,
+    adsReport,
+    bookDashboard
   };
 });

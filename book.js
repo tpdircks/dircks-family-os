@@ -1,6 +1,6 @@
 /* Books tab. Loaded only when that tab is first opened.
- * Elite Mindset keeps booked appearances and outreach.
- * Signal Over Noise is the pre-launch countdown, milestones, and the same outreach list.
+ * Both books show KDP sales, ads, and editions, then outreach.
+ * Elite Mindset also keeps booked appearances and guest notes.
  * Renders into #panel-book and never touches the finance panel. */
 (() => {
   'use strict';
@@ -16,11 +16,40 @@
   let selectedBook = book ? book.DEFAULT_BOOK_ID : 'elite_mindset';
   let cache = emptyCache();
 
+  function emptySlice() {
+    return { rows: [], state: 'ok' };
+  }
+
   function emptyCache() {
     return {
       events: { rows: [], state: 'ok' },
-      outreach: { rows: [], state: 'ok', bookColumn: true }
+      outreach: { rows: [], state: 'ok', bookColumn: true },
+      editions: emptySlice(),
+      sales: emptySlice(),
+      ads: emptySlice(),
+      baselines: emptySlice(),
+      payments: emptySlice()
     };
+  }
+
+  function formatUnits(value) {
+    return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(Number(value) || 0));
+  }
+
+  function formatUsd(value) {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value) || 0);
+  }
+
+  function formatAcos(ratio) {
+    if (ratio == null || !Number.isFinite(Number(ratio))) return '—';
+    return new Intl.NumberFormat('en-US', {
+      style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1
+    }).format(ratio);
+  }
+
+  function formatMaybe(value, formatter) {
+    if (value == null) return '—';
+    return formatter(value);
   }
 
   function text(value) {
@@ -103,6 +132,12 @@
     setHidden('book-notes-link', !view.showNotes);
     setHidden('book-prelaunch', !view.prelaunch);
     setHidden('book-appearances-card', !view.showAppearances);
+    const kdp = $('book-kdp-link');
+    if (kdp) {
+      kdp.href = book.KDP_REPORTS_URL;
+      kdp.target = '_blank';
+      kdp.rel = 'noopener noreferrer';
+    }
     const heading = $('book-outreach-heading');
     if (heading) heading.textContent = view.outreachHeading;
     paintSwitcher();
@@ -279,6 +314,342 @@
     $('book-milestones')?.replaceChildren();
   }
 
+  function storageNote(state) {
+    if (state === 'missing') return 'Storage is not ready';
+    if (state === 'error') return 'Could not be loaded';
+    return '';
+  }
+
+  function kpiTile(label, value, note, extraClass) {
+    const node = el('div', extraClass ? `stage-tile book-kpi ${extraClass}` : 'stage-tile book-kpi');
+    node.append(el('span', '', label), el('strong', '', value));
+    if (note) node.append(el('small', '', note));
+    return node;
+  }
+
+  function paintKpis(dashboard) {
+    const host = $('book-sales-kpis');
+    if (!host) return;
+    host.replaceChildren();
+    const salesKnown = dashboard.salesState === 'ok';
+    const lifetimeNote = dashboard.lifetimeUnits == null
+      ? storageNote(dashboard.salesState)
+      : dashboard.baselineUnits > 0
+        ? `Includes ${formatUnits(dashboard.baselineUnits)} from before daily tracking`
+        : dashboard.trackedUnits === 0
+          ? 'No daily rows yet'
+          : 'Tracked daily';
+    host.append(kpiTile('Lifetime units', formatMaybe(dashboard.lifetimeUnits, formatUnits), lifetimeNote));
+    host.append(kpiTile(
+      'Month to date',
+      formatMaybe(dashboard.monthUnits, formatUnits),
+      salesKnown ? 'This month' : storageNote(dashboard.salesState)
+    ));
+    host.append(kpiTile(
+      'Last 7 days',
+      formatMaybe(dashboard.last7Units, formatUnits),
+      salesKnown ? 'Through today' : storageNote(dashboard.salesState)
+    ));
+    host.append(kpiTile(
+      'KENP pages',
+      formatMaybe(dashboard.kenpPages, formatUnits),
+      salesKnown ? 'Pages read' : storageNote(dashboard.salesState)
+    ));
+    const royaltyNote = dashboard.royaltiesUsd == null
+      ? storageNote(dashboard.salesState)
+      : dashboard.paymentsUsd > 0
+        ? `Paid ${formatUsd(dashboard.paymentsUsd)}`
+        : dashboard.royaltiesUsd === 0 ? 'No royalties yet' : 'Estimated';
+    host.append(kpiTile('Royalties', formatMaybe(dashboard.royaltiesUsd, formatUsd), royaltyNote));
+    const adNote = dashboard.adSpendUsd == null
+      ? storageNote(dashboard.adsState)
+      : dashboard.ads.empty ? 'No ad rows yet' : 'Amazon Ads';
+    host.append(kpiTile('Ad spend', formatMaybe(dashboard.adSpendUsd, formatUsd), adNote));
+    const netClass = dashboard.netUsd != null && dashboard.netUsd < 0 ? 'is-negative' : '';
+    host.append(kpiTile(
+      'Net',
+      formatMaybe(dashboard.netUsd, formatUsd),
+      dashboard.netUsd == null ? 'Not available yet' : 'Royalties minus ad spend',
+      netClass
+    ));
+    if (dashboard.rating != null) {
+      const count = dashboard.ratingCount == null
+        ? 'Amazon rating'
+        : `${formatUnits(dashboard.ratingCount)} ratings`;
+      host.append(kpiTile('Rating', Number(dashboard.rating).toFixed(1), count));
+    }
+  }
+
+  function paintAsOf(dashboard, zone) {
+    const node = $('book-sales-asof');
+    if (!node) return;
+    if (!dashboard.lastCapturedAt) {
+      node.textContent = dashboard.salesState === 'error' || dashboard.adsState === 'error'
+        ? 'KDP totals could not be loaded. The rest of this page is unaffected.'
+        : 'No KDP import yet. Daily totals will show here after the first load.';
+      return;
+    }
+    const when = book.formatCapturedAt(dashboard.lastCapturedAt, zone);
+    node.textContent = when ? `As of ${when}.` : 'As of the latest import.';
+  }
+
+  function chartMessage(title, copy) {
+    const box = el('div', 'empty-history');
+    box.append(el('div', 'empty-icon', 'K'), el('h3', '', title), el('p', '', copy));
+    return box;
+  }
+
+  function svgEl(name, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, String(value));
+    return node;
+  }
+
+  function buildSalesChart(chart) {
+    const width = 640;
+    const height = 220;
+    const left = 44;
+    const right = 52;
+    const top = 18;
+    const bottom = 28;
+    const plotW = width - left - right;
+    const plotH = height - top - bottom;
+    const days = chart.days;
+    const maxUnits = Math.max(1, ...days.map((day) => Math.max(0, day.units)));
+    const maxSpend = Math.max(0, ...days.map((day) => day.adSpend));
+    const totalUnits = days.reduce((sum, day) => sum + day.units, 0);
+    const totalSpend = days.reduce((sum, day) => sum + day.adSpend, 0);
+    const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img' });
+    svg.setAttribute('aria-label', `Last 30 days by format, ${formatUnits(totalUnits)} units, ad spend ${formatUsd(totalSpend)}.`);
+    svg.append(svgEl('line', {
+      x1: left, y1: top + plotH, x2: width - right, y2: top + plotH, class: 'book-chart-axis'
+    }));
+    const slot = plotW / days.length;
+    const barW = Math.max(2, slot * 0.62);
+    days.forEach((day, index) => {
+      const x = left + index * slot + (slot - barW) / 2;
+      let stacked = 0;
+      for (const key of ['kindle', 'paperback', 'journal', 'other']) {
+        const value = Math.max(0, day[key]);
+        if (!value) continue;
+        const barHeight = (value / maxUnits) * plotH;
+        const rect = svgEl('rect', {
+          x: x.toFixed(2),
+          y: (top + plotH - stacked - barHeight).toFixed(2),
+          width: barW.toFixed(2),
+          height: Math.max(0, barHeight).toFixed(2),
+          rx: '1.5',
+          class: `book-bar book-bar-${key}`
+        });
+        const title = svgEl('title');
+        title.textContent = `${book.shortDayLabel(day.date)}: ${formatUnits(day.units)} units`;
+        rect.append(title);
+        svg.append(rect);
+        stacked += barHeight;
+      }
+    });
+    if (maxSpend > 0) {
+      const points = days.map((day, index) => {
+        const x = left + index * slot + slot / 2;
+        const y = top + plotH - (day.adSpend / maxSpend) * plotH;
+        return `${x.toFixed(2)},${y.toFixed(2)}`;
+      }).join(' ');
+      svg.append(svgEl('polyline', { points, class: 'book-spend-line' }));
+      const spendLabel = svgEl('text', { x: width - 6, y: 12, 'text-anchor': 'end', class: 'book-chart-label' });
+      spendLabel.textContent = formatUsd(maxSpend);
+      svg.append(spendLabel);
+    }
+    const unitLabel = svgEl('text', { x: 2, y: 12, class: 'book-chart-label' });
+    unitLabel.textContent = formatUnits(maxUnits);
+    const first = svgEl('text', { x: left, y: height - 8, class: 'book-chart-label' });
+    first.textContent = book.shortDayLabel(days[0].date);
+    const last = svgEl('text', { x: width - right, y: height - 8, 'text-anchor': 'end', class: 'book-chart-label' });
+    last.textContent = book.shortDayLabel(days[days.length - 1].date);
+    svg.append(unitLabel, first, last);
+    return svg;
+  }
+
+  function paintChart(chart, salesState) {
+    const host = $('book-sales-chart');
+    const legend = $('book-sales-legend');
+    if (!host) return;
+    host.replaceChildren();
+    if (legend) legend.replaceChildren();
+    if (salesState === 'error') {
+      host.append(chartMessage('Daily chart unavailable', 'The last 30 days could not be loaded. The rest of this page is unaffected.'));
+      return;
+    }
+    if (salesState === 'missing') {
+      host.append(chartMessage('Daily chart waiting', 'Units by format and ad spend will chart here after KDP storage is ready.'));
+      return;
+    }
+    if (!chart || chart.empty || !chart.days.length) {
+      host.append(chartMessage(
+        'No daily KDP rows yet',
+        'Units by format and ad spend for the last 30 days will show here after the first import. Paperback orders can take a few days to settle.'
+      ));
+      return;
+    }
+    host.append(buildSalesChart(chart));
+    if (!legend) return;
+    const labels = { kindle: 'Kindle', paperback: 'Paperback', journal: 'Journal', other: 'Other' };
+    for (const key of chart.formats) {
+      const item = el('span', 'chart-legend-item');
+      item.append(el('span', `book-legend-swatch swatch-${key}`), document.createTextNode(labels[key] || key));
+      legend.append(item);
+    }
+    if (chart.days.some((day) => day.adSpend > 0)) {
+      const item = el('span', 'chart-legend-item');
+      item.append(el('span', 'book-legend-swatch swatch-spend'), document.createTextNode('Ad spend'));
+      legend.append(item);
+    }
+  }
+
+  function campaignRange(first, last, compact) {
+    const start = book.formatDateOnly(first);
+    const end = book.formatDateOnly(last);
+    if (!start && !end) return '';
+    if (!end || start === end) return compact ? start : `Campaigns on ${start}.`;
+    return compact ? `${start} to ${end}` : `Campaigns from ${start} to ${end}.`;
+  }
+
+  function paintAds(dashboard) {
+    const host = $('book-ads');
+    if (!host) return;
+    host.replaceChildren();
+    if (dashboard.adsState === 'missing') {
+      empty(host, 'Amazon Ads will show here after ad storage is ready. Spend, orders, ACOS, and campaign dates stay on this card.');
+      return;
+    }
+    if (dashboard.adsState === 'error') {
+      empty(host, 'Amazon Ads could not be loaded. The sales totals above are unaffected.');
+      return;
+    }
+    if (!dashboard.ads || dashboard.ads.empty) {
+      empty(host, 'No Amazon Ads rows yet. Spend, orders, ACOS, and campaign dates will show here after the first import.');
+      return;
+    }
+    const grid = el('div', 'ads-stats');
+    const stat = (label, value) => {
+      const node = el('div', 'stage-tile book-kpi');
+      node.append(el('span', '', label), el('strong', '', value));
+      return node;
+    };
+    grid.append(
+      stat('Spend', formatUsd(dashboard.ads.spendUsd)),
+      stat('Orders', formatUnits(dashboard.ads.orders)),
+      stat('ACOS', formatAcos(dashboard.ads.acos))
+    );
+    host.append(grid);
+    const range = campaignRange(dashboard.ads.firstDate, dashboard.ads.lastDate);
+    if (range) host.append(el('p', 'small muted book-ads-range', range));
+    if (!dashboard.ads.campaigns.length) return;
+    const wrap = el('div', 'table-wrap');
+    const table = document.createElement('table');
+    const headRow = document.createElement('tr');
+    for (const label of ['Campaign', 'Dates', 'Spend', 'Orders', 'ACOS']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headRow.append(th);
+    }
+    const thead = document.createElement('thead');
+    thead.append(headRow);
+    const body = document.createElement('tbody');
+    for (const campaign of dashboard.ads.campaigns) {
+      const tr = document.createElement('tr');
+      const cells = [
+        ['Campaign', campaign.name],
+        ['Dates', campaignRange(campaign.firstDate, campaign.lastDate, true)],
+        ['Spend', formatUsd(campaign.spendUsd)],
+        ['Orders', formatUnits(campaign.orders)],
+        ['ACOS', formatAcos(campaign.acos)]
+      ];
+      for (const [label, value] of cells) {
+        const td = document.createElement('td');
+        td.dataset.label = label;
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    table.append(thead, body);
+    wrap.append(table);
+    host.append(wrap);
+  }
+
+  function paintEditions(editions) {
+    const body = $('book-edition-rows');
+    if (!body) return;
+    body.replaceChildren();
+    if (!editions || !editions.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 7;
+      td.dataset.label = 'Editions';
+      td.textContent = 'Editions will show here when they are added.';
+      tr.append(td);
+      body.append(tr);
+      return;
+    }
+    for (const edition of editions) {
+      const tr = document.createElement('tr');
+      const add = (label, node) => {
+        const td = document.createElement('td');
+        td.dataset.label = label;
+        if (typeof node === 'string') td.textContent = node;
+        else td.append(node);
+        tr.append(td);
+      };
+      add('Format', book.formatLabel(edition.format));
+      add('Language', book.languageLabel(edition.language));
+      add('ASIN', edition.asin || 'Not confirmed yet');
+      add('Price', edition.listPrice == null ? '—' : formatUsd(edition.listPrice));
+      add('KU', edition.kuEnrolled ? 'Yes' : 'No');
+      add('Released', book.formatDateOnly(edition.releaseDate) || '—');
+      if (edition.amazonUrl) {
+        const link = el('a', 'book-place', 'View');
+        link.href = edition.amazonUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        add('Amazon', link);
+      } else {
+        add('Amazon', 'Not confirmed yet');
+      }
+      body.append(tr);
+    }
+  }
+
+  function paintKdp(zone) {
+    const dashboard = book.bookDashboard(selectedBook, {
+      editions: cache.editions.rows,
+      editionState: cache.editions.state,
+      sales: cache.sales.rows,
+      salesState: cache.sales.state,
+      ads: cache.ads.rows,
+      adsState: cache.ads.state,
+      baselines: cache.baselines.rows,
+      baselineState: cache.baselines.state,
+      payments: cache.payments.rows,
+      paymentState: cache.payments.state
+    }, book.dayKeyInZone(new Date(), book.KDP_ZONE));
+    paintAsOf(dashboard, zone);
+    paintKpis(dashboard);
+    paintChart(dashboard.chart, dashboard.salesState);
+    paintAds(dashboard);
+    paintEditions(dashboard.editions);
+  }
+
+  function clearKdp() {
+    const asOf = $('book-sales-asof');
+    if (asOf) asOf.textContent = '';
+    $('book-sales-kpis')?.replaceChildren();
+    $('book-sales-chart')?.replaceChildren();
+    $('book-sales-legend')?.replaceChildren();
+    $('book-ads')?.replaceChildren();
+    $('book-edition-rows')?.replaceChildren();
+  }
+
   function paint(bundle) {
     const view = book.viewFor(selectedBook);
     const now = new Date();
@@ -290,6 +661,7 @@
       }).format(now).toUpperCase();
     }
     paintChrome(view);
+    paintKdp(zone);
     if (view.showAppearances) paintAppearances(bundle.events.rows, bundle.events.state);
     else $('book-appearances')?.replaceChildren();
     if (view.prelaunch) {
@@ -346,6 +718,21 @@
     return { rows: plain.rows, state: plain.state, error: plain.error, bookColumn: false };
   }
 
+  async function readAll(api, name, columns, order) {
+    const pageSize = 1000;
+    const rows = [];
+    for (let from = 0; from < 20000; from += pageSize) {
+      let query = api.from(name).select(columns);
+      for (const column of order) query = query.order(column, { ascending: true });
+      const { data, error } = await query.range(from, from + pageSize - 1);
+      if (error) return { rows: [], state: book.isMissingRelation(error) ? 'missing' : 'error', error };
+      const page = data || [];
+      rows.push(...page);
+      if (page.length < pageSize) return { rows, state: 'ok', error: null };
+    }
+    return { rows, state: 'ok', error: null };
+  }
+
   async function load(context) {
     const current = ++token;
     client = context?.client || client;
@@ -356,15 +743,35 @@
     if (!client) {
       setStatus('');
       showError('Books are not connected yet. The rest of your dashboard is unaffected.');
+      cache = {
+        events: { rows: [], state: 'missing' },
+        outreach: { rows: [], state: 'missing', bookColumn: false },
+        editions: { rows: [], state: 'missing' },
+        sales: { rows: [], state: 'missing' },
+        ads: { rows: [], state: 'missing' },
+        baselines: { rows: [], state: 'missing' },
+        payments: { rows: [], state: 'missing' }
+      };
+      paint(cache);
       return;
     }
     const api = client.schema('family_api');
     let events;
     let outreachRows;
+    let editions;
+    let sales;
+    let ads;
+    let baselines;
+    let payments;
     try {
-      [events, outreachRows] = await Promise.all([
+      [events, outreachRows, editions, sales, ads, baselines, payments] = await Promise.all([
         readRows(api, 'calendar_events', 'id,title,starts_at,ends_at,tz,all_day,category,source,location,link,notes,status'),
-        readOutreach(api)
+        readOutreach(api),
+        readAll(api, 'book_editions', 'edition_id,book,format,language,asin,list_price,release_date,ku_enrolled,amazon_url', ['edition_id']),
+        readAll(api, 'book_sales_daily', 'sale_date,edition_id,marketplace,kind,units,kenp_pages,royalty_usd,is_preliminary,captured_at', ['sale_date', 'edition_id', 'marketplace', 'kind']),
+        readAll(api, 'book_ads_daily', 'ad_date,book,campaign_name,impressions,clicks,spend_usd,ad_sales_usd,ad_orders,captured_at', ['book', 'ad_date', 'campaign_name']),
+        readAll(api, 'book_sales_baselines', 'book,baseline_units,rating,rating_count,updated_at', ['book']),
+        readAll(api, 'book_royalty_payments', 'book,paid_on,marketplace,amount,currency,amount_usd,reference,captured_at', ['book', 'paid_on', 'marketplace', 'reference'])
       ]);
     } catch (error) {
       if (current !== token) return;
@@ -382,7 +789,7 @@
       showError('');
     }
     setStatus('');
-    cache = { events, outreach: outreachRows };
+    cache = { events, outreach: outreachRows, editions, sales, ads, baselines, payments };
     paint(cache);
   }
 
@@ -401,6 +808,7 @@
     $('book-stages')?.replaceChildren();
     $('book-rows')?.replaceChildren();
     clearPrelaunch();
+    clearKdp();
     if (book) paintChrome(book.viewFor(selectedBook));
   }
 

@@ -53,13 +53,17 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/012_calendar_book.sql` is the schema already applied to the private database. Do not run it again from the app. It has no personal rows. The browser reads `family_api` with the signed-in supabase-js client and does not insert. Bots write with the service role, or with SQL as the table owner. Never put the service role key in this repo or in the browser.
 
-`supabase/013_book_titles.sql` is not applied by this site. Apply it in the private database after review. It adds `book` on `book_outreach`, sets existing rows to `elite_mindset`, and accepts `signal_over_noise`. Until that column exists, the Books tab still loads. Rows with no book value stay on Elite Mindset. Signal Over Noise still shows its countdown and milestones, and its outreach list says the column is not there yet.
+`supabase/013_book_titles.sql` is not applied by this site. Apply it in the private database after review. It adds `book` on `book_outreach`, sets existing rows to `elite_mindset`, and accepts `signal_over_noise`. Until that column exists, the Books tab still loads. Rows with no book value stay on Elite Mindset. Signal Over Noise outreach stays empty until the column exists.
+
+`supabase/014_book_sales.sql` is not applied by this site. Apply it in the private database after review. It adds the KDP sales, ads, royalty payment, and baseline tables, plus `family_api.book_sales_summary`. The file seeds the public edition catalog only. It does not insert units, royalties, ad spend, or a pre-tracking baseline. Until those views exist, the Books tab still loads and shows the same catalog from `book-model.js`.
 
 | Object | Who can write | Notes |
 | --- | --- | --- |
 | `family_api.calendar_events` | service role | Read-only for the signed-in dashboard. |
 | `family_api.book_outreach` | service role | Same. `stage` is one of `found`, `drafted`, `pending_approval`, `sent`, `replied`, `booked`, `skipped`. After `013_book_titles.sql`, `book` is `elite_mindset` or `signal_over_noise`. |
 | `family_api.calendar_conflicts(starts_at, ends_at, exclude_id)` | service role and the signed-in owner | Returns overlapping rows whose status is not `cancelled`. |
+| `family_api.book_editions`, `book_sales_daily`, `book_ads_daily`, `book_royalty_payments`, `book_sales_baselines` | service role | Read-only for the signed-in dashboard. Added by `014_book_sales.sql`. |
+| `family_api.book_sales_summary` | nobody writes it | Select only. Totals per book. |
 
 `ends_at` is exclusive. A block that ends at 10:00 does not overlap a block that starts at 10:00. Cancelled rows are ignored by the conflict check and hidden in the dashboard. Overlaps are still allowed so a bot can record them. The calendar tab marks every non-cancelled overlap.
 
@@ -71,7 +75,7 @@ All-day events stay on the civil dates stored in `tz`. They use local midnights:
 
 The dashboard does not insert events. `eventFromDenverFields` is how a naive date or time entry is read: the wall time is America/Denver, and the resulting row sets `tz` to `America/Denver`. Do not pass that helper a value that already has a `Z` or a numeric offset.
 
-The Books countdown still uses `troyZone`: `America/Belem` until 2026-12-14 00:00 in Belem (`2026-12-14T03:00:00Z`), then `America/Denver`. Booked appearance times use the same Mountain Time formatting as the calendar.
+The countdown helper still uses `troyZone`: `America/Belem` until 2026-12-14 00:00 in Belem (`2026-12-14T03:00:00Z`), then `America/Denver`. Signal Over Noise no longer shows that countdown. It launched on 2026-12-11. Booked appearance times use the same Mountain Time formatting as the calendar. KDP month-to-date and last-7-day windows use the America/Los_Angeles calendar date.
 
 Build an instant in a zone with `timestamp at time zone`:
 
@@ -142,16 +146,59 @@ const { data, error } = await supabase
 
 ### Books
 
-The Books tab switches between two titles. Elite Mindset keeps the published view: podcast guest notes, booked podcasts and interviews, and outreach. Signal Over Noise is the pre-launch view: a countdown to launch on 2026-12-29, milestones, and the same outreach stages for presale and marketing.
+The Books tab switches between two published titles. Both show KDP sales and ads, editions, and outreach. Elite Mindset also keeps podcast guest notes and booked podcasts and interviews. Signal Over Noise launched on 2026-12-11. `launchOn` in `book-model.js` is that release date. `mode: 'published'` hides the countdown.
 
 | Id | What the tab shows |
 | --- | --- |
-| `elite_mindset` | Published book. Guest notes, podcast and interview events, outreach. |
-| `signal_over_noise` | Pre-launch. Countdown, key dates, presale and marketing outreach. |
+| `elite_mindset` | Published book. KDP sales, ads, editions, guest notes, podcast and interview events, outreach. |
+| `signal_over_noise` | Published on 2026-12-11. KDP sales, ads, editions, and outreach. |
 
 Signal Over Noise is about telling signal from noise in life. Signal raises the level you live at, and noise holds you below it.
 
-Milestones live in `book-model.js` on the Signal Over Noise entry, not in the database. The first two are manuscript final on 2026-12-05 and launch on 2026-12-29. Append `{ id, label, on: 'YYYY-MM-DD' }` to add another date. `launchOn` is the countdown. The countdown uses Troy's current time zone, the same zone the calendar uses.
+Open daily KDP numbers goes to `https://kdpreports.amazon.com` on both books. Recent KDP figures are preliminary, especially paperback orders, which can take a few days to settle.
+
+Milestones stay in `book-model.js` on the Signal Over Noise entry, not in the database. Manuscript final is 2026-12-05 and launch is 2026-12-11. They are hidden while the book is published. Append `{ id, label, on: 'YYYY-MM-DD' }` and set `mode` to `prelaunch` to show a countdown again. The countdown uses Troy's current time zone, the same zone the calendar uses.
+
+### KDP sales
+
+`family_api.book_sales_summary` is one row per book: lifetime units, month to date, last 7 days, KENP pages, royalties, ad spend, ad sales, orders, net (royalties minus ad spend), ACOS when ad sales are above zero, royalty payments, rating, and the latest `captured_at`. The Books tab calculates the same figures in `book-model.js` from the daily views so the chart and the tiles share one pass.
+
+Lifetime units add `book_sales_baselines.baseline_units` to the counted daily units. Month to date and the last 7 days do not. Do not create daily rows to represent that baseline. The migration does not set one.
+
+`sale_date` is the marketplace order date. Upsert `(sale_date, edition_id, marketplace, kind)`. `kind` is `placed`, `processed`, or `preorder`. When a placed paperback order is processed, upsert `processed` for that same key and delete the placed row. A placed row is ignored when a processed row already exists for that key. Preorder rows stay in the total, so a fulfilled preorder has to move off `preorder` or it is counted twice. `is_preliminary` stays true while KDP may still revise the day.
+
+Daily ad rows upsert on `(book, ad_date, campaign_name)`. Royalty payments upsert on `(book, paid_on, marketplace, reference)`. `reference` is required.
+
+This sample is fake and is not seeded by the migration:
+
+```sql
+insert into family_private.book_sales_daily
+  (sale_date, edition_id, marketplace, kind, units, kenp_pages, royalty_usd, is_preliminary, source)
+values
+  ('2026-01-01', 'em-kindle', 'Amazon.com', 'processed', 0, 0, 0, true, 'example-bot')
+on conflict (sale_date, edition_id, marketplace, kind) do update
+set units = excluded.units,
+    kenp_pages = excluded.kenp_pages,
+    royalty_usd = excluded.royalty_usd,
+    is_preliminary = excluded.is_preliminary,
+    source = excluded.source;
+```
+
+`captured_at` is set by the database on insert and update. The browser reads `family_api` and does not write these tables.
+
+Editions in the migration and in `book-model.js`:
+
+| Edition | Book | ASIN | List price | Notes |
+| --- | --- | --- | --- | --- |
+| Kindle | Elite Mindset | `B0GYWWKXCB` | $6.99 | KDP Select. Released 2026-04-29. |
+| Paperback | Elite Mindset | `B0H2RWRQGP` |  |  |
+| Kindle, Portuguese | Elite Mindset | `B0HQFZZ677` |  |  |
+| Kindle, Spanish | Elite Mindset | `B0HQR3Q34W` |  |  |
+| Journal | Elite Mindset |  |  | ASIN not confirmed. Placeholder `em-journal`. |
+| Kindle | Signal Over Noise | `B0HTT6VKPW` | $6.99 | Kindle Unlimited. Released 2026-12-11. |
+| Paperback | Signal Over Noise | `B0HV8Y528G` | $14.99 | Released 2026-12-11. |
+
+A stored journal ASIN is kept if this migration is applied again.
 
 ### Outreach rows
 

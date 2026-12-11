@@ -187,6 +187,179 @@ test('keeps estimates out of the reference card and tolerates missing views', ()
   assert.equal(model.isMissingRelation({ message: 'permission denied' }), false);
 });
 
+function cutBundle(data) {
+  return {
+    weighins: { state: 'ok', rows: [] },
+    assessments: { state: 'ok', rows: [] },
+    plans: {
+      state: 'ok',
+      rows: [{ id: 'cut-demo', plan_date: '2026-12-01', title: 'Demo cut', goal: 'Demo', is_active: true, data }]
+    }
+  };
+}
+
+test('maps a cut plan by language and leaves older plans empty where the new keys are missing', () => {
+  const older = model.buildViewModel(fakeBundle(), 'pt', NOW).plan;
+  assert.equal(older.kind, '');
+  assert.equal(older.startsOn, '');
+  assert.equal(older.endsOn, '');
+  assert.deepEqual(older.targets, {});
+  assert.deepEqual(older.checkins, []);
+  assert.deepEqual(older.adjustRules, []);
+  assert.deepEqual(older.dayTypes, []);
+  assert.deepEqual(older.calendar, []);
+  assert.equal(older.todayType, null);
+  assert.deepEqual(older.christmas, []);
+  assert.deepEqual(older.sampleDay, []);
+  assert.deepEqual(older.dailyHabits, []);
+  assert.deepEqual(older.grocery, { weeks: [], items: [] });
+  assert.deepEqual(older.swaps, []);
+  assert.equal(older.objective, 'Objetivo demo, sem correção.');
+  assert.equal(older.tips[0], 'Beba agua.');
+  assert.deepEqual(model.visibleTips(older), ['Beba agua.']);
+
+  const onPlan = new Date(2026, 11, 15, 8, 0, 0);
+  const data = {
+    kind: 'cut_plan',
+    author: 'Demo Coach',
+    starts_on: '2026-12-14',
+    ends_on: '2026-12-27',
+    targets: { kcal_min: '1800', kcal_max: 2100, protein_g: 140, protein_g_min: '120,5', last_meal_by: '19:00', dinner_by: '18:30' },
+    checkins: [
+      { date: '2026-12-20', avg7_target_kg: 70.5, measure_waist: true },
+      { date: '2026-12-27', avg7_target_kg: '69,8', measure_waist: false }
+    ],
+    adjust_rules_en: ['No change in 2 weeks: cut 100 kcal.'],
+    adjust_rules_pt: ['Sem mudanca em 2 semanas: corte 100 kcal.'],
+    day_types: [
+      { code: 'A', meals_en: 'Q1 · Q2', meals_pt: 'Q1 · Q2 pt', kcal: 1800, protein_g: 140 },
+      { code: 'B', meals_en: 'R1 · R2', meals_pt: '', kcal: 1900, protein_g: '150' }
+    ],
+    calendar: [
+      { date: '2026-12-14', day_type: 'A', note_en: 'Demo start', note_pt: 'Inicio demo' },
+      { date: '2026-12-15', day_type: 'B', note_en: '', note_pt: 'Nota so em pt' }
+    ],
+    christmas_en: [{ label: 'Demo eve', text: 'demo feast plate with one dessert and a walk' }],
+    christmas_pt: [{ label: 'Vespera demo', text: 'prato demo de festa com uma sobremesa' }],
+    sample_day_en: [{ when: 'Breakfast', what: 'Demo bowl' }],
+    sample_day_pt: [{ when: 'Cafe', what: 'Tigela demo' }],
+    daily_habits_en: ['Weigh the demo apple'],
+    daily_habits_pt: ['Pesar a maca demo'],
+    grocery: {
+      weeks_en: ['Demo week 1', 'Demo week 2'],
+      weeks_pt: ['Semana demo 1', 'Semana demo 2'],
+      items: [{
+        item_en: 'Demo oats', item_pt: 'Aveia demo',
+        week1_en: '1 bag', week1_pt: '1 pacote',
+        week2_en: '2 bags', week2_pt: '2 pacotes'
+      }]
+    },
+    swaps_us: [{ from_en: 'Demo bean', from_pt: 'Feijao demo', to_en: 'Demo lentil', to_pt: 'Lentilha demo' }],
+    tips: [
+      { en: 'Weigh the demo food cooked.', pt: 'Pese a comida demo cozida.' },
+      { en: 'Day letter: Q1 · Q2 at lunch.', pt: 'Letra do dia: Q1 · Q2 pt no almoco.' },
+      { en: 'Holiday note: demo feast plate with one dessert tonight.', pt: 'Nota de feriado: prato demo de festa com uma sobremesa hoje.' },
+      { en: 'City swap: Demo bean becomes Demo lentil.', pt: 'Troca: Feijao demo vira Lentilha demo.' },
+      { en: 'Window target is near 70.5 kg.', pt: 'A meta da janela fica perto de 70.5 kg.' },
+      { en: 'No change in 2 weeks: cut 100 kcal.', pt: 'Sem mudanca em 2 semanas: corte 100 kcal.' },
+      { en: 'Buy Demo oats, Demo rice, and Demo beans.', pt: 'Compre Aveia demo, Arroz demo e Feijao demo.' }
+    ]
+  };
+  data.grocery.items.push(
+    { item_en: 'Demo rice', item_pt: 'Arroz demo', week1_en: '1', week1_pt: '1', week2_en: '1', week2_pt: '1' },
+    { item_en: 'Demo beans', item_pt: 'Feijao lista', week1_en: '1', week1_pt: '1', week2_en: '1', week2_pt: '1' }
+  );
+
+  const english = model.buildViewModel(cutBundle(data), 'en', onPlan).plan;
+  assert.equal(english.kind, 'cut_plan');
+  assert.equal(english.startsOn, '2026-12-14');
+  assert.equal(english.endsOn, '2026-12-27');
+  assert.equal(english.targets.kcal_min, 1800);
+  assert.equal(english.targets.kcal_max, 2100);
+  assert.equal(english.targets.protein_g, 140);
+  assert.equal(english.targets.protein_g_min, 120.5);
+  assert.equal(english.targets.last_meal_by, '19:00');
+  assert.equal(english.dayTypes[0].meals, 'Q1 · Q2');
+  assert.equal(english.dayTypes[1].meals, 'R1 · R2');
+  assert.equal(english.dayTypes[1].proteinG, 150);
+  assert.equal(english.calendar[0].note, 'Demo start');
+  assert.equal(english.calendar[1].note, 'Nota so em pt');
+  assert.equal(english.todayType.code, 'B');
+  assert.equal(english.todayType.kcal, 1900);
+  assert.equal(english.checkins[0].avg7TargetKg, 70.5);
+  assert.equal(english.checkins[0].measureWaist, true);
+  assert.equal(english.checkins[1].avg7TargetKg, 69.8);
+  assert.equal(english.checkins[1].measureWaist, false);
+  assert.deepEqual(english.adjustRules, ['No change in 2 weeks: cut 100 kcal.']);
+  assert.deepEqual(english.christmas, [{ label: 'Demo eve', text: 'demo feast plate with one dessert and a walk' }]);
+  assert.deepEqual(english.sampleDay, [{ when: 'Breakfast', what: 'Demo bowl' }]);
+  assert.deepEqual(english.dailyHabits, ['Weigh the demo apple']);
+  assert.deepEqual(english.grocery.weeks, ['Demo week 1', 'Demo week 2']);
+  assert.deepEqual(english.grocery.items[0], { item: 'Demo oats', week1: '1 bag', week2: '2 bags' });
+  assert.deepEqual(english.swaps, [{ from: 'Demo bean', to: 'Demo lentil' }]);
+  assert.deepEqual(model.visibleTips(english), ['Weigh the demo food cooked.']);
+
+  const portuguese = model.buildViewModel(cutBundle(data), 'pt', onPlan).plan;
+  assert.equal(portuguese.dayTypes[0].meals, 'Q1 · Q2 pt');
+  assert.equal(portuguese.dayTypes[1].meals, 'R1 · R2');
+  assert.equal(portuguese.calendar[0].note, 'Inicio demo');
+  assert.deepEqual(portuguese.adjustRules, ['Sem mudanca em 2 semanas: corte 100 kcal.']);
+  assert.equal(portuguese.christmas[0].label, 'Vespera demo');
+  assert.equal(portuguese.sampleDay[0].what, 'Tigela demo');
+  assert.deepEqual(portuguese.dailyHabits, ['Pesar a maca demo']);
+  assert.deepEqual(portuguese.grocery.weeks, ['Semana demo 1', 'Semana demo 2']);
+  assert.equal(portuguese.grocery.items[0].item, 'Aveia demo');
+  assert.equal(portuguese.swaps[0].from, 'Feijao demo');
+  assert.equal(portuguese.todayType.code, 'B');
+
+  const before = model.buildViewModel(cutBundle(data), 'en', new Date(2026, 11, 1, 9, 0, 0)).plan;
+  assert.equal(before.todayType, null);
+
+  const camel = model.buildViewModel(cutBundle({
+    kind: 'cut_plan',
+    startsOn: '2026-12-01',
+    endsOn: '2026-12-07',
+    targets: { kcalMin: 1600, proteinGMin: 100, lastMealBy: '19:30' },
+    dayTypes: [{ code: 'C', mealsEn: 'S1 only', kcal: 1600, proteinG: 100 }],
+    calendar: [{ date: '2026-12-01', dayType: 'C', noteEn: 'Camel note' }],
+    checkins: [{ date: '2026-12-07', avg7TargetKg: 71, measureWaist: 'true' }],
+    adjustRules_en: ['Add a demo snack.'],
+    christmasEn: ['A short demo line.'],
+    sampleDayEn: [{ time: 'Lunch', text: 'Demo plate' }],
+    dailyHabitsEn: ['Walk the demo loop'],
+    grocery: { weeks: ['One', 'Two'], items: [{ itemEn: 'Demo tea', week1En: '1', week2En: '1' }] },
+    swaps: [{ fromEn: 'Demo soda', toEn: 'Demo water' }]
+  }), 'en', new Date(2026, 11, 1, 12, 0, 0)).plan;
+  assert.equal(camel.startsOn, '2026-12-01');
+  assert.equal(camel.targets.kcal_min, 1600);
+  assert.equal(camel.targets.protein_g_min, 100);
+  assert.equal(camel.targets.last_meal_by, '19:30');
+  assert.equal(camel.todayType.meals, 'S1 only');
+  assert.equal(camel.calendar[0].note, 'Camel note');
+  assert.equal(camel.checkins[0].measureWaist, true);
+  assert.deepEqual(camel.adjustRules, ['Add a demo snack.']);
+  assert.deepEqual(camel.christmas, [{ label: '', text: 'A short demo line.' }]);
+  assert.deepEqual(camel.sampleDay, [{ when: 'Lunch', what: 'Demo plate' }]);
+  assert.deepEqual(camel.dailyHabits, ['Walk the demo loop']);
+  assert.deepEqual(camel.grocery.weeks, ['One', 'Two']);
+  assert.equal(camel.grocery.items[0].item, 'Demo tea');
+  assert.deepEqual(camel.swaps, [{ from: 'Demo soda', to: 'Demo water' }]);
+});
+
+test('averages only morning weigh-ins in the seven days ending on the check-in', () => {
+  const rows = [
+    { measured_on: '2026-12-14', time_of_day: 'morning', weight_kg: 80 },
+    { measured_on: '2026-12-14', time_of_day: 'evening', weight_kg: 81.4 },
+    { measured_on: '2026-12-20', time_of_day: 'morning', weight_kg: '78,0' },
+    { measured_on: '2026-12-13', time_of_day: 'morning', weight_kg: 90 },
+    { measured_on: '2026-12-18', time_of_day: 'other', weight_kg: 77 }
+  ];
+  assert.equal(model.averageMorningKg(rows, '2026-12-20'), 79);
+  assert.equal(model.averageMorningKg(rows, '2026-12-13'), 90);
+  assert.equal(model.averageMorningKg([], '2026-12-20'), null);
+  assert.equal(model.averageMorningKg(rows, 'nope'), null);
+});
+
 test('builds an insert payload with only the columns the app is allowed to send', () => {
   const good = model.weighInPayload({ measuredOn: '2026-11-22', weightKg: '95,5', timeOfDay: 'evening' });
   assert.deepEqual(good.errors, []);

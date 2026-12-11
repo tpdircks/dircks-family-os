@@ -33,7 +33,7 @@ The tab bar is built from `TABS`. Switching uses the `id` only (`data-tab` on th
 4. Catch section errors inside the panel. Do not write to `#data-error` or the finance nodes.
 5. Implement `clear` so sign-out wipes the new panel. Bump `ASSET_VERSION` in `app.js` when a lazy script changes.
 
-Plan language for Physical Progress uses `family-os-plan-lang` (`pt` or `en`, default `pt`). Plan strings are shown as stored.
+Plan language for Physical Progress uses `family-os-plan-lang` (`pt` or `en`, default `en`). Plan strings are shown as stored.
 
 ## Health data contract
 
@@ -45,7 +45,7 @@ Authenticated reads use the existing supabase-js client and `client.schema('fami
 | --- | --- | --- |
 | `health_weighins` | select, insert, delete | Insert `measured_on`, `weight_kg`, and optional `time_of_day` (`morning`, `evening`, `other`). Delete by `id`. No update grant. |
 | `health_assessments` | select | `method` is `skinfold`, `bioimpedance`, or `smart_scale`. `is_reference` marks the reference reading. `summary`, `measurements`, and `results` are jsonb. Result rows may omit recommendation and status. |
-| `health_plans` | select | `data` jsonb holds the plan: author, objective, target, frequency, macros, hydration, supplements, `next_assessment`, tips, and meals. Meal options include `items` (`food_pt`, `food_en`, `amount`, optional `group_pt`) and `notes_pt` / `notes_en`, which may be empty. |
+| `health_plans` | select | `data` jsonb holds the plan: author, objective, target, frequency, macros, hydration, supplements, `next_assessment`, tips, and meals. Meal options include `items` (`food_pt`, `food_en`, `amount`, optional `group_pt`) and `notes_pt` / `notes_en`, which may be empty. A cut plan (`kind` of `cut_plan`) may also include `starts_on`, `ends_on`, `targets`, `day_types`, `calendar`, `checkins`, `adjust_rules_en` / `adjust_rules_pt`, `christmas_*`, `sample_day_*`, `daily_habits_*`, `grocery`, and `swaps_us`. Missing keys stay empty so an older plan still renders. |
 
 Portuguese plan text is rendered verbatim.
 

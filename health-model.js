@@ -549,17 +549,194 @@
     };
   }
 
+  const KG_TO_LB = 2.2046226218;
+  const LB_TO_KG = 0.45359237;
+  const CM_TO_IN = 1 / 2.54;
+  const G_TO_OZ = 1 / 28.349523125;
+  const ML_PER_FL_OZ = 29.5735295625;
+  const ML_PER_CUP = 236.5882365;
+  const ML_PER_QT = 946.352946;
+
+  function fixedDigits(value, digits) {
+    const factor = 10 ** digits;
+    const rounded = Math.round((value + Number.EPSILON) * factor) / factor;
+    return rounded.toFixed(digits);
+  }
+
+  function trimDigits(value, digits) {
+    return fixedDigits(value, digits).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  }
+
+  function scaleWeight(kg, lang) {
+    const number = num(kg);
+    if (number == null) return null;
+    return lang === 'en' ? number * KG_TO_LB : number;
+  }
+
+  function weightText(kg, lang) {
+    const number = scaleWeight(kg, lang);
+    if (number == null) return '';
+    return lang === 'en' ? `${fixedDigits(number, 1)} lb` : `${fixedDigits(number, 1)} kg`;
+  }
+
+  function lengthText(cm, lang) {
+    const number = num(cm);
+    if (number == null) return '';
+    if (lang !== 'en') return `${fixedDigits(number, 1)} cm`;
+    return `${fixedDigits(number * CM_TO_IN, 1)} in`;
+  }
+
+  function heightText(meters) {
+    const raw = num(meters);
+    if (raw == null) return '';
+    const number = raw > 3 ? raw / 100 : raw;
+    let total = number * 100 * CM_TO_IN;
+    let feet = Math.floor(total / 12);
+    let inches = Math.round(total - feet * 12);
+    if (inches === 12) {
+      feet += 1;
+      inches = 0;
+    }
+    return `${feet} ft ${inches} in`;
+  }
+
+  function ounceText(grams) {
+    const number = num(grams);
+    if (number == null) return '';
+    let ounces = Math.round(number * G_TO_OZ * 2) / 2;
+    if (number > 0 && ounces === 0) ounces = 0.5;
+    return `${trimDigits(ounces, 1)} oz`;
+  }
+
+  function fluidOunceText(ml) {
+    const number = num(ml);
+    if (number == null) return '';
+    return `${trimDigits(number / ML_PER_FL_OZ, 1)} fl oz`;
+  }
+
+  function volumeFromLiters(liters, preference) {
+    const ml = num(liters) * 1000;
+    const cups = ml / ML_PER_CUP;
+    const quarts = ml / ML_PER_QT;
+    if (preference === 'cups' || quarts < 1) {
+      if (cups < 1) return { value: trimDigits(ml / ML_PER_FL_OZ, 1), unit: 'fl oz' };
+      return { value: trimDigits(cups, 1), unit: cups === 1 ? 'cup' : 'cups' };
+    }
+    return { value: trimDigits(quarts, 1), unit: 'qt' };
+  }
+
+  function joinMeasure(part) {
+    return `${part.value} ${part.unit}`;
+  }
+
+  function hydrationText(min, max, lang) {
+    const low = num(min);
+    const high = num(max);
+    if (lang !== 'en') {
+      const one = (value) => fixedDigits(value, value % 1 ? 1 : 0).replace(/\.0$/, '');
+      if (low != null && high != null) return `${one(low)}–${one(high)} L`;
+      const only = low != null ? low : high;
+      if (only == null) return '';
+      return `${fixedDigits(only, 1)} L`;
+    }
+    const render = (liters) => volumeFromLiters(liters, 'cups');
+    if (low != null && high != null) {
+      const a = render(low);
+      const b = render(high);
+      if (a.unit === b.unit) return `${a.value} to ${b.value} ${a.unit}`;
+      return `${joinMeasure(a)} to ${joinMeasure(b)}`;
+    }
+    const only = low != null ? low : high;
+    if (only == null) return '';
+    return joinMeasure(render(only));
+  }
+
+  function parseMeasure(value) {
+    return num(String(value).replace(',', '.'));
+  }
+
+  function gramsAreProtein(source, start, end) {
+    const after = source.slice(end, end + 32);
+    if (/^\s*(?:of\s+|de\s+)?prote[ií]na?\b/i.test(after)) return true;
+    const before = source.slice(Math.max(0, start - 80), start);
+    return /prote[ií]na?/i.test(before);
+  }
+
+  function isHeightPhrase(source, start, end) {
+    const around = `${source.slice(Math.max(0, start - 24), start)} ${source.slice(end, end + 24)}`;
+    return /\b(height|tall|altura|estatura)\b/i.test(around);
+  }
+
+  function convertToken(number, unit, source, start, end, preference) {
+    const kind = unit.toLowerCase();
+    if (kind === 'mm') return null;
+    if (kind === 'kg') return { value: fixedDigits(number * KG_TO_LB, 1), unit: 'lb' };
+    if (kind === 'g') {
+      if (gramsAreProtein(source, start, end)) return null;
+      const label = ounceText(number);
+      return { value: label.replace(/ oz$/, ''), unit: 'oz' };
+    }
+    if (kind === 'cm') {
+      if (isHeightPhrase(source, start, end)) return { value: heightText(number / 100), unit: '' };
+      return { value: fixedDigits(number * CM_TO_IN, 1), unit: 'in' };
+    }
+    if (kind === 'ml') return { value: trimDigits(number / ML_PER_FL_OZ, 1), unit: 'fl oz' };
+    if (kind === 'l') return volumeFromLiters(number, preference || 'natural');
+    if (kind === 'm') {
+      const height = (number >= 1.4 && number <= 2.15) || isHeightPhrase(source, start, end);
+      if (!height) return null;
+      return { value: heightText(number), unit: '' };
+    }
+    return null;
+  }
+
+  function formatUnits(value, lang) {
+    const source = value == null ? '' : String(value);
+    if (lang !== 'en' || source === '') return source;
+    const pattern = /(?<![\p{L}\d])(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|—|\bto\b)\s*(\d+(?:[.,]\d+)?))?\s*(kg|cm|mm|ml|g|l|m)(?![\p{L}\d])/giu;
+    return source.replace(pattern, (full, rawA, rawB, unit, offset) => {
+      const start = offset;
+      const end = offset + full.length;
+      const first = parseMeasure(rawA);
+      const kind = unit.toLowerCase();
+      if (kind === 'mm') return full;
+      if (rawB && kind === 'm') return full;
+      const a = convertToken(first, unit, source, start, end, 'natural');
+      if (!a) return full;
+      if (!rawB) return a.unit ? joinMeasure(a) : a.value;
+      const second = parseMeasure(rawB);
+      const b = convertToken(second, unit, source, start, end, 'natural');
+      if (!b) return a.unit ? joinMeasure(a) : a.value;
+      if (!a.unit && !b.unit) return `${a.value} to ${b.value}`;
+      if (a.unit === b.unit) return `${a.value} to ${b.value} ${a.unit}`;
+      return `${joinMeasure(a)} to ${joinMeasure(b)}`;
+    });
+  }
+
+  function formatQuantity(value, unit, lang, hint) {
+    if (value == null || value === '') return '';
+    const suffix = unit ? ` ${unit}` : '';
+    if (lang !== 'en') return `${value}${suffix}`;
+    const hintText = hint ? `${hint} ` : '';
+    return formatUnits(`${hintText}${value}${suffix}`, 'en').replace(hint ? new RegExp(`^${String(hint).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `) : /$^/, '');
+  }
+
   function weighInPayload(input) {
-    const weight = num(input?.weightKg);
+    const unit = input?.unit === 'lb' ? 'lb' : 'kg';
+    const entered = num(input?.weightKg);
     const timeOfDay = ['morning', 'evening', 'other'].includes(input?.timeOfDay) ? input.timeOfDay : 'morning';
     const measuredOn = String(input?.measuredOn || '');
     const errors = [];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(measuredOn)) errors.push('date');
-    if (weight == null) errors.push('weight');
-    else if (weight < 30 || weight > 250) errors.push('range');
+    let weight = null;
+    if (entered == null) errors.push('weight');
+    else {
+      weight = unit === 'lb' ? Math.round(entered * LB_TO_KG * 100) / 100 : Math.round(entered * 100) / 100;
+      if (weight < 30 || weight > 250) errors.push('range');
+    }
     return {
       errors,
-      payload: errors.length ? null : { measured_on: measuredOn, weight_kg: Math.round(weight * 100) / 100, time_of_day: timeOfDay }
+      payload: errors.length ? null : { measured_on: measuredOn, weight_kg: weight, time_of_day: timeOfDay }
     };
   }
 
@@ -594,6 +771,13 @@
     localISODate,
     averageMorningKg,
     isCutPlan,
-    visibleTips
+    visibleTips,
+    scaleWeight,
+    weightText,
+    lengthText,
+    heightText,
+    hydrationText,
+    formatUnits,
+    formatQuantity
   };
 });

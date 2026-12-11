@@ -36,7 +36,25 @@
   function kgText(value, digits = 1) {
     const number = model.num(value);
     if (number == null) return '—';
+    if (lang === 'en') return model.weightText(number, 'en');
     return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(number)} kg`;
+  }
+
+  function shown(value) {
+    if (value == null || value === '') return '';
+    return model.formatUnits(value, lang);
+  }
+
+  function eveningDelta() {
+    return lang === 'en' ? '2.2 lb' : '1 kg';
+  }
+
+  function paintWeightUnit() {
+    const label = document.querySelector('label[for="weight-kg"]');
+    const input = $('weight-kg');
+    const english = lang === 'en';
+    if (label) label.textContent = english ? 'Weight (lb)' : 'Weight (kg)';
+    if (input) input.placeholder = english ? 'lb' : 'kg';
   }
 
   function pctText(value) {
@@ -199,7 +217,7 @@
     } else if (progress.direction === 'gained') {
       $('health-lost').textContent = kgText(Math.abs(progress.lostKg));
     } else if (progress.direction === 'same') {
-      $('health-lost').textContent = '0.0 kg';
+      $('health-lost').textContent = kgText(0);
     } else {
       $('health-lost').textContent = kgText(progress.lostKg);
     }
@@ -251,7 +269,7 @@
       return;
     }
     if (!points.length) {
-      host.append(emptyState('No weigh-ins yet', 'Save this morning’s weight and the trend starts here. Evening weigh-ins are marked separately because they usually read about 1 kg heavier.'));
+      host.append(emptyState('No weigh-ins yet', `Save this morning’s weight and the trend starts here. Evening weigh-ins are marked separately because they usually read about ${eveningDelta()} heavier.`));
       $('health-chart-caption').textContent = '';
       return;
     }
@@ -264,7 +282,7 @@
     let caption = direction === 'flat'
       ? `Weight is flat at ${kgText(last.kg)} from ${friendlyDate(first.day)} to ${friendlyDate(last.day)}.`
       : `Weight is ${direction} ${kgText(Math.abs(change))} from ${kgText(first.kg)} on ${friendlyDate(first.day)} to ${kgText(last.kg)} on ${friendlyDate(last.day)}.`;
-    caption += ' Gold diamonds are evening weigh-ins, which usually read about 1 kg heavier than morning.';
+    caption += ` Gold diamonds are evening weigh-ins, which usually read about ${eveningDelta()} heavier than morning.`;
     if (goal != null) caption += ` Dashed line is the ${kgText(goal)} goal.`;
     $('health-chart-caption').textContent = caption;
   }
@@ -278,7 +296,7 @@
   function chartSvg(points, goal) {
     const width = 700;
     const height = 250;
-    const left = 58;
+    const left = 68;
     const right = 18;
     const top = 22;
     const bottom = 40;
@@ -299,7 +317,7 @@
     for (let step = 0; step <= 3; step += 1) {
       const value = min + ((max - min) * step / 3);
       const yy = y(value);
-      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(plainNumber(value, 1))}</text>`;
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(plainNumber(model.scaleWeight(value, lang), 1))}</text>`;
     }
     const line = points.length > 1
       ? `<polyline class="chart-line" points="${points.map((point) => `${x(point.at).toFixed(1)},${y(point.kg).toFixed(1)}`).join(' ')}" />`
@@ -310,24 +328,25 @@
     const markers = points.map((point) => {
       const cx = x(point.at);
       const cy = y(point.kg);
+      const tip = `<title>${escapeXml(`${friendlyDate(point.day)}: ${model.weightText(point.kg, lang)}`)}</title>`;
       if (point.timeOfDay === 'evening') {
         const size = 6;
-        return `<polygon class="chart-evening" points="${cx},${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)},${cy} ${cx},${(cy + size).toFixed(1)} ${(cx - size).toFixed(1)},${cy}" />`;
+        return `<polygon class="chart-evening" points="${cx},${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)},${cy} ${cx},${(cy + size).toFixed(1)} ${(cx - size).toFixed(1)},${cy}">${tip}</polygon>`;
       }
       if (point.timeOfDay === 'other') {
-        return `<rect class="chart-other" x="${(cx - 4).toFixed(1)}" y="${(cy - 4).toFixed(1)}" width="8" height="8" />`;
+        return `<rect class="chart-other" x="${(cx - 4).toFixed(1)}" y="${(cy - 4).toFixed(1)}" width="8" height="8">${tip}</rect>`;
       }
-      return `<circle class="chart-point" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" />`;
+      return `<circle class="chart-point" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5">${tip}</circle>`;
     }).join('');
     let goalLine = '';
     if (goal != null) {
       const gy = y(goal);
       const labelY = gy < top + 16 ? gy + 14 : gy - 6;
-      goalLine = `<line class="chart-goal" x1="${left}" x2="${width - right}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" /><text class="chart-goal-label" x="${left + 6}" y="${labelY.toFixed(1)}">Goal ${escapeXml(plainNumber(goal, 1))}</text>`;
+      goalLine = `<line class="chart-goal" x1="${left}" x2="${width - right}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}" /><text class="chart-goal-label" x="${left + 6}" y="${labelY.toFixed(1)}">Goal ${escapeXml(model.weightText(goal, lang))}</text>`;
     }
     const first = points[0];
     const last = points[points.length - 1];
-    const label = `Weight from ${first.day} to ${last.day}, ${plainNumber(first.kg, 1)} kg to ${plainNumber(last.kg, 1)} kg`;
+    const label = `Weight from ${first.day} to ${last.day}, ${model.weightText(first.kg, lang)} to ${model.weightText(last.kg, lang)}`;
     return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}"><defs><linearGradient id="weight-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5d9e77" stop-opacity=".27"/><stop offset="100%" stop-color="#5d9e77" stop-opacity="0"/></linearGradient></defs>${grid}${area}${goalLine}${line}${markers}<text x="${left}" y="${height - 8}">${escapeXml(friendlyDate(first.day))}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(friendlyDate(last.day))}</text></svg>`;
   }
 
@@ -571,7 +590,7 @@
       const type = plan.todayType;
       line.append(el('strong', '', `${copy.today}: ${copy.day} ${type.code}`));
       const bits = [];
-      if (type.meals) bits.push(type.meals);
+      if (type.meals) bits.push(shown(type.meals));
       if (type.kcal != null) bits.push(`${amount(type.kcal)} kcal`);
       if (type.proteinG != null) bits.push(`${amount(type.proteinG)} g`);
       if (bits.length) line.append(el('span', 'strip-detail', bits.join(' · ')));
@@ -590,7 +609,7 @@
       const item = el('div', current ? 'day-type-key-item is-today' : 'day-type-key-item');
       item.append(el('strong', '', day.code || planCopy().day));
       const bits = [
-        day.meals,
+        shown(day.meals),
         day.kcal != null ? `${amount(day.kcal)} kcal` : '',
         day.proteinG != null ? `${amount(day.proteinG)} g` : ''
       ].filter(Boolean);
@@ -616,7 +635,7 @@
       if (day.date === today) cell.setAttribute('aria-current', 'date');
       cell.append(el('span', 'plan-cal-date', calWhen(day.date)));
       cell.append(el('strong', '', day.dayType || ''));
-      if (day.note) cell.append(el('span', 'plan-cal-note', day.note));
+      if (day.note) cell.append(el('span', 'plan-cal-note', shown(day.note)));
       grid.append(cell);
     }
     return grid;
@@ -654,7 +673,7 @@
       const rules = el('div', 'adjust-rules');
       rules.append(el('p', 'eyebrow', copy.adjustments));
       const list = el('ul', 'tip-list');
-      for (const rule of plan.adjustRules) list.append(el('li', '', rule));
+      for (const rule of plan.adjustRules) list.append(el('li', '', shown(rule)));
       rules.append(list);
       block.append(rules);
     }
@@ -674,8 +693,8 @@
       const details = planDetails(copy.christmas);
       for (const entry of plan.christmas) {
         const note = el('div', 'plan-note');
-        if (entry.label) note.append(el('strong', '', entry.label));
-        if (entry.text) note.append(el('p', '', entry.text));
+        if (entry.label) note.append(el('strong', '', shown(entry.label)));
+        if (entry.text) note.append(el('p', '', shown(entry.text)));
         details.append(note);
       }
       blocks.push(details);
@@ -686,7 +705,7 @@
       const table = el('table', 'grocery-table');
       const head = el('thead');
       const headRow = el('tr');
-      for (const label of [copy.item, plan.grocery.weeks[0] || copy.week1, plan.grocery.weeks[1] || copy.week2]) {
+      for (const label of [copy.item, shown(plan.grocery.weeks[0]) || copy.week1, shown(plan.grocery.weeks[1]) || copy.week2]) {
         const cell = el('th', '', label);
         cell.scope = 'col';
         headRow.append(cell);
@@ -695,7 +714,7 @@
       const body = el('tbody');
       for (const item of plan.grocery.items) {
         const row = el('tr');
-        row.append(el('td', '', item.item), el('td', '', item.week1), el('td', '', item.week2));
+        row.append(el('td', '', shown(item.item)), el('td', '', shown(item.week1)), el('td', '', shown(item.week2)));
         body.append(row);
       }
       table.append(head, body);
@@ -708,9 +727,9 @@
       const list = el('ul', 'swap-list');
       for (const swap of plan.swaps) {
         const row = el('li');
-        if (swap.from) row.append(el('span', 'swap-from', swap.from));
+        if (swap.from) row.append(el('span', 'swap-from', shown(swap.from)));
         row.append(document.createTextNode(swap.from && swap.to ? ` ${copy.to} ` : ''));
-        if (swap.to) row.append(el('span', 'swap-to', swap.to));
+        if (swap.to) row.append(el('span', 'swap-to', shown(swap.to)));
         list.append(row);
       }
       details.append(list);
@@ -726,7 +745,7 @@
         box.disabled = true;
         box.tabIndex = -1;
         box.setAttribute('aria-hidden', 'true');
-        item.append(box, el('span', '', habit));
+        item.append(box, el('span', '', shown(habit)));
         list.append(item);
       }
       details.append(list);
@@ -736,8 +755,8 @@
       const details = planDetails(copy.sample);
       for (const entry of plan.sampleDay) {
         const note = el('div', 'plan-note');
-        if (entry.when) note.append(el('strong', '', entry.when));
-        if (entry.what) note.append(el('p', '', entry.what));
+        if (entry.when) note.append(el('strong', '', shown(entry.when)));
+        if (entry.what) note.append(el('p', '', shown(entry.what)));
         details.append(note);
       }
       blocks.push(details);
@@ -747,15 +766,13 @@
 
   function paragraph(label, value) {
     const block = el('div', 'plan-copy');
-    block.append(el('p', 'eyebrow', label), el('p', '', value));
+    block.append(el('p', 'eyebrow', label), el('p', '', shown(value)));
     return block;
   }
 
   function hydrationBlock(hydration) {
     const block = el('div', 'hydration-callout');
-    const range = hydration.min != null && hydration.max != null
-      ? `${plainNumber(hydration.min, hydration.min % 1 ? 1 : 0)}–${plainNumber(hydration.max, hydration.max % 1 ? 1 : 0)} L`
-      : `${plainNumber(hydration.min ?? hydration.max, 1)} L`;
+    const range = model.hydrationText(hydration.min, hydration.max, lang);
     block.append(el('span', '', 'Hydration goal'), el('strong', '', range));
     return block;
   }
@@ -804,7 +821,7 @@
       item.append(el('div', 'meal-time', meal.time || '—'));
       const main = el('div', 'meal-main');
       const heading = el('div', 'meal-heading');
-      heading.append(el('h3', '', meal.name || 'Meal'));
+      heading.append(el('h3', '', shown(meal.name) || 'Meal'));
       if (meal.phase === 'now') heading.append(el('span', 'pill accent', 'Now'));
       if (meal.phase === 'next') heading.append(el('span', 'pill accent', 'Next'));
       if (meal.phase) item.setAttribute('aria-current', 'true');
@@ -824,7 +841,7 @@
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Meal options');
     meal.options.forEach((option, index) => {
-      const chip = el('button', 'chip', option.label || (index === 0 ? (lang === 'en' ? 'Main' : 'Principal') : `${lang === 'en' ? 'Swap' : 'Substituição'} ${index}`));
+      const chip = el('button', 'chip', shown(option.label) || (index === 0 ? (lang === 'en' ? 'Main' : 'Principal') : `${lang === 'en' ? 'Swap' : 'Substituição'} ${index}`));
       chip.type = 'button';
       chip.setAttribute('aria-pressed', index === selected ? 'true' : 'false');
       chip.dataset.mealKey = meal.key;
@@ -840,20 +857,20 @@
       wrap.append(el('p', 'small muted', 'No foods listed for this meal.'));
       return wrap;
     }
-    if (!swapped && option.label) wrap.append(el('p', 'option-label', option.label));
+    if (!swapped && option.label) wrap.append(el('p', 'option-label', shown(option.label)));
     if (!option.items.length) wrap.append(el('p', 'small muted', 'No foods listed for this option.'));
     const foods = el('ul', 'food-list');
     for (const item of option.items) {
       const row = el('li');
-      if (item.amount) row.append(el('span', 'food-amount', item.amount));
-      row.append(el('span', 'food-name', item.food || '—'));
+      if (item.amount) row.append(el('span', 'food-amount', shown(item.amount)));
+      row.append(el('span', 'food-name', shown(item.food) || '—'));
       if (item.group) row.append(el('span', 'badge', item.group));
       foods.append(row);
     }
     if (option.items.length) wrap.append(foods);
     if (option.notes.length) {
       const notes = el('ul', 'meal-notes');
-      for (const note of option.notes) notes.append(el('li', '', note));
+      for (const note of option.notes) notes.append(el('li', '', shown(note)));
       wrap.append(notes);
     }
     return wrap;
@@ -866,11 +883,11 @@
     for (const item of items) {
       const row = el('li');
       const title = el('div', 'supplement-title');
-      title.append(el('strong', '', item.name || 'Supplement'));
+      title.append(el('strong', '', shown(item.name) || 'Supplement'));
       if (item.timing) title.append(el('span', 'pill', item.timing));
       row.append(title);
-      if (item.dose) row.append(el('p', 'supplement-dose', item.dose));
-      if (item.note) row.append(el('p', 'small muted', item.note));
+      if (item.dose) row.append(el('p', 'supplement-dose', shown(item.dose)));
+      if (item.note) row.append(el('p', 'small muted', shown(item.note)));
       list.append(row);
     }
     block.append(list);
@@ -881,7 +898,7 @@
     const block = el('div', 'tip-block');
     block.append(el('p', 'eyebrow', 'Tips'));
     const list = el('ul', 'tip-list');
-    for (const tip of tips) list.append(el('li', '', tip));
+    for (const tip of tips) list.append(el('li', '', shown(tip)));
     block.append(list);
     return block;
   }
@@ -913,8 +930,12 @@
     const bmi = statTile('BMI', plainNumber(reference.stats.bmi, 1), 'BMI overstates body fat when lean mass is high.');
     grid.append(bmi);
     grid.append(statTile('Waist to hip', plainNumber(reference.stats.waist_hip_ratio, 2)));
+    if (reference.stats.height_m != null) {
+      const height = lang === 'en' ? model.heightText(reference.stats.height_m) : `${plainNumber(reference.stats.height_m, 2)} m`;
+      grid.append(statTile('Height', height));
+    }
     body.append(grid);
-    if (reference.notes) body.append(el('p', 'small muted', reference.notes));
+    if (reference.notes) body.append(el('p', 'small muted', shown(reference.notes)));
     if (reference.results.length) body.append(resultsTable(reference.results));
     if (reference.circumferences.length) body.append(circumferenceBlock(reference.circumferences));
     if (reference.skinfolds.length) body.append(skinfoldBlock(reference.skinfolds));
@@ -942,16 +963,16 @@
     const body = el('tbody');
     for (const result of results) {
       const row = el('tr');
-      row.append(el('td', '', result.label || '—'));
-      const value = result.value == null ? '—' : `${text(result.value)}${result.unit ? ` ${result.unit}` : ''}`;
-      row.append(el('td', '', value));
+      row.append(el('td', '', shown(result.label) || '—'));
+      const value = result.value == null ? '—' : model.formatQuantity(result.value, result.unit, lang, result.label);
+      row.append(el('td', '', value || '—'));
       const statusCell = el('td');
       if (result.status) {
         const pill = el('span', `pill status-pill ${result.statusTone}`, result.status);
         statusCell.append(pill);
       } else statusCell.textContent = '—';
       row.append(statusCell);
-      row.append(el('td', '', result.recommendation || '—'));
+      row.append(el('td', '', result.recommendation ? shown(result.recommendation) : '—'));
       body.append(row);
     }
     table.append(head, body);
@@ -965,7 +986,7 @@
     const grid = el('div', 'circ-grid');
     for (const item of items) {
       const tile = el('div', 'metric-tile');
-      tile.append(el('span', '', item.label), el('strong', '', `${plainNumber(item.value, 1)} cm`));
+      tile.append(el('span', '', item.label), el('strong', '', model.lengthText(item.value, lang)));
       grid.append(tile);
     }
     block.append(grid);
@@ -1018,6 +1039,10 @@
     if (reading.stats.body_fat_pct != null) bits.push(['Body fat', pctText(reading.stats.body_fat_pct)]);
     if (reading.stats.lean_mass_kg != null) bits.push(['Lean mass', kgText(reading.stats.lean_mass_kg)]);
     if (reading.stats.fat_mass_kg != null) bits.push(['Fat mass', kgText(reading.stats.fat_mass_kg)]);
+    if (reading.stats.height_m != null) {
+      const height = lang === 'en' ? model.heightText(reading.stats.height_m) : `${plainNumber(reading.stats.height_m, 2)} m`;
+      bits.push(['Height', height]);
+    }
     if (bits.length) {
       const grid = el('div', 'reading-stats');
       for (const [label, value] of bits) {
@@ -1028,7 +1053,7 @@
       card.append(grid);
     }
     if (reading.results.length) card.append(resultsTable(reading.results));
-    if (reading.notes) card.append(el('p', 'small muted', reading.notes));
+    if (reading.notes) card.append(el('p', 'small muted', shown(reading.notes)));
     return card;
   }
 
@@ -1037,6 +1062,7 @@
     const today = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
     $('health-today').textContent = today.toUpperCase();
     setLangButtons();
+    paintWeightUnit();
     paintHero(view);
     paintChart(view);
     paintWeighins(view);
@@ -1112,13 +1138,15 @@
   async function onSave(event) {
     event.preventDefault();
     if (!client || !cache) return setStatus('Still loading. Try again in a moment.');
+    const english = lang === 'en';
     const prepared = model.weighInPayload({
       measuredOn: $('weight-date').value,
-      weightKg: $('weight-kg').value.trim().replace(',', '.'),
-      timeOfDay
+      weightKg: $('weight-kg').value.trim(),
+      timeOfDay,
+      unit: english ? 'lb' : 'kg'
     });
-    if (prepared.errors.includes('weight')) return setStatus('Enter a weight in kilograms.');
-    if (prepared.errors.includes('range')) return setStatus('Enter a weight between 30 and 250 kg.');
+    if (prepared.errors.includes('weight')) return setStatus(english ? 'Enter a weight in pounds.' : 'Enter a weight in kilograms.');
+    if (prepared.errors.includes('range')) return setStatus(english ? 'Enter a weight between 66.2 and 551.1 lb.' : 'Enter a weight between 30 and 250 kg.');
     if (prepared.errors.includes('date')) return setStatus('Choose the day you weighed in.');
     if (prepared.payload.measured_on > model.localISODate(new Date())) return setStatus('Choose today or an earlier day.');
     const button = $('weight-save');
@@ -1209,9 +1237,12 @@
     lang = next === 'en' ? 'en' : 'pt';
     try { localStorage.setItem(LANG_KEY, lang); } catch (error) { /* storage off */ }
     setLangButtons();
+    paintWeightUnit();
     if (cache) {
       const view = currentModel();
       paintHero(view);
+      paintChart(view);
+      paintWeighins(view);
       paintPlan(view);
       paintComposition(view);
     }

@@ -41,13 +41,14 @@
 
   /* Life OS tabs. Add one entry, one [data-tab-panel] section, and an optional
    * load/clear hook. See README.md. localStorage stores the tab id only. */
-  const ASSET_VERSION = '20261215a';
+  const ASSET_VERSION = '20261215c';
   const TAB_STORAGE_KEY = 'family-os-tab';
   const TABS = [
     { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
     { id: 'calendar', label: 'Calendar', load: loadCalendarTab, clear: clearCalendarTab },
     { id: 'book', label: 'Books', load: loadBookTab, clear: clearBookTab },
-    { id: 'physical', label: 'Physical Progress', load: loadPhysicalTab, clear: clearPhysicalTab }
+    { id: 'physical', label: 'Physical Progress', load: loadPhysicalTab, clear: clearPhysicalTab },
+    { id: 'workouts', label: 'Workouts', load: loadWorkoutTab, clear: clearWorkoutTab }
   ];
   const tabRuntime = new Map();
   let sessionEpoch = 0;
@@ -138,6 +139,11 @@
         button.setAttribute('aria-selected', selected ? 'true' : 'false');
         button.tabIndex = selected ? 0 : -1;
         if (selected && focus) button.focus();
+        if (selected && button.parentElement) {
+          const list = button.parentElement;
+          const left = button.offsetLeft - (list.clientWidth - button.offsetWidth) / 2;
+          list.scrollTo({ left: Math.max(0, left) });
+        }
       }
       if (panel) {
         panel.hidden = !selected;
@@ -272,6 +278,20 @@
     await window.FamilyOSPhysical.load({ client });
   }
 
+  function clearWorkoutTab() {
+    if (!window.FamilyOSWorkout) return;
+    try { window.FamilyOSWorkout.clear(); } catch (error) {
+      console.error('Could not clear workouts.', error);
+    }
+  }
+
+  async function loadWorkoutTab() {
+    await loadScript(`workout-model.js?v=${ASSET_VERSION}`);
+    await loadScript(`workout.js?v=${ASSET_VERSION}`);
+    if (!window.FamilyOSWorkout || !window.FamilyOSWorkoutModel) throw new Error('Workouts did not initialize.');
+    await window.FamilyOSWorkout.load({ client });
+  }
+
   function clearCalendarTab() {
     if (!window.FamilyOSCalendar) return;
     try { window.FamilyOSCalendar.clear(); } catch (error) {
@@ -338,6 +358,16 @@
 
   async function secureSignOut(reason = '') {
     clearTimers();
+    if (window.FamilyOSWorkout?.flush) {
+      try {
+        await Promise.race([
+          window.FamilyOSWorkout.flush(),
+          new Promise((resolve) => setTimeout(resolve, 4000))
+        ]);
+      } catch (error) {
+        console.warn('Workout sync before sign-out did not finish.', error);
+      }
+    }
     resetDataView();
     if (client) {
       try { await client.auth.signOut({ scope: 'global' }); } catch (error) {
@@ -711,8 +741,16 @@
     }
   }
 
+  function registerOfflineShell() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('sw.js').catch((error) => {
+      console.warn('Offline shell was not installed.', error);
+    });
+  }
+
   function start() {
     mountTabs();
+    registerOfflineShell();
     resetDataView();
     $('loading').classList.add('is-hidden');
     const params = new URLSearchParams(window.location.search);

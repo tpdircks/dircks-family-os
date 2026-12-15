@@ -1598,6 +1598,7 @@ function markTableOverflow(body) {
   function chooseLang(next) {
     lang = next === 'en' ? 'en' : 'pt';
     try { localStorage.setItem(LANG_KEY, lang); } catch (error) { /* storage off */ }
+    window.dispatchEvent(new CustomEvent('family-os-lang', { detail: lang }));
     setLangButtons();
     paintWeightUnit();
     if (cache) {
@@ -1610,6 +1611,22 @@ function markTableOverflow(body) {
       paintAssessments(view);
     }
   }
+
+  window.addEventListener('family-os-lang', (event) => {
+    const next = event.detail === 'en' ? 'en' : 'pt';
+    if (next === lang) return;
+    lang = next;
+    setLangButtons();
+    paintWeightUnit();
+    if (!cache) return;
+    const view = currentModel();
+    paintHero(view);
+    paintChart(view);
+    paintWeighins(view);
+    paintPlan(view);
+    paintComposition(view);
+    paintAssessments(view);
+  });
 
   window.FamilyOSPhysical = { load, clear };
 })();

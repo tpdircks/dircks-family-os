@@ -280,6 +280,25 @@ test('every seeded exercise has a start and end photo under 60 KB', () => {
   assert.equal(existsSync(new URL(`../${custom.frames[0]}`, import.meta.url)), true);
 });
 
+test('the Murray plan migration keeps logs and has photos for every new exercise', () => {
+  const sql = readFileSync(new URL('../supabase/017_eos_murray_plan.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.equal(/delete\s+from\s+family_private\.workout_(sessions|sets|session_exercises)/i.test(sql), false);
+  const added = [...sql.matchAll(/^\s+\('([a-z0-9-]+)', '/gm)].map((match) => match[1]);
+  for (const slug of ['smith-machine-squat', 'leg-press-45', 'booty-builder-hip-thrust', 'hammer-chest-supported-row', 'hammer-shoulder-press', 'assisted-pull-up', 'assisted-dip']) {
+    assert.ok(added.includes(slug), slug);
+    for (const frame of ['0', '1']) {
+      const path = new URL(`../assets/exercises/${slug}/${frame}.webp`, import.meta.url);
+      assert.equal(existsSync(path), true, slug);
+      assert.ok(statSync(path).size < 60 * 1024, slug);
+    }
+    assert.equal(model.exerciseImage({ slug, muscle_group: 'quads' }).kind, 'photo');
+  }
+  assert.equal(/'legs-a', 'back-squat', 'smith-machine-squat'/.test(sql), true);
+  assert.equal(/'legs-b', 'hack-squat', 'leg-press-45'/.test(sql), true);
+  assert.equal(/front-squat|goblet-squat/.test(sql.split('is_archived')[0]), false);
+});
+
 test('coach copy and the migration omit personal stats and em dashes', () => {
   for (const lang of ['en', 'pt']) {
     for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);

@@ -1,6 +1,6 @@
 # Troy Dircks OS
 
-Private static dashboard. Finances stay the default view. Calendar, Books, and Physical Progress are additional tabs. Each tab reads `family_api` only after an approved sign-in. This repository is public: do not commit weights, measurements, meal contents, calendar entries, outreach rows, or other personal records. Those values load at runtime.
+Private static dashboard. Finances stay the default view. Calendar, Books, Physical Progress, and Workouts are additional tabs. Each tab reads `family_api` only after an approved sign-in. This repository is public: do not commit weights, measurements, meal contents, workout logs, calendar entries, outreach rows, or other personal records. Those values load at runtime.
 
 ## Tabs
 
@@ -11,7 +11,8 @@ const TABS = [
   { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
   { id: 'calendar', label: 'Calendar', load: loadCalendarTab, clear: clearCalendarTab },
   { id: 'book', label: 'Books', load: loadBookTab, clear: clearBookTab },
-  { id: 'physical', label: 'Physical Progress', load: loadPhysicalTab, clear: clearPhysicalTab }
+  { id: 'physical', label: 'Physical Progress', load: loadPhysicalTab, clear: clearPhysicalTab },
+  { id: 'workouts', label: 'Workouts', load: loadWorkoutTab, clear: clearWorkoutTab }
 ];
 ```
 
@@ -48,6 +49,33 @@ Authenticated reads use the existing supabase-js client and `client.schema('fami
 | `health_plans` | select | `data` jsonb holds the plan: author, objective, target, frequency, macros, hydration, supplements, `next_assessment`, tips, and meals. Meal options include `items` (`food_pt`, `food_en`, `amount`, optional `group_pt`) and `notes_pt` / `notes_en`, which may be empty. A cut plan (`kind` of `cut_plan`) may also include `starts_on`, `ends_on`, `targets`, `day_types`, `calendar`, `checkins`, `adjust_rules_en` / `adjust_rules_pt`, `christmas_*`, `sample_day_*`, `daily_habits_*`, `grocery`, and `swaps_us`. Missing keys stay empty so an older plan still renders. |
 
 Portuguese plan text is rendered verbatim.
+
+## Workouts
+
+`supabase/016_workouts.sql` is not applied by this site. Apply it in the Supabase SQL editor for project `nmwqbtlivqieocakwhrv`, then reload the schema. It is safe to run again. It creates the workout tables, owner-only RLS, and `family_api` views. It also seeds a generic exercise library and a 6 day commercial-gym program (push, pull, legs, twice, plus a rotating core finisher). It does not insert body weight, calories, or logged workouts.
+
+The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
+
+Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.
+
+Dates use the America/Denver civil day, the same zone as the calendar. A session that starts late still counts on that Denver day. The week is Monday through Sunday. The streak stays alive across one rest day, which matches a 6 day week. Abs use a strict day streak.
+
+The coach uses double progression. Warmup sets are ignored. When every working set at the heaviest load hits the top of the rep range, the next target adds 5 lb in English, or 2.5 kg in Portuguese (2 kg for dumbbells), and starts again at the bottom of the range. Otherwise it keeps the load and adds one rep. Estimated 1RM uses the Epley formula. A set gets a PR badge when that estimate, or the rep count on a bodyweight exercise, beats every earlier working set.
+
+| View | Access | Notes |
+| --- | --- | --- |
+| `workout_programs` | select | The active plan, including the optional cardio note. |
+| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. |
+| `workout_routines` | select, insert, update, delete | `kind` is `plan`, `custom`, or `finisher`. Plan days use `day_index` 0 through 5. |
+| `workout_routine_items` | select, insert, update, delete | Sets, rep range, rest, and `count_unit` (`reps` or `seconds`). |
+| `workout_sessions` | select, insert, update, delete | `status` is `active` or `completed`. `performed_on` is the Denver day. `did_cardio` marks the easy walk or stair climber. |
+| `workout_session_exercises` | select, insert, update, delete | One block inside a session. Deleting a session cascades. |
+| `workout_sets` | select, insert, update, delete | `weight_kg`, `reps`, optional `rpe`, `is_warmup`, `is_done`. |
+| `workout_abs_checks` | select, insert, update, delete | One row per `checked_on`. |
+
+CSV export is built in the browser. The file stays on the phone.
+
+Exercise photos are local files under `assets/exercises/`, mapped by the exercise slug. See `assets/exercises/CREDITS.md`. They come from the public-domain free-exercise-db project and are cached with the app shell for the gym. A custom exercise has no slug, so it shows the muscle-group drawing. Attaching a personal photo would need storage rules, so that is not included.
 
 ## Calendar and books
 
@@ -251,7 +279,9 @@ node --check calendar-model.js
 node --check calendar.js
 node --check book-model.js
 node --check book.js
-node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs
+node --check workout-model.js
+node --check workout.js
+node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs
 ```
 
 The unit tests use invented demo numbers only.

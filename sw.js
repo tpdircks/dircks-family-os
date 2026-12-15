@@ -1,6 +1,6 @@
 /* Caches the app shell so a gym with a dropped signal can still open the page.
  * Workout rows are not stored here. The signed-in tab keeps its own outbox. */
-const VERSION = '20261215a';
+const VERSION = '20261215b';
 const CACHE = `family-os-${VERSION}`;
 const ASSETS = [
   './',
@@ -24,6 +24,14 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.all(ASSETS.map((url) => cache.add(url).catch(() => null)));
+    try {
+      const response = await fetch('./assets/exercises/index.json');
+      if (response.ok) {
+        const list = await response.clone().json();
+        await cache.put('./assets/exercises/index.json', response);
+        await Promise.all(list.map((url) => cache.add(url).catch(() => null)));
+      }
+    } catch (error) { /* the shell still works without the photos */ }
     await self.skipWaiting();
   })());
 });
@@ -44,6 +52,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin && !pinnedLibrary) return;
   if (url.hostname.endsWith('supabase.co')) return;
   event.respondWith((async () => {
+    if (url.pathname.includes('/assets/exercises/')) {
+      const photo = await caches.match(request);
+      if (photo) return photo;
+    }
     const cached = await caches.match(request);
     try {
       const response = await fetch(request);

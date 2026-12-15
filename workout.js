@@ -95,6 +95,9 @@
     otherDays: { en: 'The rest of the split', pt: 'O resto da divisão' },
     optionalCardio: { en: 'After lifting', pt: 'Depois dos pesos' },
     prBadge: { en: 'PR', pt: 'PR' },
+    poseStart: { en: 'Start', pt: 'Início' },
+    poseEnd: { en: 'End', pt: 'Fim' },
+    poseBoth: { en: 'Both', pt: 'As duas' },
     thisWeek: { en: 'This week', pt: 'Esta semana' },
     eightWeeks: { en: 'Last 8 weeks', pt: 'Últimas 8 semanas' }
   };
@@ -503,9 +506,13 @@
       lang
     });
     const card = el('article', 'card wo-card');
+    if (live && exercise) card.append(photoBlock(exercise, 'hero'));
     const head = el('div', 'wo-card-head');
-    head.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
-    head.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    if (!live && exercise) head.append(photoBlock(exercise, 'thumb'));
+    const titles = el('div', 'wo-card-titles');
+    titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
+    titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    head.append(titles);
     card.append(head);
     const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt');
     if (cue) card.append(el('p', 'small muted', cue));
@@ -521,6 +528,49 @@
     note.dataset.id = entry.id;
     card.append(note);
     return card;
+  }
+
+  function photoBlock(exercise, mode) {
+    const visual = model().exerciseImage(exercise);
+    if (mode !== 'hero' || visual.frames.length < 2) {
+      const box = el(mode === 'hero' ? 'div' : 'span', mode === 'hero' ? 'wo-photo' : 'wo-thumb');
+      box.append(exerciseImg(visual.frames[0], visual.fallback));
+      return box;
+    }
+    const wrap = el('div', 'wo-photo-wrap');
+    const photo = el('div', 'wo-photo is-playing');
+    photo.append(exerciseImg(visual.frames[0], visual.fallback), exerciseImg(visual.frames[1], visual.fallback));
+    const controls = el('div', 'wo-photo-controls');
+    for (const [frame, label] of [['0', t('poseStart')], ['1', t('poseEnd')], ['both', t('poseBoth')]]) {
+      const button = actionButton('wo-pose', label, 'pose', { frame });
+      button.setAttribute('aria-pressed', frame === 'both' ? 'true' : 'false');
+      controls.append(button);
+    }
+    wrap.append(photo, controls);
+    return wrap;
+  }
+
+  function exerciseImg(src, fallback) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = src;
+    img.addEventListener('error', () => {
+      if (img.dataset.fallback === '1') return;
+      img.dataset.fallback = '1';
+      img.src = fallback;
+    });
+    return img;
+  }
+
+  function planLine(exercise, detail) {
+    const line = el('li');
+    if (exercise) line.append(photoBlock(exercise, 'thumb'));
+    const copy = el('div', 'wo-plan-copy');
+    copy.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : ''));
+    if (detail) copy.append(el('span', '', detail));
+    line.append(copy);
+    return line;
   }
 
   function actionButton(className, label, act, data) {
@@ -644,10 +694,7 @@
       const list = el('ul', 'wo-plan-list');
       for (const item of model().itemsFor(bundle, finisher.id)) {
         const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-        const line = el('li');
-        line.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : ''));
-        line.append(el('span', '', model().formatPrescription(item, lang)));
-        list.append(line);
+        list.append(planLine(exercise, model().formatPrescription(item, lang)));
       }
       card.append(list);
       if (session) card.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
@@ -670,12 +717,9 @@
     const list = el('ol', 'wo-plan-list');
     for (const item of model().itemsFor(bundle, routine.id)) {
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-      const line = el('li');
-      line.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : ''));
       const detail = model().formatPrescription(item, lang);
       const cue = model().textOf(item, lang, 'cue_en', 'cue_pt');
-      line.append(el('span', '', cue ? `${detail}. ${cue}` : detail));
-      list.append(line);
+      list.append(planLine(exercise, cue ? `${detail}. ${cue}` : detail));
     }
     card.append(list);
     card.append(actionButton('button primary wo-go', t('start'), 'start', { id: routine.id }));
@@ -737,9 +781,7 @@
     const list = el('ul', 'wo-plan-list');
     for (const id of composer.exerciseIds) {
       const exercise = model().exerciseMap(bundle).get(id);
-      const line = el('li');
-      line.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : id));
-      list.append(line);
+      list.append(planLine(exercise, ''));
     }
     card.append(list);
     card.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'routine' }));
@@ -871,6 +913,7 @@
       return root;
     }
     const best = model().exerciseBests(bundle, exercise.id);
+    root.append(photoBlock(exercise, 'hero'));
     root.append(el('h2', '', model().nameOf(exercise, lang)));
     root.append(el('p', 'small muted', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
     const tiles = el('div', 'wo-tiles');
@@ -895,10 +938,7 @@
     const list = el('ul', 'wo-plan-list');
     for (const record of model().recentPrs(bundle, 8)) {
       const name = model().exerciseMap(bundle).get(record.exerciseId);
-      const line = el('li');
-      line.append(el('strong', '', name ? model().nameOf(name, lang) : ''));
-      line.append(el('span', '', `${model().friendlyDay(record.day, lang)} · ${model().formatPerformance([record.set], lang, 'reps')}`));
-      list.append(line);
+      list.append(planLine(name, `${model().friendlyDay(record.day, lang)} · ${model().formatPerformance([record.set], lang, 'reps')}`));
     }
     if (!list.childElementCount) list.append(el('li', '', t('noChart')));
     records.append(list);
@@ -954,8 +994,11 @@
     return rows.map((exercise) => {
       const row = el('div', 'wo-pick-row');
       const button = actionButton('wo-pick', '', 'pick', { id: exercise.id });
-      button.append(el('strong', '', model().nameOf(exercise, lang)));
-      button.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
       row.append(button);
       if (exercise.is_custom && picker.mode === 'library') {
         row.append(actionButton('text-button', t('archive'), 'archive', { id: exercise.id }));
@@ -1359,6 +1402,18 @@
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
+    if (act === 'pose') {
+      const wrap = button.closest('.wo-photo-wrap');
+      const photo = wrap?.querySelector('.wo-photo');
+      if (!photo) return;
+      const frame = button.dataset.frame;
+      photo.classList.toggle('is-playing', frame === 'both');
+      photo.classList.toggle('show-end', frame === '1');
+      wrap.querySelectorAll('.wo-pose').forEach((item) => {
+        item.setAttribute('aria-pressed', item === button ? 'true' : 'false');
+      });
+      return;
+    }
     if (act === 'set-done') toggleDone(id);
     else if (act === 'set-warm') {
       const set = bundle.sets.find((row) => row.id === id);

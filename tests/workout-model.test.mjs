@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 
 const model = createRequire(import.meta.url)('../workout-model.js');
 
@@ -257,6 +257,27 @@ test('parses english plate input and rejects an impossible load', () => {
   const draft = model.customExerciseDraft({ name: 'Demo press', muscle: 'chest', equipment: 'machine', lang: 'en' });
   assert.equal(draft.row.name_pt, 'Demo press');
   assert.equal(draft.row.is_custom, true);
+});
+
+test('every seeded exercise has a start and end photo under 60 KB', () => {
+  const sql = readFileSync(new URL('../supabase/016_workouts.sql', import.meta.url), 'utf8');
+  const block = sql.split('insert into family_private.workout_exercises')[1].split('on conflict')[0];
+  const slugs = [...block.matchAll(/\('([a-z0-9-]+)'/g)].map((match) => match[1]);
+  assert.ok(slugs.length >= 70);
+  for (const slug of slugs) {
+    const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
+    assert.equal(visual.kind, 'photo');
+    assert.equal(visual.frames.length, 2);
+    for (const frame of ['0', '1']) {
+      const path = new URL(`../assets/exercises/${slug}/${frame}.webp`, import.meta.url);
+      assert.equal(existsSync(path), true, slug);
+      assert.ok(statSync(path).size < 60 * 1024, slug);
+    }
+  }
+  const custom = model.exerciseImage({ slug: null, muscle_group: 'core' });
+  assert.equal(custom.kind, 'fallback');
+  assert.match(custom.frames[0], /fallback\/core\.svg$/);
+  assert.equal(existsSync(new URL(`../${custom.frames[0]}`, import.meta.url)), true);
 });
 
 test('coach copy and the migration omit personal stats and em dashes', () => {

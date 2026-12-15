@@ -75,6 +75,8 @@ The coach uses double progression. Warmup sets are ignored. When every working s
 
 CSV export is built in the browser. The file stays on the phone.
 
+Exercise photos are local files under `assets/exercises/`, mapped by the exercise slug. See `assets/exercises/CREDITS.md`. They come from the public-domain free-exercise-db project and are cached with the app shell for the gym. A custom exercise has no slug, so it shows the muscle-group drawing. Attaching a personal photo would need storage rules, so that is not included.
+
 ## Calendar and books
 
 `supabase/012_calendar_book.sql` is the schema already applied to the private database. Do not run it again from the app. It has no personal rows. The browser reads `family_api` with the signed-in supabase-js client and does not insert. Bots write with the service role, or with SQL as the table owner. Never put the service role key in this repo or in the browser.

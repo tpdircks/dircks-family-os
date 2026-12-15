@@ -1052,6 +1052,20 @@
     return String(value).includes('\u2014') || String(value).includes('\u2013');
   }
 
+  function exerciseImage(exercise) {
+    const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
+    const fallback = `assets/exercises/fallback/${muscle}.svg`;
+    if (exercise?.slug) {
+      const base = `assets/exercises/${exercise.slug}`;
+      return {
+        kind: 'photo',
+        frames: [`${base}/0.webp`, `${base}/1.webp`],
+        fallback
+      };
+    }
+    return { kind: 'fallback', frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
+  }
+
   return {
     KG_TO_LB,
     LB_TO_KG,
@@ -1141,6 +1155,7 @@
     blankSet,
     csvCell,
     workoutsCsv,
-    copyHasDash
+    copyHasDash,
+    exerciseImage
   };
 });

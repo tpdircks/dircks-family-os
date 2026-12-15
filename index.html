@@ -12,10 +12,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Troy Dircks OS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261215b">
+  <link rel="stylesheet" href="styles.css?v=20261215c">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261215b" defer></script>
+  <script src="app.js?v=20261215c" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -295,7 +295,7 @@
           <div>
             <p id="health-today" class="eyebrow"></p>
             <h1>Physical progress.</h1>
-            <p class="muted">Log a weigh-in, follow today’s meals, and keep the reference assessment in view.</p>
+            <p class="muted">Log a weigh-in, follow today’s meals, and compare nutritionist assessments over time.</p>
           </div>
           <div class="health-actions">
             <div class="segmented" role="group" aria-label="Plan language">
@@ -371,6 +371,11 @@
         <section class="card" id="composition-card">
           <div class="section-heading"><div><p class="eyebrow">BODY COMPOSITION</p><h2>Reference assessment</h2></div><span id="composition-method" class="pill">Reference</span></div>
           <div id="composition-body"></div>
+        </section>
+
+        <section class="card" id="assessments-card">
+          <div class="section-heading"><div><p class="eyebrow">ASSESSMENTS</p><h2>Progress over time</h2></div><span class="pill">Nutritionist</span></div>
+          <div id="assessments-body"></div>
         </section>
 
         <details id="other-readings" class="card other-readings">

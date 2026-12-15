@@ -15,6 +15,18 @@
   let pendingDeleteId = null;
   let wired = false;
   let timeOfDay = 'morning';
+  let selectedAssessDate = null;
+  let showHomeScale = false;
+
+  const MISSING = '-';
+  const SERIES_COLOR = {
+    weighin: '#143e34',
+    skinfold: '#297c60',
+    bioimpedance: '#b0893e',
+    smart_scale: '#b2694c',
+    clinic: '#297c60'
+  };
+  const SITE_COLORS = ['#297c60', '#143e34', '#b0893e', '#b2694c', '#3d6f8f', '#6d5428', '#5d9e77', '#8c6a32', '#4d6b4a'];
 
   function text(value) {
     return String(value == null ? '' : value);
@@ -157,7 +169,7 @@
     if (fill) fill.style.width = '0%';
     const progress = $('health-progress');
     if (progress) progress.hidden = true;
-    for (const id of ['health-chart', 'weighin-list', 'plan-body', 'composition-body', 'other-readings-body']) {
+    for (const id of ['health-chart', 'weighin-list', 'plan-body', 'composition-body', 'other-readings-body', 'assessments-body']) {
       const node = $(id);
       if (node) node.replaceChildren();
     }
@@ -183,6 +195,8 @@
     cache = null;
     optionPicks = new Map();
     pendingDeleteId = null;
+    selectedAssessDate = null;
+    showHomeScale = false;
     client = null;
     resetPlaceholders();
   }
@@ -963,16 +977,16 @@
     const body = el('tbody');
     for (const result of results) {
       const row = el('tr');
-      row.append(el('td', '', shown(result.label) || '—'));
-      const value = result.value == null ? '—' : model.formatQuantity(result.value, result.unit, lang, result.label);
-      row.append(el('td', '', value || '—'));
+      row.append(el('td', '', shown(result.label) || MISSING));
+      const value = result.value == null ? MISSING : model.formatQuantity(result.value, result.unit, lang, result.label);
+      row.append(el('td', '', value || MISSING));
       const statusCell = el('td');
       if (result.status) {
         const pill = el('span', `pill status-pill ${result.statusTone}`, result.status);
         statusCell.append(pill);
-      } else statusCell.textContent = '—';
+      } else statusCell.textContent = MISSING;
       row.append(statusCell);
-      row.append(el('td', '', result.recommendation ? shown(result.recommendation) : '—'));
+      row.append(el('td', '', result.recommendation ? shown(result.recommendation) : MISSING));
       body.append(row);
     }
     table.append(head, body);
@@ -1057,6 +1071,351 @@
     return card;
   }
 
+  function paintAssessments(view) {
+    const body = $('assessments-body');
+    if (!body) return;
+    body.replaceChildren();
+    if (view.assessmentsState !== 'ok') {
+      body.append(emptyState('Assessments unavailable', emptyCopy(view.assessmentsState, '', 'Nutritionist assessments will show here when that view is connected.')));
+      return;
+    }
+    const progress = view.progress || { columns: [], groups: [], charts: {}, details: {} };
+    if (selectedAssessDate && !progress.details[selectedAssessDate]) selectedAssessDate = null;
+    if (!progress.columns.length) {
+      body.append(emptyState('No nutritionist assessments yet', 'Skinfold and bioimpedance checks will line up here, one column per date.'));
+    } else {
+      body.append(el('p', 'small muted assess-intro', 'One column per nutritionist visit. When a date has more than one reading, the reference row is the column. Tap a date for every result, status, and note.'));
+      body.append(el('p', 'small muted assess-note', 'Green is a useful change: body fat, fat mass, waist, hip, and skinfolds down, or lean mass, chest, and arm up. Body fat, fat mass, and lean mass stay neutral when the two dates use different methods. A dash means that visit did not record the measure.'));
+      body.append(comparisonTable(progress));
+      const hint = el('p', 'small muted assess-scroll-hint', 'Scroll sideways for every date.');
+      hint.hidden = true;
+      body.append(hint);
+      if (selectedAssessDate && progress.details[selectedAssessDate]) {
+        const column = progress.columns.find((item) => item.date === selectedAssessDate);
+        body.append(detailPanel(progress.details[selectedAssessDate], column));
+      }
+    }
+  body.append(chartStack(progress));
+  requestAnimationFrame(() => markTableOverflow(body));
+}
+
+function markTableOverflow(body) {
+  const scroller = body.querySelector('.assess-scroll');
+  const hint = body.querySelector('.assess-scroll-hint');
+  if (!scroller || !hint || !body.isConnected) return;
+  hint.hidden = scroller.scrollWidth <= scroller.clientWidth + 8;
+}
+
+  function comparisonTable(progress) {
+    const wrap = el('div', 'table-wrap assess-scroll');
+    const table = el('table', 'assess-table');
+    table.setAttribute('aria-label', 'Nutritionist assessments over time');
+    const head = el('thead');
+    const headRow = el('tr');
+    const corner = el('th', 'assess-corner', 'Measure');
+    corner.scope = 'col';
+    headRow.append(corner);
+    for (const column of progress.columns) {
+      const cell = el('th', selectedAssessDate === column.date ? 'is-selected' : '');
+      cell.scope = 'col';
+      const button = el('button', `assess-date${selectedAssessDate === column.date ? ' is-selected' : ''}`, friendlyDate(column.date));
+      button.type = 'button';
+      button.dataset.assessDate = column.date;
+      button.setAttribute('aria-pressed', selectedAssessDate === column.date ? 'true' : 'false');
+      cell.append(button);
+      cell.append(el('span', 'assess-method', column.methodLabel));
+      cell.append(el('span', 'assess-role', column.isReference ? 'Reference' : 'Check'));
+      headRow.append(cell);
+    }
+    head.append(headRow);
+    const body = el('tbody');
+    const span = progress.columns.length + 1;
+    for (const group of progress.groups) {
+      const groupRow = el('tr', 'assess-group');
+      const groupCell = el('th', '', group.label);
+      groupCell.scope = 'rowgroup';
+      groupCell.colSpan = span;
+      groupRow.append(groupCell);
+      body.append(groupRow);
+      for (const row of group.rows) {
+        const tr = el('tr');
+        const label = el('th', 'assess-metric', row.label);
+        label.scope = 'row';
+        tr.append(label);
+        row.cells.forEach((cell, index) => {
+          const td = el('td', progress.columns[index] && progress.columns[index].date === selectedAssessDate ? 'assess-cell is-selected' : 'assess-cell');
+          td.append(el('span', 'assess-value', cell.text || MISSING));
+          for (const delta of cell.deltas || []) {
+            if (!delta.text) continue;
+            td.append(el('span', `assess-delta${delta.tone ? ` ${delta.tone}` : ''}`, `${delta.text} ${delta.label}`));
+          }
+          tr.append(td);
+        });
+        body.append(tr);
+      }
+    }
+    table.append(head, body);
+    wrap.append(table);
+    return wrap;
+  }
+
+  function detailPanel(detail, column) {
+    const panel = el('div', 'assess-detail');
+    panel.id = 'assess-detail';
+    const head = el('div', 'assess-detail-head');
+    const titles = el('div');
+    titles.append(el('p', 'eyebrow', 'ASSESSMENT'));
+    titles.append(el('h3', '', column ? friendlyDate(column.date) : ''));
+    const bits = [
+      column ? column.methodLabel : '',
+      column && column.isReference ? 'Reference' : 'Check',
+      column ? column.assessor : ''
+    ].filter(Boolean);
+    titles.append(el('p', 'small muted', bits.join(' · ')));
+    const close = el('button', 'button secondary', 'Close');
+    close.type = 'button';
+    close.dataset.assessClose = '1';
+    head.append(titles, close);
+    panel.append(head);
+    panel.append(detailBody(detail.primary));
+    for (const extra of detail.extras || []) {
+      const title = extra.isEstimate ? `${extra.methodLabel} (estimate)` : extra.methodLabel;
+      panel.append(el('h3', 'assess-extra-title', `Also on this date: ${title}`));
+      if (extra.assessor) panel.append(el('p', 'small muted', extra.assessor));
+      panel.append(detailBody(extra));
+    }
+    return panel;
+  }
+
+  function detailBody(reading) {
+    const wrap = el('div', 'assess-reading');
+    if (!reading) {
+      wrap.append(el('p', 'small muted', 'This assessment could not be shown.'));
+      return wrap;
+    }
+    if (reading.notes) wrap.append(el('p', 'assess-notes', shown(reading.notes)));
+    const stats = summaryTiles(reading);
+    if (stats) wrap.append(stats);
+    if (reading.results.length) wrap.append(resultsTable(reading.results));
+    else wrap.append(el('p', 'small muted assess-empty-results', 'This assessment has no result rows.'));
+    if (reading.circumferences.length) wrap.append(circumferenceBlock(reading.circumferences));
+    if (reading.skinfolds.length) wrap.append(skinfoldBlock(reading.skinfolds));
+    return wrap;
+  }
+
+  function summaryTiles(reading) {
+    const stats = reading.stats || {};
+    const tiles = [];
+    if (stats.weight_kg != null) tiles.push(['Weight', kgText(stats.weight_kg)]);
+    if (stats.body_fat_pct != null) tiles.push(['Body fat', pctText(stats.body_fat_pct)]);
+    if (stats.fat_mass_kg != null) tiles.push(['Fat mass', kgText(stats.fat_mass_kg)]);
+    if (stats.lean_mass_kg != null) tiles.push(['Lean mass', kgText(stats.lean_mass_kg)]);
+    if (stats.waist_hip_ratio != null) tiles.push(['Waist to hip', plainNumber(stats.waist_hip_ratio, 2)]);
+    if (!tiles.length) return null;
+    const grid = el('div', 'composition-grid');
+    for (const [label, value] of tiles) grid.append(statTile(label, value));
+    return grid;
+  }
+
+  function chartStack(progress) {
+    const charts = progress.charts || {};
+    const stack = el('div', 'assess-charts');
+    const head = el('div', 'assess-charts-head');
+    head.append(el('h3', '', 'Trends'));
+    head.append(homeScaleToggle());
+    stack.append(head);
+    stack.append(el('p', 'small muted', 'Skinfold, bioimpedance, and the home scale are different methods, so each one keeps its own line. The weight chart also includes weigh-ins. Waist, hip, and skinfolds follow the nutritionist visits. Tap an assessment point to open that date.'));
+    stack.append(chartBlock('Weight', charts.weight, 'mass', 'Weight from weigh-ins and assessments'));
+    stack.append(chartBlock('Body fat', charts.bodyFat, 'pct', 'Body fat by method'));
+    stack.append(chartBlock('Fat mass', charts.fat, 'mass', 'Fat mass by method'));
+    stack.append(chartBlock('Lean mass', charts.lean, 'mass', 'Lean mass by method'));
+    stack.append(chartBlock('Waist and hip', charts.girth, 'length', 'Waist and hip circumference'));
+    stack.append(chartBlock('Skinfold sum', charts.skinfoldSum, 'mm', 'Skinfold sum'));
+    const sites = el('div', 'assess-sites');
+    sites.append(el('h3', '', 'Skinfold sites'));
+    const grid = el('div', 'assess-site-grid');
+    const siteSeries = charts.sites || [];
+    if (!siteSeries.length) grid.append(el('p', 'small muted', 'No skinfold sites yet.'));
+    siteSeries.forEach((series, index) => {
+      grid.append(chartBlock(series.label, [series], 'mm', `${series.label} skinfold`, index));
+    });
+    sites.append(grid);
+    stack.append(sites);
+    return stack;
+  }
+
+  function homeScaleToggle() {
+    const group = el('div', 'segmented');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Home scale on charts');
+    const off = el('button', showHomeScale ? '' : 'selected', 'Nutritionist');
+    off.type = 'button';
+    off.dataset.homeScale = '0';
+    off.setAttribute('aria-pressed', showHomeScale ? 'false' : 'true');
+    const on = el('button', showHomeScale ? 'selected' : '', 'Include home scale');
+    on.type = 'button';
+    on.dataset.homeScale = '1';
+    on.setAttribute('aria-pressed', showHomeScale ? 'true' : 'false');
+    group.append(off, on);
+    return group;
+  }
+
+  function chartSeriesColor(series, index) {
+    if (series.id === 'hip') return '#b0893e';
+    if (series.id === 'waist') return SERIES_COLOR.clinic;
+    if (String(series.id || '').startsWith('site-')) return SITE_COLORS[index % SITE_COLORS.length];
+    return SERIES_COLOR[series.role] || SERIES_COLOR.skinfold;
+  }
+
+  function chartBlock(title, series, kind, label, colorIndex) {
+    const block = el('section', 'assess-chart');
+    block.append(el('h3', '', title));
+    const host = el('div', 'history-chart trend-chart');
+    const visible = (series || []).filter((item) => item.points && item.points.length && (showHomeScale || item.role !== 'smart_scale'));
+    const hidden = (series || []).some((item) => item.role === 'smart_scale' && item.points && item.points.length);
+    if (!visible.length) {
+      host.append(el('p', 'small muted', !showHomeScale && hidden ? 'Home scale estimates stay off this chart until you include them.' : 'Nothing to plot yet.'));
+      block.append(host);
+      return block;
+    }
+    const colored = visible.map((item, index) => ({
+      ...item,
+      color: chartSeriesColor(item, colorIndex == null ? index : colorIndex),
+      points: item.points.map((point) => ({
+        ...point,
+        y: model.displayNumber(kind, point.value, lang)
+      })).filter((point) => point.y != null)
+    })).filter((item) => item.points.length);
+    if (!colored.length) {
+      host.append(el('p', 'small muted', 'Nothing to plot yet.'));
+      block.append(host);
+      return block;
+    }
+    host.insertAdjacentHTML('beforeend', trendSvg(colored, kind, label));
+    if (colored.length > 1) host.append(trendLegend(colored));
+    block.append(host);
+    return block;
+  }
+
+  function tickLabel(kind, displayValue) {
+    const digits = kind === 'mm' ? 0 : 1;
+    return new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    }).format(displayValue);
+  }
+
+  function trendSvg(series, kind, label) {
+    const width = 700;
+    const height = 210;
+    const left = 52;
+    const right = 16;
+    const top = 16;
+    const bottom = 32;
+    const points = series.flatMap((item) => item.points);
+    let min = Math.min(...points.map((point) => point.y));
+    let max = Math.max(...points.map((point) => point.y));
+    if (min === max) {
+      min -= 1;
+      max += 1;
+    }
+    const pad = Math.max((max - min) * 0.14, 0.4);
+    min -= pad;
+    max += pad;
+    const t0 = Math.min(...points.map((point) => point.at));
+    const t1 = Math.max(...points.map((point) => point.at));
+    const x = (at) => (t0 === t1
+      ? left + (width - left - right) / 2
+      : left + ((at - t0) / (t1 - t0)) * (width - left - right));
+    const y = (value) => top + ((max - value) / (max - min || 1)) * (height - top - bottom);
+    let grid = '';
+    for (let step = 0; step <= 3; step += 1) {
+      const value = min + ((max - min) * step / 3);
+      const yy = y(value);
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(tickLabel(kind, value))}</text>`;
+    }
+    const first = points.reduce((best, point) => (point.at < best.at ? point : best));
+    const last = points.reduce((best, point) => (point.at > best.at ? point : best));
+    const dayMarks = [];
+    const seenDays = new Set();
+    for (const point of points) {
+      if (seenDays.has(point.day)) continue;
+      seenDays.add(point.day);
+      dayMarks.push(point);
+    }
+    const sparse = dayMarks.length <= 4;
+    let marks = '';
+    for (const item of series) {
+      const color = item.color;
+      if (item.points.length > 1) {
+        const coords = item.points.map((point) => `${x(point.at).toFixed(1)},${y(point.y).toFixed(1)}`).join(' ');
+        const dash = item.dash ? ' stroke-dasharray="7 5"' : '';
+        marks += `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"${dash} points="${coords}" />`;
+      }
+      for (const point of item.points) {
+        const cx = x(point.at);
+        const cy = y(point.y);
+        const tip = `${friendlyDate(point.day)}: ${model.formatMetric(kind, point.value, lang)} (${item.label})`;
+        const dateAttr = point.date && item.role !== 'weighin' && item.role !== 'smart_scale' ? ` data-assess-date="${escapeXml(point.date)}"` : '';
+        if (point.timeOfDay === 'evening') {
+          const size = 6;
+          marks += `<polygon class="trend-evening" fill="#d5ae6b" stroke="#8c6a32" points="${cx},${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)},${cy} ${cx},${(cy + size).toFixed(1)} ${(cx - size).toFixed(1)},${cy}"${dateAttr}><title>${escapeXml(tip)}</title></polygon>`;
+        } else {
+          marks += `<circle class="trend-point" fill="#fff" stroke="${color}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5"${dateAttr}><title>${escapeXml(tip)}</title></circle>`;
+        }
+        if (dateAttr) {
+          marks += `<circle fill="transparent" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14"${dateAttr}><title>${escapeXml(tip)}</title></circle>`;
+        }
+      }
+    }
+    let axis = '';
+    const axisPoints = sparse ? dayMarks : [first, last];
+    for (const point of axisPoints) {
+      const cx = x(point.at);
+      const anchor = cx < left + 54 ? 'start' : cx > width - right - 54 ? 'end' : 'middle';
+      const tx = anchor === 'start' ? left : anchor === 'end' ? width - right : cx;
+      axis += `<text x="${tx.toFixed(1)}" y="${height - 6}" text-anchor="${anchor}">${escapeXml(friendlyDate(point.day))}</text>`;
+    }
+    const aria = `${label}. ${series.map((item) => item.label).join(', ')}.`;
+    return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(aria)}">${grid}${marks}${axis}</svg>`;
+  }
+
+  function trendLegend(series) {
+    const legend = el('div', 'chart-legend');
+    for (const item of series) {
+      const entry = el('span', 'chart-legend-item');
+      const mark = el('i', item.dash ? 'legend-dash' : 'legend-dot');
+      mark.setAttribute('aria-hidden', 'true');
+      if (item.dash) mark.style.borderTopColor = item.color;
+      else mark.style.background = item.color;
+      entry.append(mark, document.createTextNode(item.label));
+      legend.append(entry);
+    }
+    return legend;
+  }
+
+  function onAssessClick(event) {
+    const scale = event.target.closest('[data-home-scale]');
+    if (scale) {
+      showHomeScale = scale.dataset.homeScale === '1';
+      paintAssessments(currentModel());
+      return;
+    }
+    if (event.target.closest('[data-assess-close]')) {
+      selectedAssessDate = null;
+      paintAssessments(currentModel());
+      return;
+    }
+    const dateNode = event.target.closest('[data-assess-date]');
+    if (!dateNode) return;
+    const date = dateNode.dataset.assessDate;
+    if (!date) return;
+    selectedAssessDate = selectedAssessDate === date ? null : date;
+    paintAssessments(currentModel());
+    const panel = $('assess-detail');
+    if (panel && selectedAssessDate) panel.scrollIntoView({ block: 'nearest' });
+  }
+
   function paint() {
     const view = currentModel();
     const today = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
@@ -1068,6 +1427,7 @@
     paintWeighins(view);
     paintPlan(view);
     paintComposition(view);
+    paintAssessments(view);
     const date = $('weight-date');
     if (date) {
       date.max = model.localISODate(new Date());
@@ -1221,6 +1581,8 @@
     $('weight-form').addEventListener('submit', onSave);
     $('weighin-list').addEventListener('click', onListClick);
     $('plan-body').addEventListener('click', onOptionClick);
+    const assessments = $('assessments-body');
+    if (assessments) assessments.addEventListener('click', onAssessClick);
     $('health-refresh').addEventListener('click', onRefresh);
     $('lang-pt').addEventListener('click', () => chooseLang('pt'));
     $('lang-en').addEventListener('click', () => chooseLang('en'));
@@ -1246,6 +1608,7 @@
       paintWeighins(view);
       paintPlan(view);
       paintComposition(view);
+      paintAssessments(view);
     }
   }
 
@@ -1262,6 +1625,7 @@
     paintWeighins(view);
     paintPlan(view);
     paintComposition(view);
+    paintAssessments(view);
   });
 
   window.FamilyOSPhysical = { load, clear };

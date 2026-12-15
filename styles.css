@@ -327,6 +327,43 @@ footer { display: flex; justify-content: space-between; gap: 16px; color: var(--
 .other-readings summary { cursor: pointer; }
 .other-readings summary::-webkit-details-marker { color: var(--green); }
 .other-intro { margin-top: 16px; }
+.assess-intro { margin: 14px 0 0; }
+.assess-note { margin: 10px 0 0; }
+.assess-scroll { margin-top: 12px; }
+.assess-table { min-width: 680px; border-collapse: separate; border-spacing: 0; }
+.assess-table th, .assess-table td { white-space: nowrap; vertical-align: top; }
+.assess-table thead th { padding-bottom: 10px; }
+.assess-table th { text-transform: none; letter-spacing: 0; font-size: .72rem; }
+.assess-corner, .assess-metric { position: sticky; left: 0; background: #fff; z-index: 1; }
+.assess-table thead .assess-corner { z-index: 2; text-transform: uppercase; letter-spacing: .05em; }
+.assess-group th { position: sticky; left: 0; background: #fff; color: var(--green); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; padding-top: 20px; }
+.assess-date { display: inline-flex; align-items: center; min-height: 44px; background: none; border: 0; padding: 0; color: var(--forest); font-weight: 700; font-size: .82rem; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.assess-date.is-selected { color: var(--green); }
+.assess-method, .assess-role { display: block; margin-top: 2px; color: var(--ink-soft); font-size: .62rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.assess-table th.is-selected, .assess-cell.is-selected { background: #f3f8f4; }
+.assess-value { font-weight: 650; }
+.assess-delta { display: block; margin-top: 4px; color: var(--ink-soft); font-size: .68rem; font-weight: 650; }
+.assess-delta.good { color: var(--green); }
+.assess-delta.watch { color: var(--terracotta); }
+.assess-detail { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fbfcf9; }
+.assess-detail-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.assess-detail-head h3 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 1.35rem; }
+.assess-notes { margin: 12px 0 0; line-height: 1.6; font-size: .9rem; }
+.assess-empty-results { margin-top: 12px; }
+.assess-extra-title { margin: 22px 0 0; font-size: .95rem; }
+.assess-charts { display: grid; gap: 22px; margin-top: 26px; }
+.assess-charts-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.assess-charts-head h3, .assess-sites > h3, .assess-chart h3 { margin: 0; font-size: .98rem; }
+.assess-chart .history-chart { min-height: 0; margin-top: 8px; }
+.assess-chart .history-chart svg { height: 210px; }
+.trend-chart { flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; min-width: 0; overflow: hidden; }
+.assess-chart, .assess-charts, .assess-scroll, .assess-site-grid, #assessments-card { max-width: 100%; min-width: 0; }
+[data-tab-panel="physical"] { min-width: 0; }
+.assess-scroll-hint { margin: 8px 0 0; }
+.assess-site-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 10px; }
+.assess-charts .segmented button { min-height: 44px; }
+.trend-chart .trend-point { stroke-width: 2.5; }
+.trend-chart [data-assess-date] { cursor: pointer; }
 .reading { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .reading h3 { margin: 0; font-size: .98rem; }
 .reading-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
@@ -383,6 +420,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; color: var(--
   #weight-save { width: auto; }
   .circ-grid { grid-template-columns: repeat(4, 1fr); }
   .composition-grid { grid-template-columns: repeat(3, 1fr); }
+  .assess-site-grid { grid-template-columns: 1fr 1fr; }
   .plan-targets, .day-type-key { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .plan-cal { gap: 6px; }
   .plan-cal-day { min-height: 84px; padding: 8px 4px; }

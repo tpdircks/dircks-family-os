@@ -8,12 +8,14 @@
   <meta http-equiv="Cache-Control" content="no-store">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
   <meta name="theme-color" content="#122c2b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Troy Dircks OS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261211d">
+  <link rel="stylesheet" href="styles.css?v=20261215a">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261211d" defer></script>
+  <script src="app.js?v=20261215a" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -377,6 +379,53 @@
         </details>
 
         <footer><span>Troy Dircks OS</span><span>Health figures stay in your private account and clear when you sign out.</span></footer>
+      </section>
+
+      <section id="panel-workouts" data-tab-panel="workouts" role="tabpanel" aria-labelledby="tab-workouts" tabindex="0" hidden>
+        <section class="welcome-row health-welcome">
+          <div>
+            <p id="workout-today" class="eyebrow"></p>
+            <h1 id="workout-title">Workouts.</h1>
+            <p id="workout-lead" class="muted">Log sets at the gym. The plan, the last session, and the next target stay on this phone.</p>
+          </div>
+          <div class="health-actions">
+            <div class="segmented" role="group" aria-label="Plan language">
+              <button type="button" id="workout-lang-pt" aria-pressed="false">PT</button>
+              <button type="button" id="workout-lang-en" class="selected" aria-pressed="true">EN</button>
+            </div>
+            <button id="workout-refresh" class="button secondary" type="button">Refresh</button>
+          </div>
+        </section>
+        <p id="workout-sync" class="small muted" role="status" aria-live="polite"></p>
+        <p id="workout-error" class="error-banner is-hidden" role="alert"></p>
+        <div id="workout-livebar" class="wo-livebar is-hidden">
+          <div>
+            <span id="workout-live-kicker">In progress</span>
+            <strong id="workout-live-title"></strong>
+          </div>
+          <div class="wo-live-actions">
+            <strong id="workout-elapsed">0:00</strong>
+            <button id="workout-finish" class="button primary" type="button">Finish</button>
+          </div>
+        </div>
+        <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
+          <button id="workout-rest-minus" type="button">-30s</button>
+          <div>
+            <span id="workout-rest-label">Rest</span>
+            <strong id="workout-rest-clock">0:00</strong>
+          </div>
+          <button id="workout-rest-plus" type="button">+30s</button>
+          <button id="workout-rest-skip" type="button">Skip</button>
+        </div>
+        <div id="workout-view"></div>
+        <nav id="workout-subnav" class="wo-subnav" aria-label="Workout sections">
+          <button type="button" data-workout-view="train" aria-selected="true">Train</button>
+          <button type="button" data-workout-view="plan" aria-selected="false">Plan</button>
+          <button type="button" data-workout-view="week" aria-selected="false">Week</button>
+          <button type="button" data-workout-view="history" aria-selected="false">History</button>
+          <button type="button" data-workout-view="progress" aria-selected="false">Progress</button>
+        </nav>
+        <footer><span>Troy Dircks OS</span><span>Workout logs stay in your private account and clear off this phone when you sign out.</span></footer>
       </section>
     </main>
   </div>

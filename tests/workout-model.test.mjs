@@ -1,0 +1,274 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+
+const model = createRequire(import.meta.url)('../workout-model.js');
+
+/* Invented gym numbers only. Nothing here is a real log or body weight. */
+
+function ids() {
+  let n = 0;
+  return () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+}
+
+function demoBundle() {
+  return model.prepareBundle({
+    programs: [{
+      id: 'prog',
+      slug: 'strength-6',
+      name_en: 'Six day strength',
+      name_pt: 'Força em seis dias',
+      days_per_week: '6',
+      is_active: true,
+      cardio_en: 'Optional easy cardio.',
+      cardio_pt: 'Cardio leve opcional.'
+    }],
+    exercises: [
+      { id: 'bench', slug: 'barbell-bench-press', name_en: 'Barbell bench press', name_pt: 'Supino reto com barra', muscle_group: 'chest', equipment: 'barbell', is_custom: false },
+      { id: 'row', slug: 'barbell-row', name_en: 'Barbell row', name_pt: 'Remada curvada com barra', muscle_group: 'upper_back', equipment: 'barbell' },
+      { id: 'rdl', slug: 'romanian-deadlift', name_en: 'Romanian deadlift', name_pt: 'Levantamento terra romeno', muscle_group: 'hamstrings', secondary_muscle: 'lower_back', equipment: 'barbell' },
+      { id: 'pullup', slug: 'pull-up', name_en: 'Pull-up', name_pt: 'Barra fixa', muscle_group: 'upper_back', equipment: 'bodyweight' },
+      { id: 'plank', slug: 'plank', name_en: 'Plank', name_pt: 'Prancha', muscle_group: 'core', equipment: 'bodyweight' }
+    ],
+    routines: [
+      { id: 'push', program_id: 'prog', slug: 'push-a', kind: 'plan', day_index: 0, name_en: 'Push A', name_pt: 'Empurrar A', sort_order: 0 },
+      { id: 'pull', program_id: 'prog', slug: 'pull-a', kind: 'plan', day_index: 1, name_en: 'Pull A', name_pt: 'Puxar A', sort_order: 1 },
+      { id: 'anti', program_id: 'prog', slug: 'core-anti', kind: 'finisher', rotation_index: 0, name_en: 'Anti-rotation', name_pt: 'Antirrotação', sort_order: 0 },
+      { id: 'obl', program_id: 'prog', slug: 'core-obliques', kind: 'finisher', rotation_index: 1, name_en: 'Obliques', name_pt: 'Oblíquos', sort_order: 1 },
+      { id: 'low', program_id: 'prog', slug: 'core-lower', kind: 'finisher', rotation_index: 2, name_en: 'Lower abs', name_pt: 'Abdômen inferior', sort_order: 2 }
+    ],
+    routineItems: [
+      { id: 'ri1', routine_id: 'push', exercise_id: 'bench', sort_order: 0, target_sets: 4, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' },
+      { id: 'ri2', routine_id: 'anti', exercise_id: 'plank', sort_order: 0, target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds', cue_en: 'Log the hold in seconds.', cue_pt: 'Anote a pausa em segundos.' }
+    ],
+    sessions: [],
+    sessionExercises: [],
+    sets: [],
+    absChecks: [],
+    weighins: [
+      { id: 'w1', measured_on: '2026-12-08', time_of_day: 'morning', weight_kg: '80.0', created_at: '2026-12-08T15:00:00Z' },
+      { id: 'w2', measured_on: '2026-12-15', time_of_day: 'morning', weight_kg: 79.2, created_at: '2026-12-15T15:00:00Z' }
+    ]
+  });
+}
+
+test('converts pounds to stored kilograms and back to a gym plate', () => {
+  const kg = model.weightToKg('135', 'en');
+  assert.equal(kg, 61.23);
+  assert.equal(model.formatWeight(kg, 'en'), '135 lb');
+  assert.equal(model.formatWeight(100, 'pt'), '100 kg');
+  assert.equal(model.formatWeight(kg, 'pt'), '61.2 kg');
+});
+
+test('double progression adds weight only after every peak set hits the top', () => {
+  const hit = model.suggestNext({
+    lastSets: [
+      { is_done: true, is_warmup: false, weight_kg: model.weightToKg(135, 'en'), reps: 8 },
+      { is_done: true, is_warmup: false, weight_kg: model.weightToKg(135, 'en'), reps: 8 },
+      { is_done: true, is_warmup: true, weight_kg: model.weightToKg(95, 'en'), reps: 10 }
+    ],
+    repMin: 5,
+    repMax: 8,
+    equipment: 'barbell',
+    lang: 'en'
+  });
+  assert.equal(hit.reason, 'add_weight');
+  assert.equal(model.formatWeight(hit.weightKg, 'en'), '140 lb');
+  assert.equal(hit.reps, 5);
+
+  const short = model.suggestNext({
+    lastSets: [
+      { is_done: true, is_warmup: false, weight_kg: 100, reps: 8 },
+      { is_done: true, is_warmup: false, weight_kg: 100, reps: 7 },
+      { is_done: true, is_warmup: false, weight_kg: 90, reps: 8 }
+    ],
+    repMin: 5,
+    repMax: 8,
+    equipment: 'barbell',
+    lang: 'pt'
+  });
+  assert.equal(short.reason, 'add_rep');
+  assert.equal(short.weightKg, 100);
+  assert.equal(short.reps, 8);
+
+  const kilos = model.suggestNext({
+    lastSets: [
+      { is_done: true, is_warmup: false, weight_kg: 20, reps: 12 },
+      { is_done: true, is_warmup: false, weight_kg: 20, reps: 12 }
+    ],
+    repMin: 8,
+    repMax: 12,
+    equipment: 'dumbbell',
+    lang: 'pt'
+  });
+  assert.equal(kilos.weightKg, 22);
+  assert.equal(kilos.reps, 8);
+
+  const first = model.suggestNext({ lastSets: [], repMin: 6, repMax: 10, equipment: 'cable', lang: 'en' });
+  assert.equal(first.reason, 'first');
+  assert.equal(first.weightKg, null);
+  assert.equal(first.reps, 6);
+});
+
+test('bodyweight progression asks for load instead of a fake plate jump', () => {
+  const suggestion = model.suggestNext({
+    lastSets: [
+      { is_done: true, is_warmup: false, weight_kg: null, reps: 10 },
+      { is_done: true, is_warmup: false, weight_kg: 0, reps: 10 }
+    ],
+    repMin: 6,
+    repMax: 10,
+    equipment: 'bodyweight',
+    lang: 'en'
+  });
+  assert.equal(suggestion.reason, 'add_load');
+  assert.equal(suggestion.reps, 6);
+  assert.match(model.suggestionLine(suggestion, 'en', 'reps'), /Add a little load/);
+  assert.equal(model.copyHasDash(model.suggestionLine(suggestion, 'pt', 'reps')), false);
+});
+
+test('estimates 1RM with Epley and ignores warmups for records', () => {
+  assert.equal(model.estimated1RmKg(100, 1), 100);
+  assert.equal(model.estimated1RmKg(100, 5), 116.67);
+  assert.equal(model.estimated1RmKg(0, 10), null);
+  const bundle = demoBundle();
+  bundle.sessions.push(
+    { id: 's1', status: 'completed', performed_on: '2026-12-01', started_at: '2026-12-01T16:00:00Z', title: 'Demo' },
+    { id: 's2', status: 'completed', performed_on: '2026-12-08', started_at: '2026-12-08T16:00:00Z', title: 'Demo 2' }
+  );
+  bundle.sessionExercises.push(
+    { id: 'e1', session_id: 's1', exercise_id: 'bench', sort_order: 0 },
+    { id: 'e2', session_id: 's2', exercise_id: 'bench', sort_order: 0 },
+    { id: 'e3', session_id: 's2', exercise_id: 'pullup', sort_order: 1 }
+  );
+  bundle.sets.push(
+    { id: 'set-warm', session_exercise_id: 'e1', set_index: 0, weight_kg: 200, reps: 5, is_warmup: true, is_done: true, completed_at: '2026-12-01T16:01:00Z' },
+    { id: 'set-a', session_exercise_id: 'e1', set_index: 1, weight_kg: 100, reps: 5, is_warmup: false, is_done: true, completed_at: '2026-12-01T16:05:00Z' },
+    { id: 'set-b', session_exercise_id: 'e2', set_index: 0, weight_kg: 102.5, reps: 5, is_warmup: false, is_done: true, completed_at: '2026-12-08T16:05:00Z' },
+    { id: 'set-c', session_exercise_id: 'e3', set_index: 0, weight_kg: null, reps: 8, is_warmup: false, is_done: true, completed_at: '2026-12-08T16:20:00Z' },
+    { id: 'set-d', session_exercise_id: 'e3', set_index: 1, weight_kg: null, reps: 6, is_warmup: false, is_done: true, completed_at: '2026-12-08T16:22:00Z' }
+  );
+  const prepared = model.prepareBundle(bundle);
+  const prs = model.prSetIds(prepared);
+  assert.equal(prs.has('set-warm'), false);
+  assert.equal(prs.has('set-a'), true);
+  assert.equal(prs.has('set-b'), true);
+  assert.equal(prs.has('set-c'), true);
+  assert.equal(prs.has('set-d'), false);
+  const best = model.exerciseBests(prepared, 'bench');
+  assert.equal(best.e1rmKg, model.estimated1RmKg(102.5, 5));
+  assert.equal(best.sessions, 2);
+  assert.equal(model.setVolumeKg(prepared.sets.find((set) => set.id === 'set-warm')), 0);
+  assert.equal(model.setVolumeKg(prepared.sets.find((set) => set.id === 'set-a')), 500);
+});
+
+test('attributes hinge volume to hamstrings and half to the lower back', () => {
+  const bundle = demoBundle();
+  bundle.sessions.push({ id: 's1', status: 'completed', performed_on: '2026-12-15', started_at: '2026-12-15T16:00:00Z' });
+  bundle.sessionExercises.push({ id: 'e1', session_id: 's1', exercise_id: 'rdl', sort_order: 0 });
+  bundle.sets.push({ id: 'set-a', session_exercise_id: 'e1', set_index: 0, weight_kg: 100, reps: 10, is_done: true, is_warmup: false });
+  const muscles = model.volumeByMuscle(model.prepareBundle(bundle), '2026-12-14', '2026-12-20');
+  const ham = muscles.find((row) => row.muscle === 'hamstrings');
+  const low = muscles.find((row) => row.muscle === 'lower_back');
+  assert.equal(ham.kg, 1000);
+  assert.equal(low.kg, 500);
+});
+
+test('keeps a six day streak across one rest day and drops it after two', () => {
+  const dates = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14'];
+  assert.equal(model.trainingStreak(dates, '2026-12-15').sessions, 6);
+  assert.equal(model.trainingStreak(dates, '2026-12-16').sessions, 6);
+  assert.equal(model.trainingStreak(dates, '2026-12-17').sessions, 0);
+  assert.equal(model.absStreak([
+    { checked_on: '2026-12-13', done: true },
+    { checked_on: '2026-12-14', done: true },
+    { checked_on: '2026-12-15', done: false }
+  ], '2026-12-15'), 2);
+});
+
+test('rotates the core finisher by Denver calendar day and advances the plan', () => {
+  const bundle = demoBundle();
+  assert.equal(model.dayOfYear('2026-12-15'), 349);
+  assert.equal(model.finisherForDate(bundle, '2026-12-15').slug, 'core-obliques');
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'push-a');
+  bundle.sessions.push({ id: 's1', status: 'completed', routine_id: 'push', performed_on: '2026-12-14', started_at: '2026-12-14T16:00:00Z' });
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'pull-a');
+  const week = model.weekSnapshot(bundle, '2026-12-14', '2026-12-20');
+  assert.equal(week.sessions, 1);
+  assert.equal(week.planned, 6);
+  assert.equal(week.weightKg, 79.2);
+});
+
+test('builds a session with the coach prefilled and queues parent rows first', () => {
+  const bundle = demoBundle();
+  bundle.sessions.push({ id: 'old', status: 'completed', performed_on: '2026-12-10', started_at: '2026-12-10T16:00:00Z' });
+  bundle.sessionExercises.push({ id: 'old-e', session_id: 'old', exercise_id: 'bench', sort_order: 0 });
+  bundle.sets.push({ id: 'old-set', session_exercise_id: 'old-e', set_index: 0, weight_kg: 80, reps: 8, is_done: true, is_warmup: false });
+  const built = model.buildSessionFromRoutine({
+    routine: bundle.routines[0],
+    bundle,
+    lang: 'pt',
+    now: new Date('2026-12-15T18:00:00Z'),
+    idFactory: ids(),
+    performedOn: '2026-12-15'
+  });
+  assert.equal(built.session.title, 'Empurrar A');
+  assert.equal(built.session.status, 'active');
+  assert.equal(built.sets.length, 4);
+  assert.equal(built.sets[0].is_done, false);
+  assert.equal(built.sets[0].weight_kg, 82.5);
+  assert.equal(built.sets[0].reps, 5);
+  const at = '2026-12-15T18:00:00.000Z';
+  const ops = model.sessionToOps(built, at);
+  const flushed = model.sortOpsForFlush(ops);
+  assert.equal(flushed[0].table, 'workout_sessions');
+  assert.equal(flushed[1].table, 'workout_session_exercises');
+  const merged = model.applyOps(bundle, ops);
+  assert.equal(model.activeSessions(merged.sessions)[0].id, built.session.id);
+  const deleted = model.applyOps(merged, [{ kind: 'delete', table: 'workout_sessions', rowId: built.session.id, at }]);
+  assert.equal(deleted.sets.some((set) => set.session_exercise_id === built.sessionExercises[0].id), false);
+});
+
+test('collapses the offline queue and escapes csv formulas', () => {
+  const first = { kind: 'upsert', table: 'workout_sets', rowId: 'a', row: { id: 'a', reps: 5 }, at: '2026-12-15T18:00:00.000Z' };
+  const second = { kind: 'upsert', table: 'workout_sets', rowId: 'a', row: { id: 'a', reps: 6 }, at: '2026-12-15T18:00:01.000Z' };
+  const queued = model.queueOps([], [first, second]);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].row.reps, 6);
+  const bundle = demoBundle();
+  bundle.sessions.push({ id: 's1', status: 'completed', performed_on: '2026-12-15', started_at: '2026-12-15T16:00:00Z', ended_at: '2026-12-15T17:00:00Z', title: '=cmd', notes: '- sore' });
+  bundle.sessionExercises.push({ id: 'e1', session_id: 's1', exercise_id: 'bench', sort_order: 0, notes: '' });
+  bundle.sets.push({ id: 'set-a', session_exercise_id: 'e1', set_index: 0, weight_kg: 100, reps: 5, is_done: true, is_warmup: false });
+  const csv = model.workoutsCsv(model.prepareBundle(bundle), 'en');
+  assert.match(csv, /'=cmd/);
+  assert.match(csv, /'- sore/);
+  assert.match(csv, /100\.00,220\.5/);
+  assert.equal(csv.charCodeAt(0), 0xfeff);
+});
+
+test('parses english plate input and rejects an impossible load', () => {
+  const ok = model.parseSetDraft({ weight: '225', reps: '5', rpe: '8.5' }, 'en');
+  assert.deepEqual(ok.errors, []);
+  assert.equal(model.formatWeight(ok.weight_kg, 'en'), '225 lb');
+  assert.equal(ok.rpe, 8.5);
+  const bad = model.parseSetDraft({ weight: '2000', reps: '5', rpe: '' }, 'en');
+  assert.ok(bad.errors.includes('weight-range'));
+  const draft = model.customExerciseDraft({ name: 'Demo press', muscle: 'chest', equipment: 'machine', lang: 'en' });
+  assert.equal(draft.row.name_pt, 'Demo press');
+  assert.equal(draft.row.is_custom, true);
+});
+
+test('coach copy and the migration omit personal stats and em dashes', () => {
+  for (const lang of ['en', 'pt']) {
+    for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);
+  }
+  const sql = readFileSync(new URL('../supabase/016_workouts.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.equal(/102\s*kg|106\s*kg|2,?300|2,?500|210\s*g|kcal|EOS Fitness|Utah/i.test(sql), false);
+  assert.match(sql, /family_private\.workout_sets/);
+  assert.match(sql, /security_invoker = true/);
+  assert.match(sql, /private\.family_is_owner\(\)/);
+  assert.match(sql, /push-a/);
+  assert.match(sql, /core-anti/);
+});

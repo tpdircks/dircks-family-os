@@ -4,6 +4,18 @@ The start and end photos in this folder come from [yuhonas/free-exercise-db](htt
 
 Each seeded exercise uses the closest matching photo pair (`0.jpg` and `1.jpg` in the source). The files here are resized WebP copies, about 640 pixels wide, so the site can keep them without hotlinking. `sources.json` records which source exercise each slug uses.
 
+EOS Fitness Murray additions, and the closest source photo when the machine itself is not in that set:
+
+| Exercise | Source photo | Note |
+| --- | --- | --- |
+| Smith machine squat | Smith Machine Squat | Same movement. |
+| 45-degree leg press | Leg Press | Same family of machine. |
+| Booty Builder hip thrust | Barbell Hip Thrust | Closest hip thrust. The gym uses the Booty Builder. |
+| Hammer Strength chest-supported row | Lying T-Bar Row | Closest chest-supported pull. |
+| Hammer Strength shoulder press | Leverage Shoulder Press | Closest seated machine press. |
+| Assisted pull-up | Band Assisted Pull-Up | Closest assisted pull-up. The gym tower uses a counterweight. |
+| Assisted dip | Dip Machine | Closest supported dip. |
+
 The muscle-group drawings in `fallback/` are original icons for this app. Custom exercises, and any exercise without a photo, use those drawings instead of a broken image.
 
 Custom exercise photos are not uploaded. Adding a private photo would need Supabase Storage and another migration, so that stays out of this change.

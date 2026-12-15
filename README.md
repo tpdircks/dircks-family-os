@@ -54,7 +54,9 @@ Portuguese plan text is rendered verbatim.
 
 ## Workouts
 
-`supabase/016_workouts.sql` is not applied by this site. Apply it in the Supabase SQL editor for project `nmwqbtlivqieocakwhrv`, then reload the schema. It is safe to run again. It creates the workout tables, owner-only RLS, and `family_api` views. It also seeds a generic exercise library and a 6 day commercial-gym program (push, pull, legs, twice, plus a rotating core finisher). It does not insert body weight, calories, or logged workouts.
+`supabase/016_workouts.sql` is already applied on the private database. Do not run it again from the site. It creates the workout tables, owner-only RLS, and `family_api` views, and it seeded the first 6 day program. It does not insert body weight, calories, or logged workouts.
+
+`supabase/017_eos_murray_plan.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It points the seeded plan at the machines at EOS Fitness Murray (Smith squat, 45-degree leg press, Booty Builder, assisted pull-up and dip tower, Hammer Strength row and shoulder press, 45-degree back extensions). It does not delete logged sessions or sets. Free barbell squats, front squats, goblet squats, and the hack squat are hidden from the picker and are not in the plan.
 
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 

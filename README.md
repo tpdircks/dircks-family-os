@@ -45,6 +45,8 @@ Authenticated reads use the existing supabase-js client and `client.schema('fami
 | --- | --- | --- |
 | `health_weighins` | select, insert, delete | Insert `measured_on`, `weight_kg`, and optional `time_of_day` (`morning`, `evening`, `other`). Delete by `id`. No update grant. |
 | `health_assessments` | select | `method` is `skinfold`, `bioimpedance`, or `smart_scale`. `is_reference` marks the reference reading. `summary`, `measurements`, and `results` are jsonb. Result rows may omit recommendation and status. |
+
+Physical Progress compares nutritionist visits in the browser. A visit is `skinfold` or `bioimpedance`. The table has one column per date and uses the `is_reference` row when that date has more than one. A date with only a non-reference visit still gets a column, so a later check is not required to be the reference. Smart scale rows stay off that table. The trend charts can include them with the home scale control. New dates show up on the next load. No extra table is required.
 | `health_plans` | select | `data` jsonb holds the plan: author, objective, target, frequency, macros, hydration, supplements, `next_assessment`, tips, and meals. Meal options include `items` (`food_pt`, `food_en`, `amount`, optional `group_pt`) and `notes_pt` / `notes_en`, which may be empty. A cut plan (`kind` of `cut_plan`) may also include `starts_on`, `ends_on`, `targets`, `day_types`, `calendar`, `checkins`, `adjust_rules_en` / `adjust_rules_pt`, `christmas_*`, `sample_day_*`, `daily_habits_*`, `grocery`, and `swaps_us`. Missing keys stay empty so an older plan still renders. |
 
 Portuguese plan text is rendered verbatim.

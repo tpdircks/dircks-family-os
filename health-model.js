@@ -211,12 +211,23 @@
     return '';
   }
 
+  function fieldLabel(key) {
+    const words = String(key || '').split('_').filter(Boolean);
+    return words.map((part, index) => (index === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part)).join(' ');
+  }
+
   function measurementList(source, fields) {
     const bag = source && typeof source === 'object' ? source : {};
-    return fields.map(([key, label]) => {
+    const known = new Set(fields.map(([key]) => key));
+    const listed = fields.map(([key, label]) => {
       const value = num(bag[key]);
       return value == null ? null : { key, label, value };
     }).filter(Boolean);
+    const extras = Object.keys(bag).filter((key) => !known.has(key)).sort().map((key) => {
+      const value = num(bag[key]);
+      return value == null ? null : { key, label: fieldLabel(key), value };
+    }).filter(Boolean);
+    return listed.concat(extras);
   }
 
   function assessmentView(row, lang) {
@@ -255,6 +266,303 @@
           statusTone: statusTone(status)
         };
       })
+    };
+  }
+
+  const CLINIC_METHODS = { skinfold: true, bioimpedance: true };
+  const METHOD_ORDER = ['skinfold', 'bioimpedance', 'smart_scale'];
+  const GROUP_LABELS = {
+    composition: 'Composition',
+    circumference: 'Circumferences',
+    skinfold: 'Skinfolds'
+  };
+  const FLAT_DELTA = { mass: 0.05, pct: 0.05, length: 0.15, mm: 0.4 };
+  const METHOD_SENSITIVE = { body_fat_pct: true, fat_mass_kg: true, lean_mass_kg: true };
+  const COMPARISON_SPECS = [
+    { key: 'weight_kg', label: 'Weight', group: 'composition', kind: 'mass', direction: null },
+    { key: 'body_fat_pct', label: 'Body fat', group: 'composition', kind: 'pct', direction: 'down' },
+    { key: 'fat_mass_kg', label: 'Fat mass', group: 'composition', kind: 'mass', direction: 'down' },
+    { key: 'lean_mass_kg', label: 'Lean mass', group: 'composition', kind: 'mass', direction: 'up' },
+    { key: 'skinfold_sum_mm', label: 'Skinfold sum', group: 'composition', kind: 'mm', direction: 'down' },
+    { key: 'waist', label: 'Waist', group: 'circumference', kind: 'length', direction: 'down', bag: 'circumferences_cm' },
+    { key: 'hip', label: 'Hip', group: 'circumference', kind: 'length', direction: 'down', bag: 'circumferences_cm' },
+    { key: 'chest', label: 'Chest', group: 'circumference', kind: 'length', direction: 'up', bag: 'circumferences_cm' },
+    { key: 'abdomen', label: 'Abdomen', group: 'circumference', kind: 'length', direction: null, bag: 'circumferences_cm' },
+    { key: 'right_thigh', label: 'Thigh', group: 'circumference', kind: 'length', direction: null, bag: 'circumferences_cm' },
+    { key: 'right_arm_relaxed', label: 'Arm', group: 'circumference', kind: 'length', direction: 'up', bag: 'circumferences_cm' },
+    { key: 'abdominal', label: 'Abdominal', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'suprailiac', label: 'Suprailiac', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'subscapular', label: 'Subscapular', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'thigh', label: 'Thigh', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'triceps', label: 'Triceps', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'chest', label: 'Chest', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'midaxillary', label: 'Midaxillary', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'biceps', label: 'Biceps', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' },
+    { key: 'medial_calf', label: 'Medial calf', group: 'skinfold', kind: 'mm', direction: 'down', bag: 'skinfolds_mm' }
+  ];
+
+  function assessmentDay(row) {
+    const day = String(row?.assessed_on || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+  }
+
+  function rankClinicRows(rows) {
+    const methodScore = (row) => (row.method === 'skinfold' ? 0 : row.method === 'bioimpedance' ? 1 : 2);
+    return rows.slice().sort((a, b) => {
+      const ref = Number(isReferenceFlag(b.is_reference)) - Number(isReferenceFlag(a.is_reference));
+      if (ref) return ref;
+      const method = methodScore(a) - methodScore(b);
+      if (method) return method;
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+  }
+
+  function clinicColumns(rows) {
+    const groups = new Map();
+    for (const row of rows || []) {
+      if (!CLINIC_METHODS[row.method]) continue;
+      const day = assessmentDay(row);
+      if (!day) continue;
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(row);
+    }
+    return [...groups.keys()].sort().map((day) => {
+      const ranked = rankClinicRows(groups.get(day));
+      return { date: day, primary: ranked[0], extras: ranked.slice(1) };
+    });
+  }
+
+  function readMetric(row, spec) {
+    if (!row || !spec) return null;
+    const summary = asJson(row.summary, {}) || {};
+    if (!spec.bag) {
+      if (spec.key === 'skinfold_sum_mm') return num(summary.skinfold_sum_mm);
+      return num(summary[spec.key]);
+    }
+    const measurements = asJson(row.measurements, {}) || {};
+    const bag = measurements[spec.bag];
+    if (!bag || typeof bag !== 'object') return null;
+    return num(bag[spec.key]);
+  }
+
+  function progressSpecs(columns) {
+    const specs = COMPARISON_SPECS.map((spec) => ({ ...spec }));
+    const seen = new Set(specs.filter((spec) => spec.bag === 'skinfolds_mm').map((spec) => spec.key));
+    const extras = [];
+    for (const column of columns) {
+      const folds = (asJson(column.primary.measurements, {}) || {}).skinfolds_mm;
+      if (!folds || typeof folds !== 'object') continue;
+      for (const key of Object.keys(folds).sort()) {
+        if (seen.has(key) || num(folds[key]) == null) continue;
+        seen.add(key);
+        extras.push({
+          key,
+          label: fieldLabel(key),
+          group: 'skinfold',
+          kind: 'mm',
+          direction: 'down',
+          bag: 'skinfolds_mm'
+        });
+      }
+    }
+    return specs.concat(extras);
+  }
+
+  function formatMetric(kind, value, lang) {
+    const number = num(value);
+    if (number == null) return '';
+    if (kind === 'mass') return weightText(number, lang);
+    if (kind === 'length') return lengthText(number, lang);
+    if (kind === 'pct') return `${fixedDigits(number, 1)}%`;
+    if (kind === 'mm') {
+      const digits = Math.abs(number - Math.round(number)) < 0.05 ? 0 : 1;
+      return `${fixedDigits(number, digits)} mm`;
+    }
+    return String(number);
+  }
+
+  function displayNumber(kind, value, lang) {
+    const number = num(value);
+    if (number == null) return null;
+    if (kind === 'mass') return scaleWeight(number, lang);
+    if (kind === 'length') return lang === 'en' ? number * CM_TO_IN : number;
+    return number;
+  }
+
+  function signedMetric(kind, delta, lang) {
+    const body = formatMetric(kind, Math.abs(delta), lang);
+    if (!body) return '';
+    if (Math.abs(delta) < (FLAT_DELTA[kind] || 0)) return body;
+    return `${delta > 0 ? '+' : '-'}${body}`;
+  }
+
+  function deltaTone(spec, current, prior, delta) {
+    if (!spec.direction) return '';
+    if (METHOD_SENSITIVE[spec.key] && current.method !== prior.method) return '';
+    if (Math.abs(delta) < (FLAT_DELTA[spec.kind] || 0)) return 'flat';
+    const favorable = spec.direction === 'down' ? delta < 0 : delta > 0;
+    return favorable ? 'good' : 'watch';
+  }
+
+  function metricCells(columns, spec, lang) {
+    const samples = columns.map((column) => ({
+      value: readMetric(column.primary, spec),
+      method: column.primary.method
+    }));
+    return samples.map((sample, index) => {
+      if (sample.value == null) return { text: '-', deltas: [] };
+      const earlier = [];
+      for (let i = 0; i < index; i += 1) {
+        if (samples[i].value != null) earlier.push({ ...samples[i], index: i });
+      }
+      const text = formatMetric(spec.kind, sample.value, lang);
+      if (!earlier.length) return { text, deltas: [] };
+      const previous = earlier[earlier.length - 1];
+      const first = earlier[0];
+      const make = (kind, prior) => {
+        const delta = sample.value - prior.value;
+        return {
+          kind,
+          label: kind === 'prev' ? 'vs previous' : 'vs first',
+          text: signedMetric(spec.kind, delta, lang),
+          tone: deltaTone(spec, sample, prior, delta)
+        };
+      };
+      const deltas = [make(first.index === previous.index ? 'first' : 'prev', previous)];
+      if (first.index !== previous.index) deltas.push(make('first', first));
+      return { text, deltas };
+    });
+  }
+
+  function comparisonGroups(columns, lang) {
+    const groups = [];
+    for (const spec of progressSpecs(columns)) {
+      let group = groups.find((item) => item.id === spec.group);
+      if (!group) {
+        group = { id: spec.group, label: GROUP_LABELS[spec.group] || fieldLabel(spec.group), rows: [] };
+        groups.push(group);
+      }
+      group.rows.push({
+        key: `${spec.group}:${spec.key}`,
+        label: spec.label,
+        cells: metricCells(columns, spec, lang)
+      });
+    }
+    return groups;
+  }
+
+  function dayNoon(day) {
+    const at = new Date(`${day}T12:00:00`);
+    const time = at.getTime();
+    return Number.isNaN(time) ? null : time;
+  }
+
+  function chartSeries(id, label, role, kind, rows, valueOf, dash) {
+    const points = [];
+    for (const row of rows || []) {
+      const assessed = assessmentDay(row);
+      const measured = String(row?.measured_on || '').slice(0, 10);
+      const day = assessed || (/^\d{4}-\d{2}-\d{2}$/.test(measured) ? measured : '');
+      if (!day) continue;
+      const at = assessed ? dayNoon(day) : pointTime(row);
+      const value = valueOf(row);
+      if (at == null || value == null) continue;
+      points.push({
+        at,
+        day,
+        value,
+        date: assessed || '',
+        assessmentId: row.id || '',
+        timeOfDay: row.time_of_day || ''
+      });
+    }
+    points.sort((a, b) => a.at - b.at || String(a.assessmentId).localeCompare(String(b.assessmentId)));
+    return { id, label, role, kind, dash: Boolean(dash), points };
+  }
+
+  function summaryValue(row, key) {
+    const summary = asJson(row.summary, {}) || {};
+    if (key === 'lean') return num(summary.lean_mass_kg) ?? num(summary.lean_body_mass_kg);
+    return num(summary[key]);
+  }
+
+  function rowsByMethod(rows, method) {
+    return (rows || []).filter((row) => row.method === method && assessmentDay(row));
+  }
+
+  function assessmentCharts(rows, weighins, columns) {
+    const weight = [
+      chartSeries('weighin', 'Weigh-ins', 'weighin', 'mass', weighins, (row) => num(row.weight_kg), false)
+    ];
+    const bodyFat = [];
+    const fat = [];
+    const lean = [];
+    for (const method of METHOD_ORDER) {
+      const subset = rowsByMethod(rows, method);
+      const name = METHOD_LABELS[method] || fieldLabel(method);
+      const weightSeries = chartSeries(`${method}-weight`, name, method, 'mass', subset, (row) => summaryValue(row, 'weight_kg'), false);
+      const fatPctSeries = chartSeries(`${method}-fatpct`, name, method, 'pct', subset, (row) => summaryValue(row, 'body_fat_pct'), false);
+      const fatSeries = chartSeries(`${method}-fat`, name, method, 'mass', subset, (row) => summaryValue(row, 'fat_mass_kg'), false);
+      const leanSeries = chartSeries(`${method}-lean`, name, method, 'mass', subset, (row) => summaryValue(row, 'lean'), false);
+      if (weightSeries.points.length) weight.push(weightSeries);
+      if (fatPctSeries.points.length) bodyFat.push(fatPctSeries);
+      if (fatSeries.points.length) fat.push(fatSeries);
+      if (leanSeries.points.length) lean.push(leanSeries);
+    }
+    const chosen = columns.map((column) => column.primary);
+    const skinfoldRows = rowsByMethod(rows, 'skinfold');
+    const sites = progressSpecs(columns).filter((spec) => spec.group === 'skinfold').map((spec) => (
+      chartSeries(`site-${spec.key}`, spec.label, 'skinfold', 'mm', skinfoldRows, (row) => readMetric(row, spec), false)
+    )).filter((series) => series.points.length);
+    return {
+      weight,
+      bodyFat,
+      fat,
+      lean,
+      girth: [
+        chartSeries('waist', 'Waist', 'clinic', 'length', chosen, (row) => readMetric(row, { key: 'waist', bag: 'circumferences_cm' }), false),
+        chartSeries('hip', 'Hip', 'clinic', 'length', chosen, (row) => readMetric(row, { key: 'hip', bag: 'circumferences_cm' }), false)
+      ],
+      skinfoldSum: [
+        chartSeries('skinfold-sum', 'Skinfold sum', 'skinfold', 'mm', skinfoldRows, (row) => summaryValue(row, 'skinfold_sum_mm'), false)
+      ],
+      sites
+    };
+  }
+
+  function columnMeta(column) {
+    const row = column.primary;
+    return {
+      id: row.id,
+      date: column.date,
+      method: row.method,
+      methodLabel: METHOD_LABELS[row.method] || String(row.method || 'Reading'),
+      isReference: isReferenceFlag(row.is_reference),
+      assessor: row.assessor ? String(row.assessor) : ''
+    };
+  }
+
+  function assessmentProgress(rows, weighins, lang) {
+    const language = lang === 'en' ? 'en' : 'pt';
+    const prepared = (rows || []).map((row) => ({
+      ...row,
+      summary: asJson(row.summary, {}),
+      measurements: asJson(row.measurements, {}),
+      results: asJson(row.results, [])
+    }));
+    const columns = clinicColumns(prepared);
+    const details = {};
+    for (const column of columns) {
+      details[column.date] = {
+        primary: assessmentView(column.primary, language),
+        extras: column.extras.map((row) => assessmentView(row, language))
+      };
+    }
+    return {
+      columns: columns.map(columnMeta),
+      groups: comparisonGroups(columns, language),
+      charts: assessmentCharts(prepared, weighins || [], columns),
+      details
     };
   }
 
@@ -545,7 +853,8 @@
       others: otherAssessments(prepared.assessments, referenceRow).map((row) => assessmentView(row, language)),
       planState: bundle?.plans?.state || 'ok',
       plan: planView(planRow, language, moment),
-      countdown: countdown(planRow?.data?.next_assessment, moment)
+      countdown: countdown(planRow?.data?.next_assessment, moment),
+      progress: assessmentProgress(prepared.assessments, prepared.weighins, language)
     };
   }
 
@@ -766,6 +1075,9 @@
     activeMeal,
     countdown,
     statusTone,
+    assessmentProgress,
+    formatMetric,
+    displayNumber,
     buildViewModel,
     weighInPayload,
     localISODate,

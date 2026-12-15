@@ -410,3 +410,167 @@ test('converts metric units to US units in English text and leaves Portuguese un
   assert.equal(model.formatQuantity(140, 'g', 'en', 'Protein'), '140 g');
   assert.equal(model.formatQuantity(10, 'mm', 'en', 'Biceps'), '10 mm');
 });
+
+/* Invented clinic visits. Dates and numbers are not a real assessment. */
+function progressBundle() {
+  return {
+    weighins: {
+      state: 'ok',
+      rows: [
+        { id: 'w-a', measured_on: '2024-01-10', time_of_day: 'morning', weight_kg: 100 },
+        { id: 'w-b', measured_on: '2024-03-20', time_of_day: 'evening', weight_kg: 94 }
+      ]
+    },
+    assessments: {
+      state: 'ok',
+      rows: [
+        {
+          id: 'bia-a',
+          assessed_on: '2024-01-10',
+          method: 'bioimpedance',
+          assessor: 'Demo Clinician',
+          is_reference: false,
+          summary: { weight_kg: 100, body_fat_pct: 30, fat_mass_kg: 30, lean_mass_kg: 70 },
+          measurements: { circumferences_cm: { waist: 100, hip: 110, chest: 100, abdomen: 95, right_thigh: 60, right_arm_relaxed: 30, left_calf: 38 } },
+          results: [],
+          notes: 'Demo baseline note. Waist 100 cm.'
+        },
+        {
+          id: 'bia-b',
+          assessed_on: '2024-02-14',
+          method: 'bioimpedance',
+          assessor: 'Demo Clinician',
+          is_reference: false,
+          summary: { weight_kg: 97, body_fat_pct: 28, fat_mass_kg: 27, lean_mass_kg: 70 },
+          measurements: {},
+          results: [{ label_en: 'Demo water', label_pt: 'Agua demo', value: 55, unit: '%', status_en: 'Within range', status_pt: 'Adequado', recommendation: 'Demo only.' }],
+          notes: 'Demo same-day estimate.'
+        },
+        {
+          id: 'sf-b',
+          assessed_on: '2024-02-14',
+          method: 'skinfold',
+          assessor: 'Demo Clinician',
+          is_reference: true,
+          summary: { weight_kg: 96, body_fat_pct: 24, fat_mass_kg: 23, lean_mass_kg: 73, skinfold_sum_mm: 80 },
+          measurements: {
+            circumferences_cm: { waist: 94, hip: 106, chest: 102, abdomen: 90, right_thigh: 58, right_arm_relaxed: 33 },
+            skinfolds_mm: { abdominal: 20, suprailiac: 12, subscapular: 14, thigh: 18, triceps: 10, chest: 8, midaxillary: 9, biceps: 6, medial_calf: 8 }
+          },
+          results: [{ label_en: 'Demo body fat', label_pt: 'Gordura demo', value: 24, unit: '%', status_en: 'Watch', status_pt: 'Atencao', recommendation: 'Demo plan, 80 kg.' }],
+          notes: 'Demo skinfold note.'
+        },
+        {
+          id: 'scale-b',
+          assessed_on: '2024-02-01',
+          method: 'smart_scale',
+          is_reference: false,
+          summary: { weight_kg: 97, body_fat_pct: 27, fat_mass_kg: 25, lean_body_mass_kg: 72 },
+          measurements: {},
+          results: []
+        },
+        {
+          id: 'sf-c',
+          assessed_on: '2024-03-20',
+          method: 'skinfold',
+          assessor: 'Demo Clinician',
+          is_reference: true,
+          summary: { weight_kg: 93, body_fat_pct: 22, fat_mass_kg: 20, lean_mass_kg: 74, skinfold_sum_mm: 70 },
+          measurements: {
+            circumferences_cm: { waist: 90, chest: 103, abdomen: 88, right_thigh: 57, right_arm_relaxed: 34 },
+            skinfolds_mm: { abdominal: 16, suprailiac: 10, subscapular: 12, thigh: 16, triceps: 9, chest: 7, midaxillary: 8, biceps: 5, medial_calf: 7, forearm: 8 }
+          },
+          results: [{ label_en: 'Demo body fat', label_pt: 'Gordura demo', value: 22, unit: '%', status_en: 'Within range', status_pt: 'Adequado', recommendation: 'Keep the demo plan.' }],
+          notes: 'Demo follow-up.'
+        },
+        {
+          id: 'bia-d',
+          assessed_on: '2024-04-01',
+          method: 'bioimpedance',
+          assessor: 'Demo Clinician',
+          is_reference: false,
+          summary: { weight_kg: 92 },
+          measurements: { circumferences_cm: { waist: 89 } },
+          results: [],
+          notes: 'Demo later visit.'
+        }
+      ]
+    },
+    plans: { state: 'ok', rows: [] }
+  };
+}
+
+function progressCell(progress, rowKey, index) {
+  for (const group of progress.groups) {
+    const row = group.rows.find((item) => item.key === rowKey);
+    if (row) return row.cells[index];
+  }
+  return null;
+}
+
+test('lines up nutritionist visits by date and keeps later checks automatically', () => {
+  const bundle = progressBundle();
+  const view = model.buildViewModel(bundle, 'en', NOW);
+  const progress = view.progress;
+  assert.deepEqual(progress.columns.map((column) => column.date), ['2024-01-10', '2024-02-14', '2024-03-20', '2024-04-01']);
+  assert.deepEqual(progress.columns.map((column) => column.id), ['bia-a', 'sf-b', 'sf-c', 'bia-d']);
+  assert.deepEqual(progress.columns.map((column) => column.method), ['bioimpedance', 'skinfold', 'skinfold', 'bioimpedance']);
+  assert.deepEqual(progress.columns.map((column) => column.isReference), [false, true, true, false]);
+  assert.equal(view.reference.id, 'sf-c');
+  assert.equal(progress.details['2024-02-14'].extras.map((item) => item.method).join(','), 'bioimpedance');
+  assert.equal(progress.details['2024-02-14'].primary.results[0].status, 'Watch');
+  assert.equal(progress.details['2024-01-10'].primary.circumferences.some((item) => item.label === 'Left calf'), true);
+
+  const weight = progressCell(progress, 'composition:weight_kg', 0);
+  assert.equal(weight.text, model.weightText(100, 'en'));
+  assert.equal(weight.text.includes('lb'), true);
+  assert.deepEqual(weight.deltas, []);
+  const weightMid = progressCell(progress, 'composition:weight_kg', 2);
+  assert.equal(weightMid.deltas.map((item) => item.kind).join(','), 'prev,first');
+  assert.equal(weightMid.deltas.every((item) => item.tone === ''), true);
+  assert.equal(weightMid.deltas[0].text, `-${model.weightText(3, 'en')}`);
+
+  const fatCross = progressCell(progress, 'composition:body_fat_pct', 1);
+  assert.equal(fatCross.deltas.length, 1);
+  assert.equal(fatCross.deltas[0].kind, 'first');
+  assert.equal(fatCross.deltas[0].tone, '');
+  assert.equal(fatCross.deltas[0].text, '-6.0%');
+  const fatSame = progressCell(progress, 'composition:body_fat_pct', 2);
+  assert.equal(fatSame.deltas[0].tone, 'good');
+  assert.equal(fatSame.deltas[0].text, '-2.0%');
+  assert.equal(fatSame.deltas[1].kind, 'first');
+  assert.equal(fatSame.deltas[1].tone, '');
+
+  assert.equal(progressCell(progress, 'composition:lean_mass_kg', 1).deltas[0].tone, '');
+  assert.equal(progressCell(progress, 'composition:lean_mass_kg', 2).deltas[0].tone, 'good');
+  assert.equal(progressCell(progress, 'circumference:waist', 1).deltas[0].tone, 'good');
+  assert.equal(progressCell(progress, 'circumference:chest', 1).deltas[0].tone, 'good');
+  assert.equal(progressCell(progress, 'circumference:right_arm_relaxed', 1).deltas[0].tone, 'good');
+  assert.equal(progressCell(progress, 'circumference:abdomen', 1).deltas[0].tone, '');
+  assert.equal(progressCell(progress, 'circumference:hip', 2).text, '-');
+  assert.equal(progressCell(progress, 'skinfold:abdominal', 0).text, '-');
+  assert.deepEqual(progressCell(progress, 'skinfold:abdominal', 1).deltas, []);
+  const fold = progressCell(progress, 'skinfold:abdominal', 2);
+  assert.equal(fold.text, '16 mm');
+  assert.equal(fold.deltas[0].text, '-4 mm');
+  assert.equal(fold.deltas[0].tone, 'good');
+  assert.equal(progressCell(progress, 'skinfold:forearm', 2).text, '8 mm');
+
+  const portuguese = model.assessmentProgress(bundle.assessments.rows, bundle.weighins.rows, 'pt');
+  assert.equal(progressCell(portuguese, 'composition:weight_kg', 0).text.endsWith('kg'), true);
+  assert.equal(progressCell(portuguese, 'circumference:waist', 0).text.endsWith('cm'), true);
+  assert.equal(progressCell(portuguese, 'skinfold:abdominal', 1).text, '20 mm');
+
+  const bodyFat = progress.charts.bodyFat;
+  assert.deepEqual(bodyFat.map((series) => series.role), ['skinfold', 'bioimpedance', 'smart_scale']);
+  assert.deepEqual(bodyFat.find((series) => series.role === 'bioimpedance').points.map((point) => point.value), [30, 28]);
+  assert.deepEqual(bodyFat.find((series) => series.role === 'skinfold').points.map((point) => point.day), ['2024-02-14', '2024-03-20']);
+  assert.equal(progress.charts.weight[0].role, 'weighin');
+  assert.equal(progress.charts.weight[0].points.length, 2);
+  assert.equal(progress.charts.weight[0].points[1].timeOfDay, 'evening');
+  assert.equal(progress.charts.lean.some((series) => series.role === 'smart_scale' && series.points[0].value === 72), true);
+  assert.deepEqual(progress.charts.girth[0].points.map((point) => point.value), [100, 94, 90, 89]);
+  assert.equal(progress.charts.skinfoldSum[0].points.length, 2);
+  assert.equal(progress.charts.sites.some((series) => series.id === 'site-forearm'), true);
+  assert.equal(model.assessmentProgress([], [], 'en').columns.length, 0);
+});

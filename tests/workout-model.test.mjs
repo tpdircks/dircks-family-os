@@ -379,6 +379,78 @@ test('pause stops the clock and finish keeps only logged sets', () => {
   assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
 });
 
+test('swap stays on Murray equipment and keeps logged sets', () => {
+  const banned = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const sql16 = readFileSync(new URL('../supabase/016_workouts.sql', import.meta.url), 'utf8');
+  const sql17 = readFileSync(new URL('../supabase/017_eos_murray_plan.sql', import.meta.url), 'utf8');
+  const slugs = new Set([
+    ...[...sql16.matchAll(/\('([a-z0-9-]+)', '/g)].map((match) => match[1]),
+    ...[...sql17.matchAll(/\('([a-z0-9-]+)', '/g)].map((match) => match[1])
+  ]);
+  const library = [...slugs].map((slug) => ({
+    id: slug,
+    slug,
+    name_en: slug,
+    muscle_group: slug.includes('squat') || slug.includes('press') && slug.includes('leg') ? 'quads' : 'chest',
+    equipment: 'machine',
+    is_custom: false,
+    is_archived: banned.has(slug)
+  }));
+  library.push({ id: 'mine', slug: null, name_en: 'Belt squat', muscle_group: 'quads', equipment: 'machine', is_custom: true, is_archived: false });
+  const plan = ['smith-machine-squat', 'leg-press-45', 'barbell-bench-press', 'hammer-chest-supported-row', 'assisted-pull-up', 'booty-builder-hip-thrust', 'back-extension', 'romanian-deadlift', 'trap-bar-deadlift', 'pallof-press', 'dead-bug', 'plank'];
+  for (const slug of plan) {
+    const current = library.find((row) => row.slug === slug);
+    current.muscle_group = slug === 'smith-machine-squat' ? 'quads' : current.muscle_group;
+    const alts = model.swapAlternates(library, current);
+    assert.ok(alts.length >= 4 && alts.length <= 6, `${slug} ${alts.length}`);
+    assert.equal(alts.some((row) => banned.has(row.slug)), false, slug);
+  }
+  const smith = library.find((row) => row.slug === 'smith-machine-squat');
+  smith.muscle_group = 'quads';
+  const smithAlts = model.swapAlternates(library, smith);
+  assert.equal(smithAlts.some((row) => row.id === 'mine'), true);
+  assert.equal(smithAlts[0].slug, 'leg-press-45');
+
+  const bundle = model.emptyBundle();
+  bundle.exercises.push(smith, library.find((row) => row.slug === 'leg-press'));
+  bundle.routines.push({ id: 'legs', kind: 'plan' });
+  bundle.routineItems.push({ id: 'item', routine_id: 'legs', exercise_id: 'smith-machine-squat', sort_order: 0, target_sets: 3, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' });
+  bundle.sessions.push({ id: 'now', routine_id: 'legs', status: 'active' });
+  bundle.sessionExercises.push({ id: 'e1', session_id: 'now', exercise_id: 'smith-machine-squat', sort_order: 0, rest_seconds: 180, count_unit: 'reps', cue_en: '', cue_pt: '', notes: '' });
+  bundle.sets.push(
+    { id: 'done', session_exercise_id: 'e1', set_index: 0, weight_kg: 80, reps: 5, is_done: true, is_warmup: false },
+    { id: 'open', session_exercise_id: 'e1', set_index: 1, weight_kg: 80, reps: 5, is_done: false, is_warmup: false }
+  );
+  const next = library.find((row) => row.slug === 'leg-press');
+  const swapped = model.applyOps(bundle, model.swapSessionOps({
+    bundle, entry: bundle.sessionExercises[0], nextExercise: next, makeDefault: true, now: new Date('2026-12-16T18:00:00Z'), idFactory: ids(), lang: 'en'
+  }));
+  assert.equal(swapped.sessionExercises.find((row) => row.id === 'e1').exercise_id, 'smith-machine-squat');
+  assert.equal(swapped.sets.find((row) => row.id === 'done').session_exercise_id, 'e1');
+  assert.equal(swapped.sets.some((row) => row.id === 'open'), false);
+  assert.equal(swapped.sessionExercises.some((row) => row.exercise_id === 'leg-press'), true);
+  assert.equal(swapped.routineItems[0].exercise_id, 'leg-press');
+
+  const fresh = model.emptyBundle();
+  fresh.sessions.push({ id: 'now', routine_id: null, status: 'active' });
+  fresh.sessionExercises.push({ id: 'e1', session_id: 'now', exercise_id: 'smith-machine-squat', sort_order: 0, rest_seconds: 90, count_unit: 'reps', cue_en: '', cue_pt: '', notes: 'keep' });
+  fresh.sets.push({ id: 'open', session_exercise_id: 'e1', set_index: 0, weight_kg: 60, reps: 8, is_done: false, is_warmup: false });
+  const replaced = model.applyOps(fresh, model.swapSessionOps({
+    bundle: fresh, entry: fresh.sessionExercises[0], nextExercise: next, makeDefault: false, now: new Date('2026-12-16T18:00:00Z'), idFactory: ids(), lang: 'en'
+  }));
+  assert.equal(replaced.sessionExercises.length, 1);
+  assert.equal(replaced.sessionExercises[0].exercise_id, 'leg-press');
+  assert.equal(replaced.sessionExercises[0].notes, 'keep');
+  assert.equal(replaced.sets[0].is_done, false);
+
+  const sql = readFileSync(new URL('../supabase/019_workout_swap_photos.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.match(sql, /workout-photos/);
+  assert.match(sql, /public = false|public, false/);
+  assert.match(sql, /private\.family_is_owner\(\)/);
+  assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
+});
+
 test('coach copy and the migration omit personal stats and em dashes', () => {
   for (const lang of ['en', 'pt']) {
     for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);

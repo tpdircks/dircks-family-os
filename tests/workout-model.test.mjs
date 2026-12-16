@@ -333,3 +333,100 @@ test('coach copy and the migration omit personal stats and em dashes', () => {
   assert.match(sql, /push-a/);
   assert.match(sql, /core-anti/);
 });
+
+test('a missing column is not treated as a missing workout table', () => {
+  assert.equal(model.isUnknownColumn({
+    code: 'PGRST204',
+    message: "Could not find the 'set_kind' column of 'workout_sets' in the schema cache"
+  }), true);
+  assert.equal(model.isMissingRelation({
+    code: 'PGRST204',
+    message: "Could not find the 'set_kind' column of 'workout_sets' in the schema cache"
+  }), false);
+  assert.equal(model.isMissingRelation({
+    code: 'PGRST205',
+    message: "Could not find the table 'family_api.workout_sets' in the schema cache"
+  }), true);
+});
+
+test('rest is remembered per exercise and the countdown uses a deadline', () => {
+  const bundle = demoBundle();
+  bundle.exercises[0].default_rest_seconds = 75;
+  assert.equal(model.restForExercise(bundle, 'bench', 180), 75);
+  const plain = demoBundle();
+  plain.sessions.push({ id: 'old', status: 'completed', performed_on: '2026-12-10', started_at: '2026-12-10T16:00:00Z' });
+  plain.sessionExercises.push({ id: 'old-e', session_id: 'old', exercise_id: 'bench', sort_order: 0, rest_seconds: 45 });
+  assert.equal(model.restForExercise(model.prepareBundle(plain), 'bench', 180), 45);
+  const deadline = 1_700_000_000_000;
+  assert.equal(model.restRemainingSeconds(deadline, deadline - 15_100), 16);
+  assert.equal(model.restRemainingSeconds(deadline, deadline), 0);
+  assert.equal(model.restRemainingSeconds(deadline + 15_000, deadline) - model.restRemainingSeconds(deadline, deadline), 15);
+});
+
+test('previous sets line up by index and drop sets still count', () => {
+  const bundle = demoBundle();
+  bundle.sessions.push(
+    { id: 's1', status: 'completed', performed_on: '2026-12-01', started_at: '2026-12-01T16:00:00Z', title: 'Demo' },
+    { id: 's2', status: 'active', performed_on: '2026-12-08', started_at: '2026-12-08T16:00:00Z', title: 'Today' }
+  );
+  bundle.sessionExercises.push(
+    { id: 'e1', session_id: 's1', exercise_id: 'bench', sort_order: 0 },
+    { id: 'e2', session_id: 's2', exercise_id: 'bench', sort_order: 0 }
+  );
+  bundle.sets.push(
+    { id: 'prev-1', session_exercise_id: 'e1', set_index: 0, weight_kg: 100, reps: 8, is_done: true, is_warmup: false },
+    { id: 'prev-2', session_exercise_id: 'e1', set_index: 1, weight_kg: 100, reps: 6, is_done: true, set_kind: 'drop' },
+    { id: 'now-1', session_exercise_id: 'e2', set_index: 0, weight_kg: 40, reps: 10, is_done: true, set_kind: 'warmup' },
+    { id: 'now-2', session_exercise_id: 'e2', set_index: 1, weight_kg: 80, reps: 5, is_done: true, set_kind: 'failure' }
+  );
+  const prepared = model.prepareBundle(bundle);
+  const previous = model.lastSessionSets(prepared, 'bench', 's2');
+  assert.equal(previous.length, 2);
+  assert.equal(previous[1].reps, 6);
+  assert.equal(model.previousSetLine(previous[0], 'en', 'reps'), 'Previous: 220.5 lb x 8');
+  assert.equal(model.setVolumeKg(prepared.sets.find((set) => set.id === 'now-1')), 0);
+  assert.equal(model.setVolumeKg(prepared.sets.find((set) => set.id === 'now-2')), 400);
+  assert.equal(model.setKindOf(prepared.sets.find((set) => set.id === 'prev-2')), 'drop');
+  const summary = model.sessionSummary(prepared, prepared.sessions.find((row) => row.id === 's2'), new Date('2026-12-08T17:00:00Z'));
+  assert.equal(summary.setCount, 1);
+  assert.equal(summary.volumeKg, 400);
+});
+
+test('local set kinds survive until the new columns exist', () => {
+  const server = demoBundle();
+  server.sets = [];
+  server.sessions.push({ id: 's1', status: 'active', performed_on: '2026-12-08', started_at: '2026-12-08T16:00:00Z' });
+  server.sessionExercises.push({ id: 'e1', session_id: 's1', exercise_id: 'bench', sort_order: 0 });
+  server.sets.push({ id: 'set-a', session_exercise_id: 'e1', set_index: 0, weight_kg: 50, reps: 8, is_done: true, is_warmup: false });
+  const local = model.prepareBundle(server);
+  local.sets[0].set_kind = 'failure';
+  local.exercises[0].default_rest_seconds = 60;
+  local.sessionExercises[0].superset_group = 2;
+  const merged = model.overlayWorkoutPrefs(server, local, { setKind: false, defaultRest: false, superset: false });
+  assert.equal(merged.sets[0].set_kind, 'failure');
+  assert.equal(merged.sets[0].is_warmup, false);
+  assert.equal(merged.exercises[0].default_rest_seconds, 60);
+  assert.equal(merged.sessionExercises[0].superset_group, 2);
+  const trusted = model.overlayWorkoutPrefs(server, local, { setKind: true, defaultRest: true, superset: true });
+  assert.equal(trusted.sets[0].set_kind, 'normal');
+});
+
+test('the logger migration keeps old rows and leaves out the barbell back squat', () => {
+  const sql = readFileSync(new URL('../supabase/018_workout_logger.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.equal(/delete\s+from\s+family_private\.workout_(sessions|sets|session_exercises|exercises)/i.test(sql), false);
+  assert.match(sql, /default_rest_seconds/);
+  assert.match(sql, /set_kind in \('normal', 'warmup', 'drop', 'failure'\)/);
+  assert.match(sql, /superset_group/);
+  assert.match(sql, /security_invoker = true/);
+  assert.match(sql, /private\.family_is_owner\(\)/);
+  assert.match(sql, /create policy owner_read/);
+  assert.match(sql, /where slug = 'back-squat'/);
+  assert.match(sql, /is_archived = true/);
+  assert.match(sql, /where slug = 'hack-squat'/);
+  assert.match(sql, /is_archived = false/);
+  for (const slug of ['smith-bench-press', 'smith-rdl', 'dumbbell-row', 'dumbbell-fly', 'cable-pullover', 'cable-kickback', 'machine-hip-abduction']) {
+    assert.match(sql, new RegExp(`'${slug}'`));
+  }
+  assert.equal(/'back-squat',/.test(sql), false);
+});

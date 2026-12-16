@@ -13,6 +13,7 @@
   const STORAGE_MIRROR = 'family-os-workout-mirror';
   const MUSCLE_ORDER = ['chest', 'upper_back', 'lower_back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'core', 'cardio'];
   const EQUIPMENT = ['barbell', 'dumbbell', 'cable', 'machine', 'bodyweight', 'other'];
+  const SET_KINDS = ['normal', 'warmup', 'drop', 'failure'];
   const TABLES = ['workout_exercises', 'workout_routines', 'workout_routine_items', 'workout_sessions', 'workout_session_exercises', 'workout_sets', 'workout_abs_checks'];
   const LB_STEP = { barbell: 5, machine: 5, cable: 5, dumbbell: 5, other: 5, bodyweight: 5 };
   const KG_STEP = { barbell: 2.5, machine: 2.5, cable: 2.5, dumbbell: 2, other: 2.5, bodyweight: 2.5 };
@@ -221,14 +222,21 @@
     };
   }
 
+  function setKindOf(row) {
+    if (SET_KINDS.includes(row?.set_kind)) return row.set_kind;
+    return flag(row?.is_warmup) ? 'warmup' : 'normal';
+  }
+
   function normalizeSet(row) {
+    const setKind = setKindOf(row);
     return {
       ...row,
       set_index: num(row.set_index) || 0,
       weight_kg: row.weight_kg == null || row.weight_kg === '' ? null : num(row.weight_kg),
       reps: row.reps == null || row.reps === '' ? null : num(row.reps),
       rpe: row.rpe == null || row.rpe === '' ? null : num(row.rpe),
-      is_warmup: flag(row.is_warmup),
+      set_kind: setKind,
+      is_warmup: setKind === 'warmup',
       is_done: flag(row.is_done)
     };
   }
@@ -240,7 +248,10 @@
       exercises: (source.exercises || []).map((row) => ({
         ...row,
         is_custom: flag(row.is_custom),
-        is_archived: flag(row.is_archived)
+        is_archived: flag(row.is_archived),
+        default_rest_seconds: row.default_rest_seconds == null || row.default_rest_seconds === ''
+          ? null
+          : num(row.default_rest_seconds)
       })),
       routines: (source.routines || []).map((row) => ({
         ...row,
@@ -267,7 +278,8 @@
         ...row,
         sort_order: num(row.sort_order) || 0,
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps'
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        superset_group: row.superset_group == null || row.superset_group === '' ? null : num(row.superset_group)
       })),
       sets: (source.sets || []).map(normalizeSet),
       absChecks: (source.absChecks || []).map((row) => ({ ...row, done: flag(row.done) })),
@@ -275,8 +287,17 @@
     };
   }
 
+  function isUnknownColumn(error) {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const message = String(error.message || error.details || error.hint || '');
+    if (code === '42703' || code === 'PGRST204') return true;
+    return /could not find the ['"]?[a-z0-9_]+['"]? column|column ['"]?[a-z0-9_]+['"]? (of .+ )?does not exist/i.test(message);
+  }
+
   function isMissingRelation(error) {
     if (!error) return false;
+    if (isUnknownColumn(error)) return false;
     const code = String(error.code || '');
     const message = String(error.message || error.details || '');
     const status = Number(error.status);
@@ -398,6 +419,94 @@
     return best ? best.sets.sort((a, b) => a.set_index - b.set_index) : [];
   }
 
+  function lastSessionSets(bundle, exerciseId, excludeSessionId) {
+    const sessions = new Map((bundle.sessions || [])
+      .filter((row) => row.status === 'completed' && row.id !== excludeSessionId)
+      .map((row) => [row.id, row]));
+    let best = null;
+    for (const entry of bundle.sessionExercises || []) {
+      if (entry.exercise_id !== exerciseId || entry.session_id === excludeSessionId) continue;
+      const session = sessions.get(entry.session_id);
+      if (!session) continue;
+      const sets = setsFor(bundle, entry.id).filter((set) => set.is_done);
+      if (!sets.length) continue;
+      const stamp = `${session.performed_on || ''}T${session.started_at || ''}`;
+      if (!best || stamp > best.stamp) best = { stamp, sets };
+    }
+    return best ? best.sets.sort((a, b) => a.set_index - b.set_index) : [];
+  }
+
+  function restForExercise(bundle, exerciseId, fallback) {
+    const exercise = exerciseMap(bundle).get(exerciseId);
+    const preferred = num(exercise?.default_rest_seconds);
+    if (preferred != null && preferred >= 0) return Math.min(600, Math.round(preferred));
+    let best = null;
+    const sessions = new Map((bundle.sessions || []).map((row) => [row.id, row]));
+    for (const entry of bundle.sessionExercises || []) {
+      if (entry.exercise_id !== exerciseId) continue;
+      const session = sessions.get(entry.session_id);
+      if (!session) continue;
+      const rest = num(entry.rest_seconds);
+      if (rest == null || rest <= 0) continue;
+      const stamp = `${session.performed_on || ''}T${session.started_at || ''}`;
+      if (!best || stamp > best.stamp) best = { stamp, rest };
+    }
+    if (best) return Math.min(600, Math.round(best.rest));
+    const routineRest = num(fallback);
+    if (routineRest == null) return 90;
+    return Math.max(0, Math.min(600, Math.round(routineRest)));
+  }
+
+  function restRemainingSeconds(deadline, now) {
+    const end = Number(deadline);
+    const start = now instanceof Date ? now.getTime() : Number(now);
+    if (!Number.isFinite(end) || !Number.isFinite(start)) return 0;
+    return Math.max(0, Math.ceil((end - start) / 1000));
+  }
+
+  function overlayWorkoutPrefs(serverBundle, localBundle, support) {
+    const next = prepareBundle(serverBundle);
+    const local = localBundle || emptyBundle();
+    const flags = support || {};
+    if (!flags.setKind) {
+      const previous = new Map((local.sets || []).map((row) => [row.id, row]));
+      next.sets = next.sets.map((set) => {
+        const saved = previous.get(set.id);
+        if (!saved || !saved.set_kind || saved.set_kind === 'normal' || saved.set_kind === set.set_kind) return set;
+        return normalizeSet({ ...set, set_kind: saved.set_kind });
+      });
+    }
+    if (!flags.defaultRest) {
+      const previous = new Map((local.exercises || []).map((row) => [row.id, row]));
+      next.exercises = next.exercises.map((row) => {
+        const saved = previous.get(row.id);
+        if (!saved || saved.default_rest_seconds == null || row.default_rest_seconds != null) return row;
+        return { ...row, default_rest_seconds: num(saved.default_rest_seconds) };
+      });
+    }
+    if (!flags.superset) {
+      const previous = new Map((local.sessionExercises || []).map((row) => [row.id, row]));
+      next.sessionExercises = next.sessionExercises.map((row) => {
+        const saved = previous.get(row.id);
+        if (!saved || saved.superset_group == null || row.superset_group != null) return row;
+        return { ...row, superset_group: num(saved.superset_group) };
+      });
+    }
+    return prepareBundle(next);
+  }
+
+  function sessionPrs(bundle, sessionId) {
+    const ids = prSetIds(bundle);
+    const entries = new Map((bundle.sessionExercises || []).map((row) => [row.id, row]));
+    return (bundle.sets || [])
+      .filter((set) => ids.has(set.id) && entries.get(set.session_exercise_id)?.session_id === sessionId)
+      .sort((a, b) => a.set_index - b.set_index)
+      .map((set) => ({
+        set,
+        exerciseId: entries.get(set.session_exercise_id).exercise_id
+      }));
+  }
+
   function peakWeight(sets) {
     let best = null;
     for (const set of sets || []) {
@@ -467,15 +576,29 @@
     return `${prefix}: ${target}. ${reason}`;
   }
 
+  function setKindTag(set, lang) {
+    const kind = setKindOf(set);
+    if (kind === 'warmup') return lang === 'pt' ? ' aquecimento' : ' warmup';
+    if (kind === 'drop') return lang === 'pt' ? ' drop' : ' drop';
+    if (kind === 'failure') return lang === 'pt' ? ' falha' : ' failure';
+    return '';
+  }
+
   function formatPerformance(sets, lang, countUnit) {
     return (sets || []).map((set) => {
       const reps = num(set.reps);
       const load = num(set.weight_kg) > 0 ? formatWeight(set.weight_kg, lang) : '';
-      const warm = set.is_warmup ? (lang === 'pt' ? ' aquecimento' : ' warmup') : '';
-      if (load) return `${load} x ${formatNumber(reps)}${warm}`;
+      const tag = setKindTag(set, lang);
+      if (load) return `${load} x ${formatNumber(reps)}${tag}`;
       const unit = countUnit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
-      return `${formatNumber(reps)} ${unit}${warm}`;
+      return `${formatNumber(reps)} ${unit}${tag}`;
     }).join(', ');
+  }
+
+  function previousSetLine(set, lang, countUnit) {
+    if (!set) return lang === 'pt' ? 'Sem série anterior.' : 'No previous set.';
+    const prefix = lang === 'pt' ? 'Anterior' : 'Previous';
+    return `${prefix}: ${formatPerformance([set], lang, countUnit)}`;
   }
 
   function previousLine(sets, lang, countUnit) {
@@ -948,10 +1071,11 @@
         exercise_id: item.exercise_id,
         sort_order: index,
         notes: '',
-        rest_seconds: item.rest_seconds || 90,
+        rest_seconds: restForExercise(bundle, item.exercise_id, item.rest_seconds || 90),
         count_unit: item.count_unit || 'reps',
         cue_en: item.cue_en || '',
-        cue_pt: item.cue_pt || ''
+        cue_pt: item.cue_pt || '',
+        superset_group: null
       });
       const suggestion = suggestNext({
         lastSets: lastWorkingSets(bundle, item.exercise_id, sessionId),
@@ -969,6 +1093,7 @@
           weight_kg: suggestion.weightKg,
           reps: suggestion.reps,
           rpe: null,
+          set_kind: 'normal',
           is_warmup: false,
           is_done: false,
           completed_at: null
@@ -998,6 +1123,7 @@
       weight_kg: previous ? previous.weight_kg : (suggestion?.weightKg ?? null),
       reps: previous ? previous.reps : (suggestion?.reps ?? null),
       rpe: null,
+      set_kind: 'normal',
       is_warmup: false,
       is_done: false,
       completed_at: null
@@ -1012,7 +1138,7 @@
   }
 
   function workoutsCsv(bundle, lang) {
-    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes'];
+    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes', 'set_kind'];
     const exercises = exerciseMap(bundle);
     const lines = [headers.join(',')];
     const sessions = [...(bundle.sessions || [])].sort((a, b) => String(a.performed_on || '').localeCompare(String(b.performed_on || ''))
@@ -1039,7 +1165,8 @@
             set.is_done ? 'yes' : 'no',
             entry.count_unit || 'reps',
             session.notes || '',
-            entry.notes || ''
+            entry.notes || '',
+            setKindOf(set)
           ];
           lines.push(cells.map(csvCell).join(','));
         });
@@ -1150,6 +1277,8 @@
     stepWeight,
     emptyBundle,
     prepareBundle,
+    SET_KINDS,
+    isUnknownColumn,
     isMissingRelation,
     viewState,
     activeProgram,
@@ -1167,11 +1296,18 @@
     sessionExercisesFor,
     workingSets,
     lastWorkingSets,
+    lastSessionSets,
+    restForExercise,
+    restRemainingSeconds,
+    overlayWorkoutPrefs,
+    sessionPrs,
+    setKindOf,
     addLoad,
     suggestNext,
     coachText,
     suggestionLine,
     formatPerformance,
+    previousSetLine,
     previousLine,
     formatPrescription,
     estimated1RmKg,

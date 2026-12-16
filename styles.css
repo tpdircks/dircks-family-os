@@ -709,6 +709,26 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 #workout-rest-skip { background: #fff; color: var(--forest); }
 #workout-rest-label { display: block; color: #d7e4d6; font-size: .75rem; }
 #workout-rest-clock { display: block; font-family: Georgia, "Times New Roman", serif; font-size: 2rem; font-weight: 400; line-height: 1; }
+.wo-prev { margin: 6px 0 0; color: var(--ink-soft); font-size: .78rem; }
+.wo-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.wo-kind { min-height: 36px; padding: 6px 10px; }
+.wo-open { width: 100%; min-height: 76px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; }
+.wo-open-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wo-open strong { font-size: 1rem; }
+.wo-open span, .wo-open em { color: var(--ink-soft); font-size: .78rem; font-style: normal; line-height: 1.35; }
+.wo-count { min-width: 44px; color: var(--forest); font-size: 1rem; text-align: right; }
+.wo-ex { display: flex; flex-direction: column; gap: 4px; }
+.wo-ex.is-super .wo-open { box-shadow: inset 4px 0 0 var(--gold); }
+.wo-super-label { margin: 0; color: #8c6a32; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.wo-rest-edit { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; align-items: center; margin-top: 12px; }
+.wo-rest-edit-label { text-align: center; }
+.wo-rest-edit-label span { display: block; color: var(--ink-soft); font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.wo-rest-edit-label strong { font-family: Georgia, "Times New Roman", serif; font-size: 1.6rem; font-weight: 400; }
+.wo-detail .text-button { margin-bottom: 8px; }
+.wo-summary h2 { margin-bottom: 4px; }
+.wo-summary h3 { margin: 16px 0 8px; font-size: 1rem; }
+.wo-set.is-drop .wo-done { border-color: #d7c4a1; }
+.wo-set.is-fail .wo-done { border-color: #e7b2a8; }
 .wo-subnav { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .96); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
 .wo-subnav button { min-height: 48px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-soft); font-size: .68rem; font-weight: 750; }
 .wo-subnav button[aria-selected="true"] { background: var(--forest); color: #fff; }

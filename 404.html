@@ -16,10 +16,10 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20261216f">
+  <link rel="stylesheet" href="styles.css?v=20261216g">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261216f" defer></script>
+  <script src="app.js?v=20261216g" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -35,7 +35,7 @@
         <li><strong>Calendar</strong><span>Plans and appointments, shown in Mountain Time.</span></li>
         <li><strong>Books</strong><span>Daily KDP sales and ads for Elite Mindset and Signal Over Noise.</span></li>
         <li><strong>Physical</strong><span>Weigh-ins, the meal plan, and assessments over time.</span></li>
-        <li><strong>Workouts</strong><span>Log each set at the gym. The plan stays on this phone.</span></li>
+        <li><strong>Workouts</strong><span>A separate app for the gym. This OS keeps today's summary.</span></li>
       </ul>
       <div class="privacy-line"><span class="privacy-dot"></span>Only your approved account can see your data.</div>
     </section>
@@ -85,7 +85,7 @@
         <button type="button" data-open-tab="calendar"><span class="os-kicker">TIME</span><strong>Calendar</strong><span>Plans and appointments in Mountain Time.</span></button>
         <button type="button" data-open-tab="book"><span class="os-kicker">BOOKS</span><strong>Elite Mindset and Signal Over Noise</strong><span>Daily KDP sales, ads, and outreach.</span></button>
         <button type="button" data-open-tab="physical"><span class="os-kicker">BODY</span><strong>Physical progress</strong><span>Weigh-ins, meals, and assessments.</span></button>
-        <button type="button" data-open-tab="workouts"><span class="os-kicker">GYM</span><strong>Workouts</strong><span>Log each set. The plan stays on this phone.</span></button>
+        <button type="button" data-open-tab="workouts"><span class="os-kicker">GYM</span><strong>Workouts</strong><span>Today's session and this week. Logging opens in the Workouts app.</span></button>
       </section>
       <p id="data-error" class="error-banner is-hidden" role="alert"></p>
 
@@ -407,58 +407,15 @@
       <section id="panel-workouts" data-tab-panel="workouts" role="tabpanel" aria-labelledby="tab-workouts" tabindex="0" hidden>
         <section class="welcome-row health-welcome">
           <div>
-            <p id="workout-today" class="eyebrow"></p>
-            <h1 id="workout-title">Workouts.</h1>
-            <p id="workout-lead" class="muted">Log sets at the gym. The plan, the last session, and the next target stay on this phone.</p>
+            <p class="eyebrow">GYM</p>
+            <h1>Workouts.</h1>
+            <p class="muted">Today's session, this week, and recent records. Logging opens in the Workouts app.</p>
           </div>
-          <div class="health-actions">
-            <div class="segmented" role="group" aria-label="Plan language">
-              <button type="button" id="workout-lang-pt" aria-pressed="false">PT</button>
-              <button type="button" id="workout-lang-en" class="selected" aria-pressed="true">EN</button>
-            </div>
-            <button id="workout-refresh" class="button secondary" type="button">Refresh</button>
-          </div>
+          <a id="open-workouts" class="button primary" href="workouts/">Open workouts</a>
         </section>
-        <p id="workout-sync" class="small muted" role="status" aria-live="polite"></p>
-        <p id="workout-error" class="error-banner is-hidden" role="alert"></p>
-        <div id="workout-livebar" class="wo-livebar is-hidden">
-          <div>
-            <span id="workout-live-kicker">In progress</span>
-            <strong id="workout-live-title"></strong>
-          </div>
-          <div class="wo-live-actions">
-            <strong id="workout-elapsed">0:00</strong>
-            <button id="workout-pause" class="button secondary" type="button">Pause</button>
-            <button id="workout-finish" class="button primary" type="button">Finish</button>
-            <button id="workout-open" class="button primary is-hidden" type="button">Back to workout</button>
-          </div>
-          <div id="workout-live-tools" class="wo-live-row">
-            <button id="workout-leave" class="button secondary" type="button">Leave</button>
-            <button id="workout-cancel" class="button secondary" type="button">Cancel workout</button>
-          </div>
-          <div id="workout-live-confirm" class="wo-live-confirm is-hidden"></div>
-        </div>
-        <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
-          <div class="wo-rest-top">
-            <span id="workout-rest-label">Rest</span>
-            <button id="workout-rest-mute" type="button">Mute</button>
-          </div>
-          <strong id="workout-rest-clock">0:00</strong>
-          <div class="wo-rest-actions">
-            <button id="workout-rest-minus" type="button">-15s</button>
-            <button id="workout-rest-skip" type="button">Skip</button>
-            <button id="workout-rest-plus" type="button">+15s</button>
-          </div>
-        </div>
-        <div id="workout-view"></div>
-        <nav id="workout-subnav" class="wo-subnav" aria-label="Workout sections">
-          <button type="button" data-workout-view="train" aria-selected="true">Train</button>
-          <button type="button" data-workout-view="plan" aria-selected="false">Plan</button>
-          <button type="button" data-workout-view="week" aria-selected="false">Week</button>
-          <button type="button" data-workout-view="history" aria-selected="false">History</button>
-          <button type="button" data-workout-view="progress" aria-selected="false">Progress</button>
-        </nav>
-        <footer><span>Troy Dircks OS</span><span>Workout logs stay in your private account and clear off this phone when you sign out.</span></footer>
+        <p id="workout-summary-error" class="error-banner is-hidden" role="alert"></p>
+        <div id="workout-summary" class="wo-summary"></div>
+        <footer><span>Troy Dircks OS</span><span>Workout logs stay in your private account. This page does not copy them.</span></footer>
       </section>
     </main>
   </div>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-asset-root="../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#122c2b">
+  <meta name="description" content="Log today's workout. Sets stay in your Life OS account.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Workouts">
+  <title>Workouts</title>
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="../styles.css?v=20261216g">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
+  <script src="../config.js" defer></script>
+  <script src="../workout-model.js?v=20261216g" defer></script>
+  <script src="../workout.js?v=20261216g" defer></script>
+  <script src="./boot.js?v=20261216g" defer></script>
+</head>
+<body>
+  <main id="wo-login" class="login-shell">
+    <section class="login-panel">
+      <div>
+        <p class="eyebrow">LIFE OS</p>
+        <h2>Workouts</h2>
+        <p class="muted">Same sign-in as Life OS. Sets, photos, and the plan stay in that account.</p>
+        <form id="wo-login-form" autocomplete="on">
+          <label for="wo-password">Password</label>
+          <input id="wo-password" name="password" type="password" autocomplete="current-password" minlength="12" required>
+          <button id="wo-login-button" class="button primary full" type="submit">Sign in</button>
+          <p id="wo-login-status" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+        <a class="text-button" href="../">Back to Life OS</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="wo-app" class="app-shell is-hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="small-mark" aria-hidden="true">W</div>
+        <div>
+          <div class="app-name">Workouts</div>
+          <div class="app-caption">Life OS</div>
+        </div>
+      </div>
+      <div class="session-controls">
+        <a class="button secondary" href="../">Life OS</a>
+        <button id="wo-sign-out" class="button secondary" type="button">Sign out</button>
+      </div>
+    </header>
+    <main class="dashboard">
+      <section id="panel-workouts" data-tab-panel="workouts">
+        <section class="welcome-row health-welcome">
+          <div>
+            <p id="workout-today" class="eyebrow"></p>
+            <h1 id="workout-title">Workouts.</h1>
+            <p id="workout-lead" class="muted">Log sets at the gym. The plan, the last session, and the next target stay on this phone.</p>
+          </div>
+          <div class="health-actions">
+            <div class="segmented" role="group" aria-label="Plan language">
+              <button type="button" id="workout-lang-pt" aria-pressed="false">PT</button>
+              <button type="button" id="workout-lang-en" class="selected" aria-pressed="true">EN</button>
+            </div>
+            <button id="workout-refresh" class="button secondary" type="button">Refresh</button>
+          </div>
+        </section>
+        <p id="workout-sync" class="small muted" role="status" aria-live="polite"></p>
+        <p id="workout-error" class="error-banner is-hidden" role="alert"></p>
+        <div id="workout-livebar" class="wo-livebar is-hidden">
+          <div>
+            <span id="workout-live-kicker">In progress</span>
+            <strong id="workout-live-title"></strong>
+          </div>
+          <div class="wo-live-actions">
+            <strong id="workout-elapsed">0:00</strong>
+            <button id="workout-pause" class="button secondary" type="button">Pause</button>
+            <button id="workout-finish" class="button primary" type="button">Finish</button>
+            <button id="workout-open" class="button primary is-hidden" type="button">Back to workout</button>
+          </div>
+          <div id="workout-live-tools" class="wo-live-row">
+            <button id="workout-leave" class="button secondary" type="button">Leave</button>
+            <button id="workout-cancel" class="button secondary" type="button">Cancel workout</button>
+          </div>
+          <div id="workout-live-confirm" class="wo-live-confirm is-hidden"></div>
+        </div>
+        <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
+          <div class="wo-rest-top">
+            <span id="workout-rest-label">Rest</span>
+            <button id="workout-rest-mute" type="button">Mute</button>
+          </div>
+          <strong id="workout-rest-clock">0:00</strong>
+          <div class="wo-rest-actions">
+            <button id="workout-rest-minus" type="button">-15s</button>
+            <button id="workout-rest-skip" type="button">Skip</button>
+            <button id="workout-rest-plus" type="button">+15s</button>
+          </div>
+        </div>
+        <div id="workout-view"></div>
+        <nav id="workout-subnav" class="wo-subnav" aria-label="Workout sections">
+          <button type="button" data-workout-view="train" aria-selected="true">Train</button>
+          <button type="button" data-workout-view="plan" aria-selected="false">Plan</button>
+          <button type="button" data-workout-view="week" aria-selected="false">Week</button>
+          <button type="button" data-workout-view="history" aria-selected="false">History</button>
+          <button type="button" data-workout-view="progress" aria-selected="false">Progress</button>
+        </nav>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -778,12 +778,19 @@
     return wrap;
   }
 
+  function assetUrl(src) {
+    if (!src || /^(https?:|blob:|data:)/.test(src)) return src;
+    const root = document.documentElement.dataset.assetRoot || '';
+    return `${root}${src}`;
+  }
+
   function exerciseImg(src, fallback, alt, lazy) {
     const img = document.createElement('img');
     img.alt = alt || '';
     img.decoding = 'async';
     if (lazy) img.loading = 'lazy';
-    img.src = src;
+    img.src = assetUrl(src);
+    fallback = assetUrl(fallback);
     img.addEventListener('error', () => {
       if (img.dataset.fallback === '1') return;
       img.dataset.fallback = '1';

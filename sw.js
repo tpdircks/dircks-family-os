@@ -1,6 +1,6 @@
 /* Caches the app shell so a gym with a dropped signal can still open the page.
  * Workout rows are not stored here. The signed-in tab keeps its own outbox. */
-const VERSION = '20261216f';
+const VERSION = '20261216g';
 const CACHE = `family-os-${VERSION}`;
 const ASSETS = [
   './',
@@ -21,7 +21,7 @@ const ASSETS = [
   `./book-model.js?v=${VERSION}`,
   `./book.js?v=${VERSION}`,
   `./workout-model.js?v=${VERSION}`,
-  `./workout.js?v=${VERSION}`,
+  `./workout-summary.js?v=${VERSION}`,
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js'
 ];
 
@@ -56,6 +56,7 @@ self.addEventListener('fetch', (event) => {
   const pinnedLibrary = url.href.includes('supabase-js@2.116.0');
   if (url.origin !== self.location.origin && !pinnedLibrary) return;
   if (url.hostname.endsWith('supabase.co')) return;
+  if (url.pathname.includes('/workouts/')) return;
   event.respondWith((async () => {
     if (url.pathname.includes('/assets/exercises/')) {
       const photo = await caches.match(request);

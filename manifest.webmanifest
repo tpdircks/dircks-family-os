@@ -1,0 +1,18 @@
+{
+  "name": "Troy Dircks OS",
+  "short_name": "Dircks OS",
+  "description": "A private operating system for Troy Dircks and his family. Finances, the calendar, both books, training, and the gym.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f2",
+  "theme_color": "#122c2b",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

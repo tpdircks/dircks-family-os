@@ -8,31 +8,42 @@
   <meta http-equiv="Cache-Control" content="no-store">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
   <meta name="theme-color" content="#122c2b">
+  <meta name="description" content="A private operating system for Troy Dircks and his family. Finances, the calendar, both books, training, and the gym.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Dircks OS">
   <title>Troy Dircks OS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261216b">
+  <link rel="apple-touch-icon" href="favicon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css?v=20261216c">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261216b" defer></script>
+  <script src="app.js?v=20261216c" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
 
   <main id="login-screen" class="login-shell">
-    <section class="login-brand" aria-label="About this private dashboard">
+    <section class="login-brand" aria-label="About this private OS">
       <div class="brand-mark" aria-hidden="true">D</div>
       <p class="eyebrow light">TROY DIRCKS OS</p>
-      <h1>Your whole financial picture.<br>Private by design.</h1>
-      <p class="brand-copy">One secure place for your accounts, home equity, income, and the month ahead.</p>
+      <h1>Your life, in one place.<br>Private by design.</h1>
+      <p class="brand-copy">A personal operating system for you and your family. Finances, the calendar, both books, training, and the gym.</p>
+      <ul class="os-highlights">
+        <li><strong>Finances</strong><span>Net worth, accounts, income, and the bills ahead.</span></li>
+        <li><strong>Calendar</strong><span>Plans and appointments, shown in Mountain Time.</span></li>
+        <li><strong>Books</strong><span>Daily KDP sales and ads for Elite Mindset and Signal Over Noise.</span></li>
+        <li><strong>Physical</strong><span>Weigh-ins, the meal plan, and assessments over time.</span></li>
+        <li><strong>Workouts</strong><span>Log each set at the gym. The plan stays on this phone.</span></li>
+      </ul>
       <div class="privacy-line"><span class="privacy-dot"></span>Only your approved account can see your data.</div>
     </section>
     <section class="login-panel">
       <div id="login-form-view">
         <p class="eyebrow">WELCOME HOME</p>
         <h2>Sign in to Troy Dircks OS</h2>
-        <p class="muted">Use the email and password for your private account.</p>
+        <p class="muted">Use the email and password for your private account. Every section opens from here.</p>
         <form id="login-form" autocomplete="on">
           <label for="email">Email address</label>
           <input id="email" name="email" type="email" value="tpdircks@gmail.com" autocomplete="username" required readonly>
@@ -42,7 +53,7 @@
           <p id="login-status" class="form-status" role="status" aria-live="polite"></p>
         </form>
         <button id="recovery-button" class="text-button" type="button">Email me a password reset link</button>
-        <div class="login-note"><strong>No public signups.</strong> Your dashboard is available only to the account approved by you.</div>
+        <div class="login-note"><strong>No public signups.</strong> This OS is available only to the account approved by you.</div>
       </div>
       <form id="set-password-view" class="is-hidden" autocomplete="off">
         <p class="eyebrow">YOUR PRIVATE ACCOUNT</p>
@@ -60,7 +71,7 @@
 
   <div id="app-shell" class="app-shell is-hidden">
     <header class="topbar">
-      <div class="topbar-brand"><div class="small-mark" aria-hidden="true">D</div><div><div class="app-name">Troy Dircks <span>OS</span></div><div class="app-caption">Private life dashboard</div></div></div>
+      <div class="topbar-brand"><div class="small-mark" aria-hidden="true">D</div><div><div class="app-name">Troy Dircks <span>OS</span></div><div class="app-caption">Private life OS</div></div></div>
       <div class="session-controls"><span class="secure-badge"><span></span>Private session</span><button id="sign-out" class="button secondary" type="button">Sign out</button></div>
     </header>
     <nav class="tabbar" aria-label="Life OS sections">
@@ -68,7 +79,14 @@
     </nav>
     <main id="dashboard" class="dashboard">
       <section id="panel-finances" data-tab-panel="finances" role="tabpanel" aria-labelledby="tab-finances" tabindex="0">
-      <section class="welcome-row"><div><p id="today-label" class="eyebrow"></p><h1>Good to see you.</h1><p class="muted">Here is where your family stands today.</p></div><button id="refresh-data" class="button secondary" type="button">Refresh dashboard</button></section>
+      <section class="welcome-row"><div><p id="today-label" class="eyebrow"></p><h1>Good to see you.</h1><p class="muted">Finances are open below. Calendar, books, training, and workouts are one tap away.</p></div><button id="refresh-data" class="button secondary" type="button">Refresh</button></section>
+      <section class="os-map" aria-label="Open a section">
+        <button type="button" data-open-tab="finances"><span class="os-kicker">MONEY</span><strong>Finances</strong><span>Net worth, accounts, income, and bills.</span></button>
+        <button type="button" data-open-tab="calendar"><span class="os-kicker">TIME</span><strong>Calendar</strong><span>Plans and appointments in Mountain Time.</span></button>
+        <button type="button" data-open-tab="book"><span class="os-kicker">BOOKS</span><strong>Elite Mindset and Signal Over Noise</strong><span>Daily KDP sales, ads, and outreach.</span></button>
+        <button type="button" data-open-tab="physical"><span class="os-kicker">BODY</span><strong>Physical progress</strong><span>Weigh-ins, meals, and assessments.</span></button>
+        <button type="button" data-open-tab="workouts"><span class="os-kicker">GYM</span><strong>Workouts</strong><span>Log each set. The plan stays on this phone.</span></button>
+      </section>
       <p id="data-error" class="error-banner is-hidden" role="alert"></p>
 
       <section class="hero-grid" aria-label="Family net worth">
@@ -434,6 +452,6 @@
       </section>
     </main>
   </div>
-  <div id="loading" class="loading is-hidden" role="status" aria-live="polite"><div class="spinner"></div><p>Opening your private dashboard...</p></div>
+  <div id="loading" class="loading is-hidden" role="status" aria-live="polite"><div class="spinner"></div><p>Opening your private OS...</p></div>
 </body>
 </html>

@@ -50,6 +50,22 @@
     openHealth: { en: 'Open Physical Progress', pt: 'Abrir Progresso físico' },
     noWeighin: { en: 'No weigh-in in this window yet.', pt: 'Ainda não há pesagem neste período.' },
     changeExercise: { en: 'Change exercise', pt: 'Trocar exercício' },
+    swap: { en: 'Swap', pt: 'Trocar' },
+    swapTitle: { en: 'Swap exercise', pt: 'Trocar exercício' },
+    seeAll: { en: 'See all exercises', pt: 'Ver todos os exercícios' },
+    justToday: { en: 'Just today', pt: 'Só hoje' },
+    todayAndPlan: { en: 'Today and the plan', pt: 'Hoje e no plano' },
+    swapHint: { en: 'Logged sets stay on the exercise you already did.', pt: 'As séries feitas ficam no exercício que você já fez.' },
+    noAlternates: { en: 'No close swap. See all exercises.', pt: 'Nenhuma troca próxima. Veja todos os exercícios.' },
+    editExercise: { en: 'Edit', pt: 'Editar' },
+    cue: { en: 'Cue', pt: 'Dica' },
+    otherCue: { en: 'Cue in the other language', pt: 'Dica no outro idioma' },
+    setup: { en: 'Machine setup', pt: 'Ajuste da máquina' },
+    setupHint: { en: 'Seat, pad, or pin', pt: 'Banco, apoio ou pino' },
+    takePhoto: { en: 'Take photo', pt: 'Tirar foto' },
+    choosePhoto: { en: 'Choose photo', pt: 'Escolher foto' },
+    photoReady: { en: 'Photo ready', pt: 'Foto pronta' },
+    photoColumn: { en: 'Photos stay on this phone until supabase/019_workout_swap_photos.sql is applied.', pt: 'As fotos ficam neste telefone até aplicar supabase/019_workout_swap_photos.sql.' },
     est: { en: 'Est. 1RM', pt: '1RM est.' },
     bestSet: { en: 'Best set', pt: 'Melhor série' },
     times: { en: 'Sessions', pt: 'Sessões' },
@@ -125,6 +141,10 @@
   let pickerMuscle = '';
   let composer = null;
   let pendingDelete = null;
+  let swap = null;
+  let editor = null;
+  let pendingPhoto = null;
+  const photoUrls = new Map();
   let rest = null;
   let wired = false;
   let token = 0;
@@ -260,11 +280,19 @@
     const row = { ...op.row };
     delete row.created_at;
     let { error } = await api.from(op.table).upsert(row, { onConflict: 'id' });
-    if (error && op.table === 'workout_sessions' && /paused_at|paused_seconds|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+    const message = `${error?.message || ''} ${error?.details || ''}`;
+    if (error && op.table === 'workout_sessions' && /paused_at|paused_seconds|schema cache/i.test(message)) {
       delete row.paused_at;
       delete row.paused_seconds;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
       if (!error) showError(t('pauseColumn'));
+    } else if (error && op.table === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|schema cache/i.test(message)) {
+      delete row.photo_path;
+      delete row.cue_en;
+      delete row.cue_pt;
+      delete row.setup_note;
+      ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
+      if (!error) showError(t('photoColumn'));
     }
     return error;
   }
@@ -560,9 +588,16 @@
     titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
     titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
     head.append(titles);
+    if (live) {
+      const tools = el('div', 'wo-card-tools');
+      tools.append(actionButton('button secondary wo-swap', t('swap'), 'open-swap', { id: entry.id }));
+      if (exercise?.is_custom) tools.append(actionButton('button secondary wo-swap', t('editExercise'), 'edit-exercise', { id: exercise.id }));
+      head.append(tools);
+    }
     card.append(head);
-    const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt');
+    const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt') || (exercise ? model().textOf(exercise, lang, 'cue_en', 'cue_pt') : '');
     if (cue) card.append(el('p', 'small muted', cue));
+    if (exercise?.setup_note) card.append(el('p', 'small muted', `${t('setup')}: ${exercise.setup_note}`));
     card.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit)));
     if (live) card.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit)));
     sets.forEach((set, index) => card.append(setRow(set, entry, exercise, index, prs.has(set.id))));
@@ -577,9 +612,35 @@
     return card;
   }
 
+  function attachCustomPhoto(path, img) {
+    if (!path) return;
+    const cached = photoUrls.get(path);
+    if (cached && cached.expires > Date.now() + 30000) {
+      img.dataset.fallback = '';
+      img.src = cached.url;
+      return;
+    }
+    const bucket = client?.storage?.from?.('workout-photos');
+    if (!bucket?.createSignedUrl) return;
+    bucket.createSignedUrl(path, 3600).then((result) => {
+      const url = result?.data?.signedUrl;
+      if (!url) return;
+      photoUrls.set(path, { url, expires: Date.now() + 3600 * 1000 });
+      img.dataset.fallback = '';
+      img.src = url;
+    }).catch(() => {});
+  }
+
   function photoBlock(exercise, mode) {
     const visual = model().exerciseImage(exercise);
     const lazy = mode !== 'hero';
+    if (visual.kind === 'custom') {
+      const box = el(mode === 'hero' ? 'div' : 'span', mode === 'hero' ? 'wo-photo' : 'wo-thumb');
+      const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, lazy);
+      box.append(img);
+      attachCustomPhoto(visual.path, img);
+      return box;
+    }
     if (mode !== 'hero') {
       const box = el('span', 'wo-thumb');
       box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, lazy));
@@ -1032,10 +1093,52 @@
     return node;
   }
 
+  function paintSwap() {
+    const root = el('div', 'wo-stack');
+    root.append(actionButton('button secondary wo-go', t('back'), 'close-swap'));
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === swap.entryId);
+    const current = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+    root.append(el('h2', '', t('swapTitle')));
+    if (current) root.append(el('p', 'muted', model().nameOf(current, lang)));
+    if (!entry || !current) return root;
+    const logged = model().setsFor(bundle, entry.id).some((row) => row.is_done);
+    if (logged) root.append(el('p', 'small muted', t('swapHint')));
+    if (swap.nextId) {
+      const next = model().exerciseMap(bundle).get(swap.nextId);
+      if (!next) return root;
+      const choice = el('section', 'card wo-choice');
+      choice.append(photoBlock(next, 'thumb'));
+      choice.append(el('h3', '', model().nameOf(next, lang)));
+      choice.append(el('p', 'small muted', `${model().muscleLabel(next.muscle_group, lang)} · ${model().equipmentLabel(next.equipment, lang)}`));
+      choice.append(actionButton('button primary wo-go', t('justToday'), 'swap-apply', { plan: '0' }));
+      const routine = (bundle.routines || []).find((row) => row.id === active()?.routine_id);
+      const onPlan = routine && model().itemsFor(bundle, routine.id).some((item) => item.exercise_id === current.id);
+      if (onPlan) choice.append(actionButton('button secondary wo-go', t('todayAndPlan'), 'swap-apply', { plan: '1' }));
+      root.append(choice);
+      return root;
+    }
+    const alternates = model().swapAlternates(bundle.exercises, current);
+    if (!alternates.length) root.append(el('p', 'small muted', t('noAlternates')));
+    for (const exercise of alternates) {
+      const row = el('div', 'wo-pick-row');
+      const button = actionButton('wo-pick', '', 'swap-pick', { id: exercise.id });
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
+      row.append(button);
+      root.append(row);
+    }
+    root.append(actionButton('button secondary wo-go', t('seeAll'), 'open-picker', { mode: 'swap' }));
+    return root;
+  }
+
   function paintPicker() {
     const root = el('div', 'wo-stack');
     root.append(actionButton('text-button', t('back'), 'close-picker'));
-    root.append(el('h2', '', picker.mode === 'library' ? t('library') : t('addExercise')));
+    const heading = picker.mode === 'library' ? t('library') : (picker.mode === 'swap' ? t('swapTitle') : t('addExercise'));
+    root.append(el('h2', '', heading));
     const search = el('input');
     search.id = 'workout-search';
     search.placeholder = t('search');
@@ -1052,7 +1155,7 @@
     list.id = 'workout-picker-list';
     for (const node of pickerRows()) list.append(node);
     root.append(list);
-    if (picker.mode !== 'select') root.append(customForm());
+    if (picker.mode !== 'select' && picker.mode !== 'swap') root.append(customForm());
     return root;
   }
 
@@ -1086,7 +1189,20 @@
     });
   }
 
+  function photoPicker(source, label) {
+    const input = el('input', 'is-hidden');
+    input.type = 'file';
+    input.accept = 'image/*';
+    if (source === 'camera') input.capture = 'environment';
+    input.dataset.photo = source;
+    const button = actionButton('button secondary wo-go', label, 'pick-photo', { source });
+    const wrap = el('div', 'wo-photo-field');
+    wrap.append(button, input);
+    return wrap;
+  }
+
   function customForm() {
+    const existing = editor ? model().exerciseMap(bundle).get(editor) : null;
     const form = el('form', 'card wo-custom');
     form.dataset.act = 'custom';
     const name = el('input');
@@ -1095,16 +1211,19 @@
     name.maxLength = 80;
     name.autocomplete = 'off';
     name.placeholder = t('name');
+    name.value = existing ? model().nameOf(existing, lang) : '';
     const other = el('input');
     other.name = 'other';
     other.maxLength = 80;
     other.autocomplete = 'off';
     other.placeholder = t('otherName');
+    other.value = existing ? (lang === 'en' ? (existing.name_pt || '') : (existing.name_en || '')) : '';
     const muscle = el('select');
     muscle.name = 'muscle';
     for (const key of model().MUSCLE_ORDER) {
       const option = el('option', '', model().muscleLabel(key, lang));
       option.value = key;
+      if (existing?.muscle_group === key) option.selected = true;
       muscle.append(option);
     }
     const equipment = el('select');
@@ -1112,9 +1231,36 @@
     for (const key of model().EQUIPMENT) {
       const option = el('option', '', model().equipmentLabel(key, lang));
       option.value = key;
+      if (existing?.equipment === key) option.selected = true;
       equipment.append(option);
     }
-    form.append(el('h3', '', t('custom')), name, other, muscle, equipment);
+    const cue = el('textarea', 'wo-note');
+    cue.name = 'cue';
+    cue.rows = 2;
+    cue.maxLength = 500;
+    cue.placeholder = t('cue');
+    cue.value = existing ? (model().textOf(existing, lang, 'cue_en', 'cue_pt') || '') : '';
+    const cueOther = el('input');
+    cueOther.name = 'cueOther';
+    cueOther.maxLength = 500;
+    cueOther.placeholder = t('otherCue');
+    cueOther.value = existing ? (lang === 'en' ? (existing.cue_pt || '') : (existing.cue_en || '')) : '';
+    const setup = el('input');
+    setup.name = 'setup';
+    setup.maxLength = 200;
+    setup.placeholder = t('setupHint');
+    setup.value = existing?.setup_note || '';
+    form.append(el('h3', '', existing ? t('editExercise') : t('custom')), name, other, muscle, equipment, cue, cueOther, el('p', 'small muted', t('setup')), setup);
+    if (existing?.photo_path) {
+      const preview = el('div', 'wo-photo');
+      const img = exerciseImg('assets/exercises/fallback/other.svg', 'assets/exercises/fallback/other.svg', existing.name_en || '', false);
+      preview.append(img);
+      attachCustomPhoto(existing.photo_path, img);
+      form.append(preview);
+    }
+    const preview = el('img', 'wo-photo-preview is-hidden');
+    preview.alt = '';
+    form.append(photoPicker('camera', t('takePhoto')), photoPicker('library', t('choosePhoto')), preview);
     const save = el('button', 'button primary wo-go', t('saveExercise'));
     save.type = 'submit';
     form.append(save);
@@ -1192,13 +1338,13 @@
     const root = $('workout-view');
     if (!root) return;
     const focused = document.activeElement?.dataset?.field;
-    root.replaceChildren(picker ? paintPicker() : {
+    root.replaceChildren(picker ? paintPicker() : (swap ? paintSwap() : {
       plan: paintPlan,
       week: paintWeek,
       history: paintHistory,
       progress: paintProgress,
       train: paintTrain
-    }[viewName]());
+    }[viewName]()));
     if (!focused) window.scrollTo(0, y);
     ensureTicks();
   }
@@ -1206,6 +1352,8 @@
   function showView(name) {
     viewName = name;
     picker = null;
+    swap = null;
+    editor = null;
     if (name !== 'history') historyId = null;
     pendingDelete = null;
     persist();
@@ -1400,22 +1548,71 @@
     }
   }
 
-  function saveCustom(form) {
+  async function compressPhoto(file) {
+    const bitmap = await createImageBitmap(file);
+    const edge = Math.max(bitmap.width, bitmap.height) || 1;
+    const scale = Math.min(1, 1024 / edge);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    let quality = 0.72;
+    let blob = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+      if (!blob) blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (!blob || blob.size <= 180 * 1024) break;
+      quality -= 0.12;
+    }
+    return blob;
+  }
+
+  async function storePhoto(exerciseId, file) {
+    const blob = await compressPhoto(file);
+    if (!blob) return null;
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+    const path = `${exerciseId}.${ext}`;
+    const bucket = client?.storage?.from?.('workout-photos');
+    if (!bucket?.upload) return null;
+    const { error } = await bucket.upload(path, blob, { upsert: true, contentType: blob.type || 'image/webp' });
+    if (error) {
+      setSync(t('syncFail'));
+      return null;
+    }
+    photoUrls.delete(path);
+    return path;
+  }
+
+  async function saveCustom(form) {
+    const existing = editor ? model().exerciseMap(bundle).get(editor) : null;
     const draft = model().customExerciseDraft({
       name: form.name.value,
       nameOther: form.other.value,
       muscle: form.muscle.value,
       equipment: form.equipment.value,
+      cue: form.cue.value,
+      cueOther: form.cueOther.value,
+      setup: form.setup.value,
+      photoPath: existing?.photo_path || null,
       lang
     });
     if (draft.errors.length) {
       setSync(t('checkSet'));
       return;
     }
-    const row = { ...draft.row, id: newId() };
+    const id = existing?.id || newId();
+    let photoPath = existing?.photo_path || null;
+    if (pendingPhoto) {
+      const stored = await storePhoto(id, pendingPhoto);
+      pendingPhoto = null;
+      if (stored) photoPath = stored;
+    }
+    const row = { ...draft.row, id, photo_path: photoPath, is_custom: true, slug: existing?.slug || null };
+    editor = null;
     mutate([upsertOp('workout_exercises', row)]);
-    if (picker?.mode === 'add') addExercise(row.id);
-    else if (picker?.mode === 'routine' && composer) {
+    if (!existing && picker?.mode === 'add') addExercise(row.id);
+    else if (!existing && picker?.mode === 'routine' && composer) {
       composer.exerciseIds.push(row.id);
       picker = null;
       paint();
@@ -1573,10 +1770,39 @@
     } else if (act === 'open-picker') {
       picker = { mode: button.dataset.mode || 'add' };
       pickerQuery = '';
+      if (picker.mode !== 'swap') {
+        swap = null;
+        editor = null;
+      }
       paint();
     } else if (act === 'close-picker') {
       picker = null;
+      editor = null;
       paint();
+    } else if (act === 'open-swap') {
+      swap = { entryId: id, nextId: null };
+      picker = null;
+      editor = null;
+      paint();
+      window.scrollTo(0, 0);
+    } else if (act === 'close-swap') {
+      if (swap?.nextId) swap = { entryId: swap.entryId, nextId: null };
+      else swap = null;
+      paint();
+    } else if (act === 'swap-pick') {
+      swap = { entryId: swap?.entryId, nextId: id };
+      paint();
+    } else if (act === 'swap-apply') {
+      applySwap(button.dataset.plan === '1');
+    } else if (act === 'edit-exercise') {
+      editor = id;
+      pendingPhoto = null;
+      picker = { mode: 'library' };
+      swap = null;
+      paint();
+    } else if (act === 'pick-photo') {
+      button.parentElement?.querySelector('input[type="file"]')?.click();
+      return;
     } else if (act === 'muscle') {
       pickerMuscle = button.dataset.muscle || '';
       paint();
@@ -1586,9 +1812,14 @@
         composer.exerciseIds.push(id);
         picker = null;
         paint();
+      } else if (picker?.mode === 'swap' && swap) {
+        swap = { entryId: swap.entryId, nextId: id };
+        picker = null;
+        paint();
       } else if (picker?.mode === 'select' || picker?.mode === 'library') {
         progressId = id;
         picker = null;
+        editor = null;
         viewName = 'progress';
         paint();
       }
@@ -1629,6 +1860,16 @@
   }
 
   function onInput(event) {
+    if (event.target.dataset?.photo) {
+      pendingPhoto = event.target.files?.[0] || null;
+      const preview = event.target.closest('form')?.querySelector('.wo-photo-preview');
+      if (preview && pendingPhoto) {
+        preview.src = URL.createObjectURL(pendingPhoto);
+        preview.classList.remove('is-hidden');
+        preview.alt = t('photoReady');
+      }
+      return;
+    }
     const field = event.target.dataset?.field;
     if (!field) return;
     if (field === 'search') {
@@ -1652,7 +1893,25 @@
     const form = event.target.closest?.('form.wo-custom') || (event.target.classList?.contains('wo-custom') ? event.target : null);
     if (!form) return;
     event.preventDefault();
-    saveCustom(form);
+    saveCustom(form).catch(() => setSync(t('syncFail')));
+  }
+
+  function applySwap(makeDefault) {
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === swap?.entryId);
+    const next = swap?.nextId ? model().exerciseMap(bundle).get(swap.nextId) : null;
+    if (!entry || !next || next.id === entry.exercise_id) return;
+    const ops = model().swapSessionOps({
+      bundle,
+      entry,
+      nextExercise: next,
+      makeDefault,
+      now: new Date(),
+      idFactory: newId,
+      lang
+    });
+    swap = null;
+    picker = null;
+    mutate(ops);
   }
 
   function chooseLang(next) {
@@ -1732,6 +1991,10 @@
       const fallback = columns.split(',').filter((column) => !/paused_/.test(column)).join(',');
       ({ data, error } = await api.from(name).select(fallback));
     }
+    if (error && name === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      const fallback = columns.split(',').filter((column) => !/photo_path|cue_en|cue_pt|setup_note/.test(column)).join(',');
+      ({ data, error } = await api.from(name).select(fallback));
+    }
     if (error) return { rows: [], state: model().viewState(error), error };
     return { rows: data || [], state: 'ok', error: null };
   }
@@ -1740,7 +2003,7 @@
     const api = activeClient.schema('family_api');
     const specs = {
       programs: ['workout_programs', 'id,slug,name_en,name_pt,summary_en,summary_pt,days_per_week,cardio_en,cardio_pt,is_active,created_at'],
-      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at'],
+      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at,photo_path,cue_en,cue_pt,setup_note'],
       routines: ['workout_routines', 'id,program_id,slug,kind,day_index,rotation_index,name_en,name_pt,notes_en,notes_pt,sort_order,is_archived,created_at'],
       routineItems: ['workout_routine_items', 'id,routine_id,exercise_id,sort_order,target_sets,rep_min,rep_max,rest_seconds,count_unit,cue_en,cue_pt'],
       sessions: ['workout_sessions', 'id,routine_id,title,started_at,ended_at,notes,status,performed_on,did_cardio,created_at,updated_at,paused_at,paused_seconds'],
@@ -1824,6 +2087,9 @@
     historyId = null;
     progressId = null;
     picker = null;
+    swap = null;
+    editor = null;
+    pendingPhoto = null;
     composer = null;
     pendingDelete = null;
     prFlash = '';
@@ -1842,6 +2108,7 @@
   }
 
   function preview(options) {
+    if (options?.client) client = options.client;
     bundle = model().prepareBundle(options?.bundle || {});
     lang = options?.lang === 'pt' ? 'pt' : 'en';
     viewName = options?.view || 'train';

@@ -60,6 +60,8 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/018_workout_pause.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `paused_at` and `paused_seconds` on `workout_sessions` so a paused workout keeps its clock across a reload. It does not delete logged sessions or sets. Until that file is applied, pause still works on this phone and other workout saves continue.
 
+`supabase/019_workout_swap_photos.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `photo_path`, `cue_en`, `cue_pt`, and `setup_note` on exercises, and it creates a private Storage bucket named `workout-photos`. Only the signed-in family owner can read or write those files. The site loads them with signed URLs. It does not delete logged sessions or sets, and it does not put photos in this repository.
+
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 
 Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.
@@ -71,7 +73,7 @@ The coach uses double progression. Warmup sets are ignored. When every working s
 | View | Access | Notes |
 | --- | --- | --- |
 | `workout_programs` | select | The active plan, including the optional cardio note. |
-| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. |
+| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. `photo_path` points at a private Storage object. `setup_note` is seat, pad, or pin. |
 | `workout_routines` | select, insert, update, delete | `kind` is `plan`, `custom`, or `finisher`. Plan days use `day_index` 0 through 5. |
 | `workout_routine_items` | select, insert, update, delete | Sets, rep range, rest, and `count_unit` (`reps` or `seconds`). |
 | `workout_sessions` | select, insert, update, delete | `status` is `active` or `completed`. `performed_on` is the Denver day. `did_cardio` marks the easy walk or stair climber. `paused_at` is set while the clock is stopped. `paused_seconds` is the time already spent paused. |

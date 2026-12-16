@@ -269,7 +269,11 @@
       exercises: (source.exercises || []).map((row) => ({
         ...row,
         is_custom: flag(row.is_custom),
-        is_archived: flag(row.is_archived)
+        is_archived: flag(row.is_archived),
+        photo_path: row.photo_path || null,
+        cue_en: row.cue_en || null,
+        cue_pt: row.cue_pt || null,
+        setup_note: row.setup_note || null
       })),
       routines: (source.routines || []).map((row) => ({
         ...row,
@@ -814,6 +818,9 @@
     if (!EQUIPMENT.includes(input?.equipment)) errors.push('equipment');
     const nameEn = input?.lang === 'en' ? name : (other || name);
     const namePt = input?.lang === 'pt' ? name : (other || name);
+    const cue = String(input?.cue || '').trim().slice(0, 500);
+    const cueOther = String(input?.cueOther || '').trim().slice(0, 500);
+    const setup = String(input?.setup || '').trim().slice(0, 200);
     return {
       errors,
       row: errors.length ? null : {
@@ -824,7 +831,11 @@
         equipment: input.equipment,
         is_custom: true,
         is_archived: false,
-        slug: null
+        slug: null,
+        cue_en: (input?.lang === 'en' ? cue : cueOther) || null,
+        cue_pt: (input?.lang === 'pt' ? cue : cueOther) || null,
+        setup_note: setup || null,
+        photo_path: input?.photoPath || null
       }
     };
   }
@@ -1182,9 +1193,206 @@
     'triceps-pushdown': 'Triceps pushdown demonstration at the gym'
   };
 
+  const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const EQUIPMENT_RANK = { machine: 50, cable: 40, dumbbell: 30, barbell: 20, bodyweight: 10, other: 0 };
+  const SWAP_ALTERNATES = {
+    'assisted-dip': ['machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
+    'assisted-pull-up': ['lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'machine-row', 'seated-cable-row'],
+    'back-extension': ['romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust', 'good-morning'],
+    'barbell-bench-press': ['machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'pec-deck', 'cable-fly'],
+    'barbell-overhead-press': ['hammer-shoulder-press', 'machine-shoulder-press', 'dumbbell-shoulder-press', 'cable-lateral-raise', 'lateral-raise'],
+    'barbell-row': ['hammer-chest-supported-row', 'machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row'],
+    'bicycle-crunch': ['reverse-crunch', 'cable-crunch', 'hanging-knee-raise', 'dead-bug', 'plank'],
+    'booty-builder-hip-thrust': ['hip-thrust', 'glute-bridge', 'cable-pull-through', 'back-extension', 'romanian-deadlift'],
+    'bulgarian-split-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'walking-lunge', 'smith-machine-squat'],
+    'cable-fly': ['pec-deck', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
+    'cable-lateral-raise': ['lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press', 'dumbbell-shoulder-press'],
+    'cable-woodchop': ['pallof-press', 'side-plank', 'bicycle-crunch', 'cable-crunch', 'dead-bug'],
+    'dead-bug': ['plank', 'pallof-press', 'reverse-crunch', 'bicycle-crunch', 'side-plank'],
+    'dumbbell-bench-press': ['machine-chest-press', 'incline-machine-press', 'pec-deck', 'cable-fly', 'barbell-bench-press'],
+    'ez-bar-curl': ['cable-curl', 'dumbbell-curl', 'hammer-curl', 'incline-dumbbell-curl', 'barbell-curl'],
+    'face-pull': ['reverse-pec-deck', 'cable-lateral-raise', 'rear-delt-row', 'lateral-raise', 'machine-shoulder-press'],
+    'hammer-chest-supported-row': ['machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row', 'barbell-row'],
+    'hammer-curl': ['cable-curl', 'dumbbell-curl', 'ez-bar-curl', 'incline-dumbbell-curl', 'barbell-curl'],
+    'hammer-shoulder-press': ['machine-shoulder-press', 'dumbbell-shoulder-press', 'barbell-overhead-press', 'cable-lateral-raise', 'lateral-raise'],
+    'hanging-knee-raise': ['reverse-crunch', 'cable-crunch', 'bicycle-crunch', 'dead-bug', 'plank'],
+    'incline-dumbbell-curl': ['dumbbell-curl', 'hammer-curl', 'cable-curl', 'ez-bar-curl', 'barbell-curl'],
+    'incline-dumbbell-press': ['incline-machine-press', 'incline-barbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'cable-fly'],
+    'incline-machine-press': ['incline-dumbbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'pec-deck', 'incline-barbell-press'],
+    'leg-press': ['leg-press-45', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'leg-press-45': ['leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'lying-leg-curl': ['seated-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
+    'neutral-lat-pulldown': ['lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row', 'machine-row'],
+    'overhead-cable-extension': ['rope-overhead-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
+    'pallof-press': ['cable-woodchop', 'dead-bug', 'plank', 'side-plank', 'cable-crunch'],
+    'pec-deck': ['cable-fly', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
+    'plank': ['side-plank', 'dead-bug', 'pallof-press', 'bicycle-crunch', 'reverse-crunch'],
+    'reverse-crunch': ['hanging-knee-raise', 'bicycle-crunch', 'cable-crunch', 'dead-bug', 'plank'],
+    'reverse-pec-deck': ['face-pull', 'rear-delt-row', 'cable-lateral-raise', 'lateral-raise', 'dumbbell-shoulder-press'],
+    'romanian-deadlift': ['dumbbell-rdl', 'trap-bar-deadlift', 'conventional-deadlift', 'lying-leg-curl', 'seated-leg-curl'],
+    'rope-overhead-extension': ['overhead-cable-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
+    'seated-cable-row': ['machine-row', 'single-arm-cable-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
+    'seated-calf-raise': ['standing-calf-raise', 'leg-press-calf-raise', 'leg-press', 'leg-press-45'],
+    'seated-leg-curl': ['lying-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
+    'side-plank': ['plank', 'cable-woodchop', 'bicycle-crunch', 'pallof-press', 'dead-bug'],
+    'single-arm-cable-row': ['seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
+    'smith-machine-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'standing-calf-raise': ['seated-calf-raise', 'leg-press-calf-raise', 'leg-press-45', 'leg-press'],
+    'straight-arm-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover', 'seated-cable-row'],
+    'trap-bar-deadlift': ['conventional-deadlift', 'romanian-deadlift', 'dumbbell-rdl', 'leg-press-45', 'back-extension'],
+    'triceps-pushdown': ['rope-overhead-extension', 'overhead-cable-extension', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip']
+  };
+
+  function swapAllowed(exercise) {
+    if (!exercise || exercise.is_archived) return false;
+    return !BANNED_SWAPS.has(exercise.slug);
+  }
+
+  function swapAlternates(exercises, exercise, limit) {
+    const cap = limit || 6;
+    const pool = (exercises || []).filter((row) => swapAllowed(row) && row.id !== exercise?.id);
+    const bySlug = new Map(pool.filter((row) => row.slug).map((row) => [row.slug, row]));
+    const chosen = [];
+    const seen = new Set();
+    function add(row) {
+      if (!row || seen.has(row.id) || chosen.length >= cap) return;
+      seen.add(row.id);
+      chosen.push(row);
+    }
+    for (const slug of SWAP_ALTERNATES[exercise?.slug] || []) add(bySlug.get(slug));
+    const sameMuscle = pool
+      .filter((row) => row.muscle_group && row.muscle_group === exercise?.muscle_group)
+      .sort((a, b) => {
+        const custom = Number(Boolean(b.is_custom)) - Number(Boolean(a.is_custom));
+        if (custom) return custom;
+        const rank = (EQUIPMENT_RANK[b.equipment] || 0) - (EQUIPMENT_RANK[a.equipment] || 0);
+        if (rank) return rank;
+        return String(a.name_en || '').localeCompare(String(b.name_en || ''));
+      });
+    for (const row of sameMuscle) add(row);
+    return chosen;
+  }
+
+  function swapSessionOps({ bundle, entry, nextExercise, makeDefault, now, idFactory, lang }) {
+    const atDate = now instanceof Date ? now : new Date(now || Date.now());
+    const at = atDate.toISOString();
+    const sets = setsFor(bundle, entry.id);
+    const logged = sets.filter((row) => flag(row.is_done));
+    const undone = sets.filter((row) => !flag(row.is_done));
+    const session = (bundle.sessions || []).find((row) => row.id === entry.session_id);
+    const count = Math.max(undone.length || logged.length || 3, 1);
+    const suggestion = suggestNext({
+      lastSets: lastWorkingSets(bundle, nextExercise.id, entry.session_id),
+      repMin: entry.count_unit === 'seconds' ? 30 : 8,
+      repMax: entry.count_unit === 'seconds' ? 45 : 12,
+      equipment: nextExercise.equipment,
+      lang
+    });
+    const ops = [];
+    function addSets(entryId) {
+      for (let index = 0; index < count; index += 1) {
+        const set = {
+          id: idFactory(),
+          session_exercise_id: entryId,
+          set_index: index,
+          weight_kg: suggestion.weightKg,
+          reps: suggestion.reps,
+          rpe: null,
+          is_warmup: false,
+          is_done: false,
+          completed_at: null
+        };
+        ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
+      }
+    }
+    if (!logged.length) {
+      ops.push({
+        kind: 'upsert',
+        table: 'workout_session_exercises',
+        rowId: entry.id,
+        row: {
+          ...entry,
+          exercise_id: nextExercise.id,
+          cue_en: nextExercise.cue_en || '',
+          cue_pt: nextExercise.cue_pt || ''
+        },
+        at
+      });
+      const ordered = [...sets].sort((a, b) => a.set_index - b.set_index);
+      for (let index = 0; index < count; index += 1) {
+        const current = ordered[index];
+        if (current) {
+          ops.push({
+            kind: 'upsert',
+            table: 'workout_sets',
+            rowId: current.id,
+            row: { ...current, weight_kg: suggestion.weightKg, reps: suggestion.reps, rpe: null, is_warmup: false, is_done: false, completed_at: null },
+            at
+          });
+        } else {
+          const set = {
+            id: idFactory(),
+            session_exercise_id: entry.id,
+            set_index: index,
+            weight_kg: suggestion.weightKg,
+            reps: suggestion.reps,
+            rpe: null,
+            is_warmup: false,
+            is_done: false,
+            completed_at: null
+          };
+          ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
+        }
+      }
+      for (const extra of ordered.slice(count)) ops.push({ kind: 'delete', table: 'workout_sets', rowId: extra.id, row: null, at });
+    } else {
+      for (const set of undone) ops.push({ kind: 'delete', table: 'workout_sets', rowId: set.id, row: null, at });
+      const later = sessionExercisesFor(bundle, entry.session_id).filter((row) => row.sort_order > entry.sort_order);
+      for (const row of later) {
+        ops.push({
+          kind: 'upsert',
+          table: 'workout_session_exercises',
+          rowId: row.id,
+          row: { ...row, sort_order: row.sort_order + 1 },
+          at
+        });
+      }
+      const created = {
+        id: idFactory(),
+        session_id: entry.session_id,
+        exercise_id: nextExercise.id,
+        sort_order: entry.sort_order + 1,
+        notes: '',
+        rest_seconds: entry.rest_seconds || 90,
+        count_unit: entry.count_unit || 'reps',
+        cue_en: nextExercise.cue_en || '',
+        cue_pt: nextExercise.cue_pt || ''
+      };
+      ops.push({ kind: 'upsert', table: 'workout_session_exercises', rowId: created.id, row: created, at });
+      addSets(created.id);
+    }
+    if (makeDefault && session?.routine_id) {
+      for (const item of itemsFor(bundle, session.routine_id)) {
+        if (item.exercise_id !== entry.exercise_id) continue;
+        ops.push({
+          kind: 'upsert',
+          table: 'workout_routine_items',
+          rowId: item.id,
+          row: { ...item, exercise_id: nextExercise.id },
+          at
+        });
+      }
+    }
+    return ops;
+  }
+
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
+    if (exercise?.photo_path) {
+      const alt = exercise.name_en ? `${exercise.name_en} photo` : 'Exercise photo';
+      return { kind: 'custom', path: exercise.photo_path, primary: fallback, alt, steps: null, frames: [fallback], fallback };
+    }
     if (!exercise?.slug) {
       return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
     }
@@ -1292,6 +1500,8 @@
     csvCell,
     workoutsCsv,
     copyHasDash,
-    exerciseImage
+    exerciseImage,
+    swapAlternates,
+    swapSessionOps
   };
 });

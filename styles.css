@@ -656,7 +656,8 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .wo-photo.show-end:not(.is-playing) img:first-child { opacity: 0; }
 .wo-photo.show-end:not(.is-playing) img + img { opacity: 1; }
 .wo-photo-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.wo-pose { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-weight: 750; }
+.wo-pose, .wo-form { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-weight: 750; }
+.wo-form { width: 100%; margin-top: 8px; }
 .wo-pose[aria-pressed="true"] { background: var(--forest); color: #fff; border-color: transparent; }
 .wo-card-head { display: flex; gap: 12px; align-items: center; }
 .wo-card-titles { min-width: 0; }

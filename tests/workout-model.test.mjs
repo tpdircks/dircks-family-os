@@ -299,6 +299,21 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
   assert.equal(/front-squat|goblet-squat/.test(sql.split('is_archived')[0]), false);
 });
 
+test('the gym photo is the default, except the two rejected pictures', () => {
+  const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp$/);
+  assert.equal(smith.alt, 'Smith machine squat demonstration at the gym');
+  assert.equal(smith.steps.length, 2);
+  assert.equal(existsSync(new URL(`../${smith.primary}`, import.meta.url)), true);
+  for (const slug of ['back-extension', 'hammer-chest-supported-row']) {
+    const visual = model.exerciseImage({ slug, muscle_group: 'upper_back' });
+    assert.match(visual.primary, /\/0\.webp$/);
+    assert.equal(visual.alt, '');
+    assert.equal(existsSync(new URL(`../assets/exercises/${slug}/eos.webp`, import.meta.url)), false);
+  }
+  assert.equal(model.copyHasDash(smith.alt), false);
+});
+
 test('coach copy and the migration omit personal stats and em dashes', () => {
   for (const lang of ['en', 'pt']) {
     for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);

@@ -1,6 +1,8 @@
 # Exercise photos
 
-The start and end photos in this folder come from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db). That collection is released under the [Unlicense](https://unlicense.org/), which is public domain.
+The main gym photo for most exercises (`eos.webp`) is an original image made for this project. It is not from a third-party library.
+
+The start and end photos (`0.webp` and `1.webp`) come from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db). That collection is released under the [Unlicense](https://unlicense.org/), which is public domain. The logger shows those two frames only after Form steps is turned on. Back extension and the Hammer Strength chest-supported row keep those photos as the main image, because the newer pictures of those two lifts were not used.
 
 Each seeded exercise uses the closest matching photo pair (`0.jpg` and `1.jpg` in the source). The files here are resized WebP copies, about 640 pixels wide, so the site can keep them without hotlinking. `sources.json` records which source exercise each slug uses.
 

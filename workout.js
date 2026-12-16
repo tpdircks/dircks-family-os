@@ -98,6 +98,7 @@
     poseStart: { en: 'Start', pt: 'Início' },
     poseEnd: { en: 'End', pt: 'Fim' },
     poseBoth: { en: 'Both', pt: 'As duas' },
+    formSteps: { en: 'Form steps', pt: 'Passos' },
     thisWeek: { en: 'This week', pt: 'Esta semana' },
     eightWeeks: { en: 'Last 8 weeks', pt: 'Últimas 8 semanas' }
   };
@@ -532,14 +533,45 @@
 
   function photoBlock(exercise, mode) {
     const visual = model().exerciseImage(exercise);
-    if (mode !== 'hero' || visual.frames.length < 2) {
-      const box = el(mode === 'hero' ? 'div' : 'span', mode === 'hero' ? 'wo-photo' : 'wo-thumb');
-      box.append(exerciseImg(visual.frames[0], visual.fallback));
+    const lazy = mode !== 'hero';
+    if (mode !== 'hero') {
+      const box = el('span', 'wo-thumb');
+      box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, lazy));
       return box;
     }
+    const eos = Boolean(visual.alt);
+    const steps = visual.steps && visual.steps.length > 1 ? visual.steps : null;
+    if (!eos) {
+      if (!steps) {
+        const box = el('div', 'wo-photo');
+        box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false));
+        return box;
+      }
+      return stepPlayer(visual, visual.steps);
+    }
     const wrap = el('div', 'wo-photo-wrap');
-    const photo = el('div', 'wo-photo is-playing');
-    photo.append(exerciseImg(visual.frames[0], visual.fallback), exerciseImg(visual.frames[1], visual.fallback));
+    const main = el('div', 'wo-photo wo-main');
+    main.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false));
+    wrap.append(main);
+    if (steps) {
+      const player = stepPlayer(visual, steps);
+      player.classList.add('is-hidden');
+      player.dataset.formSteps = '1';
+      wrap.append(player);
+      const form = actionButton('wo-pose wo-form', t('formSteps'), 'form-steps');
+      form.setAttribute('aria-pressed', 'false');
+      wrap.append(form);
+    }
+    return wrap;
+  }
+
+  function stepPlayer(visual, steps) {
+    const wrap = el('div', 'wo-photo-wrap wo-steps-wrap');
+    const photo = el('div', 'wo-photo wo-steps is-playing');
+    photo.append(
+      exerciseImg(steps[0], visual.fallback, lang === 'pt' ? 'Posição inicial' : 'Start position', false),
+      exerciseImg(steps[1], visual.fallback, lang === 'pt' ? 'Posição final' : 'End position', false)
+    );
     const controls = el('div', 'wo-photo-controls');
     for (const [frame, label] of [['0', t('poseStart')], ['1', t('poseEnd')], ['both', t('poseBoth')]]) {
       const button = actionButton('wo-pose', label, 'pose', { frame });
@@ -550,10 +582,11 @@
     return wrap;
   }
 
-  function exerciseImg(src, fallback) {
+  function exerciseImg(src, fallback, alt, lazy) {
     const img = document.createElement('img');
-    img.alt = '';
+    img.alt = alt || '';
     img.decoding = 'async';
+    if (lazy) img.loading = 'lazy';
     img.src = src;
     img.addEventListener('error', () => {
       if (img.dataset.fallback === '1') return;
@@ -1402,14 +1435,25 @@
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
-    if (act === 'pose') {
+    if (act === 'form-steps') {
       const wrap = button.closest('.wo-photo-wrap');
-      const photo = wrap?.querySelector('.wo-photo');
+      const steps = wrap?.querySelector('[data-form-steps]');
+      const main = wrap?.querySelector('.wo-main');
+      if (!steps || !main) return;
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      main.classList.toggle('is-hidden', on);
+      steps.classList.toggle('is-hidden', !on);
+      return;
+    }
+    if (act === 'pose') {
+      const wrap = button.closest('.wo-steps-wrap') || button.closest('.wo-photo-wrap');
+      const photo = wrap?.querySelector('.wo-steps');
       if (!photo) return;
       const frame = button.dataset.frame;
       photo.classList.toggle('is-playing', frame === 'both');
       photo.classList.toggle('show-end', frame === '1');
-      wrap.querySelectorAll('.wo-pose').forEach((item) => {
+      wrap.querySelectorAll('[data-act="pose"]').forEach((item) => {
         item.setAttribute('aria-pressed', item === button ? 'true' : 'false');
       });
       return;

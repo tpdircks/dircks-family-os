@@ -41,7 +41,7 @@
 
   /* Life OS tabs. Add one entry, one [data-tab-panel] section, and an optional
    * load/clear hook. See README.md. localStorage stores the tab id only. */
-  const ASSET_VERSION = '20261216f';
+  const ASSET_VERSION = '20261216g';
   const TAB_STORAGE_KEY = 'family-os-tab';
   const TABS = [
     { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
@@ -282,17 +282,37 @@
   }
 
   function clearWorkoutTab() {
-    if (!window.FamilyOSWorkout) return;
-    try { window.FamilyOSWorkout.clear(); } catch (error) {
-      console.error('Could not clear workouts.', error);
+    if (window.FamilyOSWorkoutSummary) {
+      try { window.FamilyOSWorkoutSummary.clear(); } catch (error) {
+        console.error('Could not clear the workout summary.', error);
+      }
     }
+    const root = $('workout-summary');
+    if (root) root.replaceChildren();
   }
 
   async function loadWorkoutTab() {
     await loadScript(`workout-model.js?v=${ASSET_VERSION}`);
+    await loadScript(`workout-summary.js?v=${ASSET_VERSION}`);
+    if (!window.FamilyOSWorkoutSummary || !window.FamilyOSWorkoutModel) throw new Error('Workout summary did not initialize.');
+    await window.FamilyOSWorkoutSummary.load({ client });
+  }
+
+  async function flushWorkoutOutbox() {
+    let pending = false;
+    try { pending = localStorage.getItem('family-os-workout-outbox') && localStorage.getItem('family-os-workout-outbox') !== '[]'; } catch (error) { return; }
+    if (!pending || !client) return;
+    await loadScript(`workout-model.js?v=${ASSET_VERSION}`);
     await loadScript(`workout.js?v=${ASSET_VERSION}`);
-    if (!window.FamilyOSWorkout || !window.FamilyOSWorkoutModel) throw new Error('Workouts did not initialize.');
+    if (!window.FamilyOSWorkout) return;
     await window.FamilyOSWorkout.load({ client });
+    if (window.FamilyOSWorkout.flush) {
+      await Promise.race([
+        window.FamilyOSWorkout.flush(),
+        new Promise((resolve) => setTimeout(resolve, 4000))
+      ]);
+    }
+    window.FamilyOSWorkout.clear();
   }
 
   function clearCalendarTab() {
@@ -361,15 +381,10 @@
 
   async function secureSignOut(reason = '') {
     clearTimers();
-    if (window.FamilyOSWorkout?.flush) {
-      try {
-        await Promise.race([
-          window.FamilyOSWorkout.flush(),
-          new Promise((resolve) => setTimeout(resolve, 4000))
-        ]);
-      } catch (error) {
-        console.warn('Workout sync before sign-out did not finish.', error);
-      }
+    try {
+      await flushWorkoutOutbox();
+    } catch (error) {
+      console.warn('Workout sync before sign-out did not finish.', error);
     }
     resetDataView();
     if (client) {

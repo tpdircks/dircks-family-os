@@ -64,6 +64,8 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/020_workout_phone_tools.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `bar_kg` on exercises for the plate calculator, and `superset_key` on plan items and session exercises. It does not delete logged sessions or sets. Until it is applied, plates still use the default bar or sled weight on this phone, and a superset stays on this phone only.
 
+The gym logger is its own app at `/workouts/` (`https://tpdircks.github.io/dircks-family-os/workouts/`). It has its own manifest, icon, and service worker, so it can sit on the iPhone home screen next to Life OS without sharing that app's scope. It signs in with the same Life OS account and writes the same `family_api` workout tables. There is no second database and no sync job. The Life OS Workouts tab is a short summary (session in progress or the latest one, streak, this week's count and volume, recent records) plus a link into that app.
+
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 
 Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.

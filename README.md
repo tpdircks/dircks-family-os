@@ -58,6 +58,10 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/017_eos_murray_plan.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It points the seeded plan at the machines at EOS Fitness Murray (Smith squat, 45-degree leg press, Booty Builder, assisted pull-up and dip tower, Hammer Strength row and shoulder press, 45-degree back extensions). It does not delete logged sessions or sets. Free barbell squats, front squats, goblet squats, and the hack squat are hidden from the picker and are not in the plan.
 
+`supabase/018_workout_logger.sql` is not applied by this site. Apply it in the Supabase SQL editor after 016 and 017. It is safe to run again. It adds `default_rest_seconds` on each exercise, `set_kind` (`normal`, `warmup`, `drop`, `failure`) on each set, and `superset_group` on a session exercise. It replaces the matching `family_api` views and the owner-only policies on those three tables. It does not delete sessions or sets. It adds machine, Smith, dumbbell, and cable exercises, puts the hack squat back in the picker, and keeps the barbell back squat hidden. Until it is applied, weight, reps, and the checkmark still save. Rest edited on an exercise is stored on that session row, and drop sets, failure sets, and supersets stay on the phone until the columns exist.
+
+The train screen is a list. Tap an exercise to open it and log one set at a time. The check starts a rest countdown from the rest saved on that exercise. The countdown uses a deadline, so a locked phone does not lose time. Minus and plus move it by 15 seconds. Skip clears it. At zero the phone beeps and vibrates. A sticky bar shows the workout clock. Finish opens a summary with duration, volume, and any new records.
+
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 
 Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.
@@ -69,12 +73,12 @@ The coach uses double progression. Warmup sets are ignored. When every working s
 | View | Access | Notes |
 | --- | --- | --- |
 | `workout_programs` | select | The active plan, including the optional cardio note. |
-| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. |
+| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. After `018_workout_logger.sql`, `default_rest_seconds` is the rest remembered for that exercise. |
 | `workout_routines` | select, insert, update, delete | `kind` is `plan`, `custom`, or `finisher`. Plan days use `day_index` 0 through 5. |
 | `workout_routine_items` | select, insert, update, delete | Sets, rep range, rest, and `count_unit` (`reps` or `seconds`). |
 | `workout_sessions` | select, insert, update, delete | `status` is `active` or `completed`. `performed_on` is the Denver day. `did_cardio` marks the easy walk or stair climber. |
-| `workout_session_exercises` | select, insert, update, delete | One block inside a session. Deleting a session cascades. |
-| `workout_sets` | select, insert, update, delete | `weight_kg`, `reps`, optional `rpe`, `is_warmup`, `is_done`. |
+| `workout_session_exercises` | select, insert, update, delete | One block inside a session. Deleting a session cascades. After `018_workout_logger.sql`, `superset_group` pairs back-to-back exercises. |
+| `workout_sets` | select, insert, update, delete | `weight_kg`, `reps`, optional `rpe`, `is_warmup`, `is_done`. After `018_workout_logger.sql`, `set_kind` is `normal`, `warmup`, `drop`, or `failure`. `is_warmup` stays true when the kind is `warmup`. |
 | `workout_abs_checks` | select, insert, update, delete | One row per `checked_on`. |
 
 CSV export is built in the browser. The file stays on the phone.

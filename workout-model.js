@@ -13,6 +13,7 @@
   const STORAGE_MIRROR = 'family-os-workout-mirror';
   const MUSCLE_ORDER = ['chest', 'upper_back', 'lower_back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'core', 'cardio'];
   const EQUIPMENT = ['barbell', 'dumbbell', 'cable', 'machine', 'bodyweight', 'other'];
+  const SET_KINDS = ['normal', 'warmup', 'drop', 'failure'];
   const TABLES = ['workout_exercises', 'workout_routines', 'workout_routine_items', 'workout_sessions', 'workout_session_exercises', 'workout_sets', 'workout_abs_checks'];
   const LB_STEP = { barbell: 5, machine: 5, cable: 5, dumbbell: 5, other: 5, bodyweight: 5 };
   const KG_STEP = { barbell: 2.5, machine: 2.5, cable: 2.5, dumbbell: 2, other: 2.5, bodyweight: 2.5 };
@@ -221,14 +222,21 @@
     };
   }
 
+  function setKindOf(row) {
+    if (SET_KINDS.includes(row?.set_kind)) return row.set_kind;
+    return flag(row?.is_warmup) ? 'warmup' : 'normal';
+  }
+
   function normalizeSet(row) {
+    const setKind = setKindOf(row);
     return {
       ...row,
       set_index: num(row.set_index) || 0,
       weight_kg: row.weight_kg == null || row.weight_kg === '' ? null : num(row.weight_kg),
       reps: row.reps == null || row.reps === '' ? null : num(row.reps),
       rpe: row.rpe == null || row.rpe === '' ? null : num(row.rpe),
-      is_warmup: flag(row.is_warmup),
+      set_kind: setKind,
+      is_warmup: setKind === 'warmup',
       is_done: flag(row.is_done)
     };
   }
@@ -240,7 +248,10 @@
       exercises: (source.exercises || []).map((row) => ({
         ...row,
         is_custom: flag(row.is_custom),
-        is_archived: flag(row.is_archived)
+        is_archived: flag(row.is_archived),
+        default_rest_seconds: row.default_rest_seconds == null || row.default_rest_seconds === ''
+          ? null
+          : num(row.default_rest_seconds)
       })),
       routines: (source.routines || []).map((row) => ({
         ...row,
@@ -267,7 +278,8 @@
         ...row,
         sort_order: num(row.sort_order) || 0,
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps'
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        superset_group: row.superset_group == null || row.superset_group === '' ? null : num(row.superset_group)
       })),
       sets: (source.sets || []).map(normalizeSet),
       absChecks: (source.absChecks || []).map((row) => ({ ...row, done: flag(row.done) })),
@@ -275,8 +287,17 @@
     };
   }
 
+  function isUnknownColumn(error) {
+    if (!error) return false;
+    const code = String(error.code || '');
+    const message = String(error.message || error.details || error.hint || '');
+    if (code === '42703' || code === 'PGRST204') return true;
+    return /could not find the ['"]?[a-z0-9_]+['"]? column|column ['"]?[a-z0-9_]+['"]? (of .+ )?does not exist/i.test(message);
+  }
+
   function isMissingRelation(error) {
     if (!error) return false;
+    if (isUnknownColumn(error)) return false;
     const code = String(error.code || '');
     const message = String(error.message || error.details || '');
     const status = Number(error.status);
@@ -398,6 +419,94 @@
     return best ? best.sets.sort((a, b) => a.set_index - b.set_index) : [];
   }
 
+  function lastSessionSets(bundle, exerciseId, excludeSessionId) {
+    const sessions = new Map((bundle.sessions || [])
+      .filter((row) => row.status === 'completed' && row.id !== excludeSessionId)
+      .map((row) => [row.id, row]));
+    let best = null;
+    for (const entry of bundle.sessionExercises || []) {
+      if (entry.exercise_id !== exerciseId || entry.session_id === excludeSessionId) continue;
+      const session = sessions.get(entry.session_id);
+      if (!session) continue;
+      const sets = setsFor(bundle, entry.id).filter((set) => set.is_done);
+      if (!sets.length) continue;
+      const stamp = `${session.performed_on || ''}T${session.started_at || ''}`;
+      if (!best || stamp > best.stamp) best = { stamp, sets };
+    }
+    return best ? best.sets.sort((a, b) => a.set_index - b.set_index) : [];
+  }
+
+  function restForExercise(bundle, exerciseId, fallback) {
+    const exercise = exerciseMap(bundle).get(exerciseId);
+    const preferred = num(exercise?.default_rest_seconds);
+    if (preferred != null && preferred >= 0) return Math.min(600, Math.round(preferred));
+    let best = null;
+    const sessions = new Map((bundle.sessions || []).map((row) => [row.id, row]));
+    for (const entry of bundle.sessionExercises || []) {
+      if (entry.exercise_id !== exerciseId) continue;
+      const session = sessions.get(entry.session_id);
+      if (!session) continue;
+      const rest = num(entry.rest_seconds);
+      if (rest == null || rest <= 0) continue;
+      const stamp = `${session.performed_on || ''}T${session.started_at || ''}`;
+      if (!best || stamp > best.stamp) best = { stamp, rest };
+    }
+    if (best) return Math.min(600, Math.round(best.rest));
+    const routineRest = num(fallback);
+    if (routineRest == null) return 90;
+    return Math.max(0, Math.min(600, Math.round(routineRest)));
+  }
+
+  function restRemainingSeconds(deadline, now) {
+    const end = Number(deadline);
+    const start = now instanceof Date ? now.getTime() : Number(now);
+    if (!Number.isFinite(end) || !Number.isFinite(start)) return 0;
+    return Math.max(0, Math.ceil((end - start) / 1000));
+  }
+
+  function overlayWorkoutPrefs(serverBundle, localBundle, support) {
+    const next = prepareBundle(serverBundle);
+    const local = localBundle || emptyBundle();
+    const flags = support || {};
+    if (!flags.setKind) {
+      const previous = new Map((local.sets || []).map((row) => [row.id, row]));
+      next.sets = next.sets.map((set) => {
+        const saved = previous.get(set.id);
+        if (!saved || !saved.set_kind || saved.set_kind === 'normal' || saved.set_kind === set.set_kind) return set;
+        return normalizeSet({ ...set, set_kind: saved.set_kind });
+      });
+    }
+    if (!flags.defaultRest) {
+      const previous = new Map((local.exercises || []).map((row) => [row.id, row]));
+      next.exercises = next.exercises.map((row) => {
+        const saved = previous.get(row.id);
+        if (!saved || saved.default_rest_seconds == null || row.default_rest_seconds != null) return row;
+        return { ...row, default_rest_seconds: num(saved.default_rest_seconds) };
+      });
+    }
+    if (!flags.superset) {
+      const previous = new Map((local.sessionExercises || []).map((row) => [row.id, row]));
+      next.sessionExercises = next.sessionExercises.map((row) => {
+        const saved = previous.get(row.id);
+        if (!saved || saved.superset_group == null || row.superset_group != null) return row;
+        return { ...row, superset_group: num(saved.superset_group) };
+      });
+    }
+    return prepareBundle(next);
+  }
+
+  function sessionPrs(bundle, sessionId) {
+    const ids = prSetIds(bundle);
+    const entries = new Map((bundle.sessionExercises || []).map((row) => [row.id, row]));
+    return (bundle.sets || [])
+      .filter((set) => ids.has(set.id) && entries.get(set.session_exercise_id)?.session_id === sessionId)
+      .sort((a, b) => a.set_index - b.set_index)
+      .map((set) => ({
+        set,
+        exerciseId: entries.get(set.session_exercise_id).exercise_id
+      }));
+  }
+
   function peakWeight(sets) {
     let best = null;
     for (const set of sets || []) {
@@ -467,15 +576,29 @@
     return `${prefix}: ${target}. ${reason}`;
   }
 
+  function setKindTag(set, lang) {
+    const kind = setKindOf(set);
+    if (kind === 'warmup') return lang === 'pt' ? ' aquecimento' : ' warmup';
+    if (kind === 'drop') return lang === 'pt' ? ' drop' : ' drop';
+    if (kind === 'failure') return lang === 'pt' ? ' falha' : ' failure';
+    return '';
+  }
+
   function formatPerformance(sets, lang, countUnit) {
     return (sets || []).map((set) => {
       const reps = num(set.reps);
       const load = num(set.weight_kg) > 0 ? formatWeight(set.weight_kg, lang) : '';
-      const warm = set.is_warmup ? (lang === 'pt' ? ' aquecimento' : ' warmup') : '';
-      if (load) return `${load} x ${formatNumber(reps)}${warm}`;
+      const tag = setKindTag(set, lang);
+      if (load) return `${load} x ${formatNumber(reps)}${tag}`;
       const unit = countUnit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
-      return `${formatNumber(reps)} ${unit}${warm}`;
+      return `${formatNumber(reps)} ${unit}${tag}`;
     }).join(', ');
+  }
+
+  function previousSetLine(set, lang, countUnit) {
+    if (!set) return lang === 'pt' ? 'Sem série anterior.' : 'No previous set.';
+    const prefix = lang === 'pt' ? 'Anterior' : 'Previous';
+    return `${prefix}: ${formatPerformance([set], lang, countUnit)}`;
   }
 
   function previousLine(sets, lang, countUnit) {
@@ -762,16 +885,127 @@
       }));
   }
 
+  function httpsUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    if (!/^https:\/\/\S+$/i.test(raw) || raw.length > 400) return null;
+    return raw;
+  }
+
+  const EQUIPMENT_RANK = { machine: 0, dumbbell: 1, cable: 2, barbell: 3, other: 4, bodyweight: 5 };
+
+  function exerciseUse(bundle) {
+    const recent = [];
+    const seen = new Set();
+    const counts = new Map();
+    const sessions = [...(bundle?.sessions || [])].sort((a, b) => String(b.performed_on || '').localeCompare(String(a.performed_on || ''))
+      || String(b.started_at || '').localeCompare(String(a.started_at || '')));
+    const byId = new Map(sessions.map((row) => [row.id, row]));
+    const entries = [...(bundle?.sessionExercises || [])].sort((a, b) => {
+      const left = byId.get(a.session_id);
+      const right = byId.get(b.session_id);
+      const stampA = `${left?.performed_on || ''}T${left?.started_at || ''}`;
+      const stampB = `${right?.performed_on || ''}T${right?.started_at || ''}`;
+      return stampB.localeCompare(stampA);
+    });
+    for (const entry of entries) {
+      if (!byId.has(entry.session_id)) continue;
+      counts.set(entry.exercise_id, (counts.get(entry.exercise_id) || 0) + 1);
+      if (!seen.has(entry.exercise_id)) {
+        seen.add(entry.exercise_id);
+        recent.push(entry.exercise_id);
+      }
+    }
+    return { recent, counts };
+  }
+
   function filterExercises(exercises, options) {
     const query = String(options?.query || '').trim().toLowerCase();
     const lang = options?.lang === 'pt' ? 'pt' : 'en';
+    const recentRank = new Map((options?.recent || []).map((id, index) => [id, index]));
+    const counts = options?.counts || new Map();
     return [...(exercises || [])].filter((row) => {
       if (row.is_archived && !options?.includeArchived) return false;
       if (options?.muscle && row.muscle_group !== options.muscle) return false;
       if (options?.equipment && row.equipment !== options.equipment) return false;
       if (!query) return true;
-      return `${row.name_en || ''} ${row.name_pt || ''}`.toLowerCase().includes(query);
-    }).sort((a, b) => nameOf(a, lang).localeCompare(nameOf(b, lang)));
+      return `${row.name_en || ''} ${row.name_pt || ''} ${row.instructions_en || ''}`.toLowerCase().includes(query);
+    }).sort((a, b) => {
+      const rank = (row) => {
+        const recent = recentRank.has(row.id) ? recentRank.get(row.id) : 1000;
+        const times = counts.get(row.id) || 0;
+        const equip = (EQUIPMENT_RANK[row.equipment] ?? 6) + (/smith/i.test(`${row.name_en || ''} ${row.slug || ''}`) ? -0.5 : 0);
+        return [recent, -times, equip, nameOf(row, lang)];
+      };
+      const left = rank(a);
+      const right = rank(b);
+      for (let index = 0; index < left.length; index += 1) {
+        if (left[index] < right[index]) return -1;
+        if (left[index] > right[index]) return 1;
+      }
+      return 0;
+    });
+  }
+
+  function mergeCatalog(bundle, catalog) {
+    const next = prepareBundle(bundle);
+    const list = Array.isArray(catalog) ? catalog : (catalog?.exercises || []);
+    const bySlug = new Map(next.exercises.filter((row) => row.slug).map((row) => [row.slug, row]));
+    for (const item of list) {
+      if (!item?.slug || !item.name_en) continue;
+      const existing = bySlug.get(item.slug);
+      if (existing) {
+        if (!existing.instructions_en && item.instructions_en) existing.instructions_en = item.instructions_en;
+        if (!existing.video_url && item.video_url) existing.video_url = httpsUrl(item.video_url);
+        if (item.hidden) existing.is_archived = true;
+        if (!existing.credit && item.credit) existing.credit = item.credit;
+        if (Array.isArray(item.demo) && item.demo.length) existing.demo_images = item.demo;
+        continue;
+      }
+      const row = {
+        id: `catalog:${item.slug}`,
+        slug: item.slug,
+        name_en: item.name_en,
+        name_pt: item.name_pt || item.name_en,
+        muscle_group: MUSCLE_ORDER.includes(item.muscle_group) ? item.muscle_group : 'core',
+        secondary_muscle: MUSCLE_ORDER.includes(item.secondary_muscle) ? item.secondary_muscle : null,
+        equipment: EQUIPMENT.includes(item.equipment) ? item.equipment : 'other',
+        is_custom: false,
+        is_archived: Boolean(item.hidden),
+        instructions_en: item.instructions_en || '',
+        video_url: httpsUrl(item.video_url),
+        image_url: null,
+        demo_images: Array.isArray(item.demo) && item.demo.length ? item.demo : null,
+        no_local_photo: !(Array.isArray(item.demo) && item.demo.length),
+        credit: item.credit || '',
+        from_catalog: true
+      };
+      // Existing slug folders already supply the demo. Catalog files are for new rows.
+      if (row.demo_images && row.demo_images.some((frame) => String(frame).includes(`/exercises/${row.slug}/`))) {
+        row.demo_images = null;
+      }
+      next.exercises.push(row);
+      bySlug.set(row.slug, row);
+    }
+    return next;
+  }
+
+  function catalogExerciseRow(exercise) {
+    return {
+      slug: exercise.slug || null,
+      name_en: exercise.name_en,
+      name_pt: exercise.name_pt || exercise.name_en,
+      muscle_group: exercise.muscle_group,
+      secondary_muscle: exercise.secondary_muscle || null,
+      equipment: exercise.equipment,
+      is_custom: false,
+      is_archived: Boolean(exercise.is_archived),
+      instructions_en: exercise.instructions_en || null,
+      instructions_pt: exercise.instructions_pt || null,
+      video_url: httpsUrl(exercise.video_url),
+      image_url: httpsUrl(exercise.image_url),
+      default_rest_seconds: exercise.default_rest_seconds == null ? null : num(exercise.default_rest_seconds)
+    };
   }
 
   function customExerciseDraft(input) {
@@ -781,8 +1015,16 @@
     if (name.length < 2 || name.length > 80) errors.push('name');
     if (!MUSCLE_ORDER.includes(input?.muscle)) errors.push('muscle');
     if (!EQUIPMENT.includes(input?.equipment)) errors.push('equipment');
+    const video = String(input?.video || '').trim();
+    const image = String(input?.image || '').trim();
+    if (video && !httpsUrl(video)) errors.push('video');
+    if (image && !httpsUrl(image)) errors.push('image');
+    const restRaw = String(input?.rest ?? '').trim();
+    const rest = restRaw === '' ? 90 : num(restRaw);
+    if (rest == null || rest < 0 || rest > 600) errors.push('rest');
     const nameEn = input?.lang === 'en' ? name : (other || name);
     const namePt = input?.lang === 'pt' ? name : (other || name);
+    const notes = String(input?.notes || '').trim().slice(0, 2000);
     return {
       errors,
       row: errors.length ? null : {
@@ -793,7 +1035,13 @@
         equipment: input.equipment,
         is_custom: true,
         is_archived: false,
-        slug: null
+        slug: null,
+        instructions_en: notes || null,
+        instructions_pt: null,
+        video_url: httpsUrl(video),
+        image_url: httpsUrl(image),
+        default_rest_seconds: rest,
+        demo_images: httpsUrl(image) ? [httpsUrl(image)] : null
       }
     };
   }
@@ -948,10 +1196,11 @@
         exercise_id: item.exercise_id,
         sort_order: index,
         notes: '',
-        rest_seconds: item.rest_seconds || 90,
+        rest_seconds: restForExercise(bundle, item.exercise_id, item.rest_seconds || 90),
         count_unit: item.count_unit || 'reps',
         cue_en: item.cue_en || '',
-        cue_pt: item.cue_pt || ''
+        cue_pt: item.cue_pt || '',
+        superset_group: null
       });
       const suggestion = suggestNext({
         lastSets: lastWorkingSets(bundle, item.exercise_id, sessionId),
@@ -969,6 +1218,7 @@
           weight_kg: suggestion.weightKg,
           reps: suggestion.reps,
           rpe: null,
+          set_kind: 'normal',
           is_warmup: false,
           is_done: false,
           completed_at: null
@@ -998,6 +1248,7 @@
       weight_kg: previous ? previous.weight_kg : (suggestion?.weightKg ?? null),
       reps: previous ? previous.reps : (suggestion?.reps ?? null),
       rpe: null,
+      set_kind: 'normal',
       is_warmup: false,
       is_done: false,
       completed_at: null
@@ -1012,7 +1263,7 @@
   }
 
   function workoutsCsv(bundle, lang) {
-    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes'];
+    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes', 'set_kind'];
     const exercises = exerciseMap(bundle);
     const lines = [headers.join(',')];
     const sessions = [...(bundle.sessions || [])].sort((a, b) => String(a.performed_on || '').localeCompare(String(b.performed_on || ''))
@@ -1039,7 +1290,8 @@
             set.is_done ? 'yes' : 'no',
             entry.count_unit || 'reps',
             session.notes || '',
-            entry.notes || ''
+            entry.notes || '',
+            setKindOf(set)
           ];
           lines.push(cells.map(csvCell).join(','));
         });
@@ -1104,6 +1356,20 @@
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
+    const provided = Array.isArray(exercise?.demo_images) ? exercise.demo_images.filter(Boolean) : [];
+    if (exercise?.no_local_photo && !provided.length) {
+      return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
+    }
+    if (provided.length) {
+      return {
+        kind: 'photo',
+        primary: provided[0],
+        alt: exercise.credit || '',
+        steps: provided.length > 1 ? provided.slice(0, 2) : null,
+        frames: provided.slice(0, 2),
+        fallback
+      };
+    }
     if (!exercise?.slug) {
       return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
     }
@@ -1150,6 +1416,8 @@
     stepWeight,
     emptyBundle,
     prepareBundle,
+    SET_KINDS,
+    isUnknownColumn,
     isMissingRelation,
     viewState,
     activeProgram,
@@ -1167,11 +1435,18 @@
     sessionExercisesFor,
     workingSets,
     lastWorkingSets,
+    lastSessionSets,
+    restForExercise,
+    restRemainingSeconds,
+    overlayWorkoutPrefs,
+    sessionPrs,
+    setKindOf,
     addLoad,
     suggestNext,
     coachText,
     suggestionLine,
     formatPerformance,
+    previousSetLine,
     previousLine,
     formatPrescription,
     estimated1RmKg,
@@ -1189,7 +1464,11 @@
     latestWeighin,
     weekSnapshot,
     bodyweightSeries,
+    httpsUrl,
+    exerciseUse,
     filterExercises,
+    mergeCatalog,
+    catalogExerciseRow,
     customExerciseDraft,
     parseSetDraft,
     routineDraftRow,

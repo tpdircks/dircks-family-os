@@ -1,0 +1,2445 @@
+[
+  {
+    "file": "assets/exercises/catalog/barbell-ab-rollout/0.webp",
+    "exercise": "Barbell Ab Rollout",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/box-squat/0.webp",
+    "exercise": "Box Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-rear-delt-fly/0.webp",
+    "exercise": "Cable Rear Delt Fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-rear-delt-fly/1.webp",
+    "exercise": "Cable Rear Delt Fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/child-s-pose/0.webp",
+    "exercise": "Child's Pose",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/chin-up/0.webp",
+    "exercise": "Chin-Up",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/chin-up/1.webp",
+    "exercise": "Chin-Up",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/clean-and-press/0.webp",
+    "exercise": "Clean and Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/crunches/0.webp",
+    "exercise": "Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/crunches/1.webp",
+    "exercise": "Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-floor-press/0.webp",
+    "exercise": "Dumbbell Floor Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-rear-lunge/0.webp",
+    "exercise": "Dumbbell Rear Lunge",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-side-bend/0.webp",
+    "exercise": "Dumbbell Side Bend",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/jumping-jacks/0.webp",
+    "exercise": "Jumping Jacks",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/jumping-jacks/1.webp",
+    "exercise": "Jumping Jacks",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-one-legged-deadlift/0.webp",
+    "exercise": "Kettlebell One-Legged Deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/push-press/0.webp",
+    "exercise": "Push Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/russian-twist/0.webp",
+    "exercise": "Russian Twist",
+    "license": "CC-BY-SA 4.0",
+    "author": "lion",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/stomach-vacuum/0.webp",
+    "exercise": "Stomach Vacuum",
+    "license": "CC-BY-SA 4.0",
+    "author": "Khp412",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/stomach-vacuum/1.webp",
+    "exercise": "Stomach Vacuum",
+    "license": "CC-BY-SA 4.0",
+    "author": "gemini",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/sumo-deadlift/0.webp",
+    "exercise": "Sumo Deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/ab-wheel-2/0.webp",
+    "exercise": "Ab wheel",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/ab-wheel-2/1.webp",
+    "exercise": "Ab wheel",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/alternating-biceps-curls-with-dumbbell/0.webp",
+    "exercise": "Alternating Biceps Curls With Dumbbell",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/alternating-bicep-curls/0.webp",
+    "exercise": "Alternating bicep curls",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/alternating-dumbbell-hammer-curl/0.webp",
+    "exercise": "Alternating dumbbell hammer curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "Mariano_O",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/ankle-roll/0.webp",
+    "exercise": "Ankle Roll",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/arabesque/0.webp",
+    "exercise": "Arabesque",
+    "license": "CC-BY-SA 4.0",
+    "author": "cleen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/axe-hold/0.webp",
+    "exercise": "Axe Hold",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/band-terminal-knee-extension/0.webp",
+    "exercise": "Band Terminal Knee extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Knickers1833",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/band-terminal-knee-extension/1.webp",
+    "exercise": "Band Terminal Knee extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Knickers1833",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/banded-ankle-mobility/0.webp",
+    "exercise": "Banded Ankle Mobility",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/barbell-clean-and-press/0.webp",
+    "exercise": "Barbell Clean and press",
+    "license": "CC-BY-SA 4.0",
+    "author": "Rottekongen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/barbell-step-back-lunge/0.webp",
+    "exercise": "Barbell Step Back Lunge",
+    "license": "CC-BY-SA 4.0",
+    "author": "hans",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/barbell-triceps-extension/0.webp",
+    "exercise": "Barbell Triceps Extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/barbell-triceps-extension/1.webp",
+    "exercise": "Barbell Triceps Extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/barbell-wrist-curl/0.webp",
+    "exercise": "Barbell Wrist Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bench-press/0.webp",
+    "exercise": "Bench Press",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bench-press/1.webp",
+    "exercise": "Bench Press",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bench-press-narrow-grip/0.webp",
+    "exercise": "Bench Press Narrow Grip",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bench-press-narrow-grip/1.webp",
+    "exercise": "Bench Press Narrow Grip",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/benchpress-dumbbells/0.webp",
+    "exercise": "Benchpress Dumbbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/benchpress-dumbbells/1.webp",
+    "exercise": "Benchpress Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-high-pulls/0.webp",
+    "exercise": "Bent High Pulls",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-over-dumbbell-rows-single-arm/0.webp",
+    "exercise": "Bent Over Dumbbell Rows (Single Arm)",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-over-rowing/0.webp",
+    "exercise": "Bent Over Rowing",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-over-rowing/1.webp",
+    "exercise": "Bent Over Rowing",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-over-rowing-reverse/0.webp",
+    "exercise": "Bent Over Rowing Reverse",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bent-over-rowing-reverse/1.webp",
+    "exercise": "Bent Over Rowing Reverse",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curl-with-cable/0.webp",
+    "exercise": "Biceps Curl With Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curl-with-cable/1.webp",
+    "exercise": "Biceps Curl With Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curls-with-barbell/0.webp",
+    "exercise": "Biceps Curls With Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curls-with-barbell/1.webp",
+    "exercise": "Biceps Curls With Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curls-with-dumbbell/0.webp",
+    "exercise": "Biceps Curls With Dumbbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curls-with-dumbbell/1.webp",
+    "exercise": "Biceps Curls With Dumbbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-curls-with-sz-bar/0.webp",
+    "exercise": "Biceps Curls With SZ-bar",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-with-trx/0.webp",
+    "exercise": "Biceps with TRX",
+    "license": "CC-BY-SA 4.0",
+    "author": "cynomops",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/biceps-with-trx/1.webp",
+    "exercise": "Biceps with TRX",
+    "license": "CC-BY-SA 4.0",
+    "author": "cynomops",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bird-dog/0.webp",
+    "exercise": "Bird Dog",
+    "license": "CC-BY-SA 4.0",
+    "author": "Settebello",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/blackroll/0.webp",
+    "exercise": "Blackroll",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bulgarian-squat-with-dumbbells/0.webp",
+    "exercise": "Bulgarian Squat with Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bulgarian-split-squats-left/0.webp",
+    "exercise": "Bulgarian split squats left",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/bus-drivers/0.webp",
+    "exercise": "Bus Drivers",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-concentration-curl/0.webp",
+    "exercise": "Cable Concentration Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-cross-over/0.webp",
+    "exercise": "Cable Cross-over",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-cross-over/1.webp",
+    "exercise": "Cable Cross-over",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-external-rotation/0.webp",
+    "exercise": "Cable External Rotation",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-front-raise-with-a-small-bar/0.webp",
+    "exercise": "Cable Front Raise with a small bar",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-lateral-raises-single-arm/0.webp",
+    "exercise": "Cable Lateral Raises (Single Arm)",
+    "license": "CC-BY-SA 4.0",
+    "author": "carlos3c",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cable-glute-extension/0.webp",
+    "exercise": "Cable glute extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/calf-press-using-leg-press-machine/0.webp",
+    "exercise": "Calf Press Using Leg Press Machine",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/calves-foam-roller/0.webp",
+    "exercise": "Calves foam roller",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/captain-s-chair-knee-raise/0.webp",
+    "exercise": "Captain's Chair Knee Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/captain-s-chair-oblique-knee-raise/0.webp",
+    "exercise": "Captain's Chair Oblique Knee Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/chest-press/0.webp",
+    "exercise": "Chest Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "roneydya",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/chest-press/1.webp",
+    "exercise": "Chest Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/clap-push-up/0.webp",
+    "exercise": "Clap Push-UP",
+    "license": "CC-BY-SA 4.0",
+    "author": "Settebello",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/claps-over-the-head/0.webp",
+    "exercise": "Claps over the head",
+    "license": "CC-BY-SA 4.0",
+    "author": "Lynn_McIntyre",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/close-grip-lat-pull-down/0.webp",
+    "exercise": "Close-grip Lat Pull Down",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/close-grip-lat-pull-down/1.webp",
+    "exercise": "Close-grip Lat Pull Down",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/close-grip-press-ups/0.webp",
+    "exercise": "Close-grip Press-ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/close-grip-supinated-lat-pulldown/0.webp",
+    "exercise": "Close-grip supinated lat pulldown",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/cross-bench-dumbbell-pullovers/0.webp",
+    "exercise": "Cross-Bench Dumbbell Pullovers",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/curl-de-mu-eca-con-barra/0.webp",
+    "exercise": "Curl De Mu\u00f1eca Con Barra",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/deadlifts/0.webp",
+    "exercise": "Deadlifts",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/decline-bench-leg-raise/0.webp",
+    "exercise": "Decline Bench Leg Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/decline-bench-press-barbell/0.webp",
+    "exercise": "Decline Bench Press Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/decline-bench-press-barbell/1.webp",
+    "exercise": "Decline Bench Press Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/devil-s-press/0.webp",
+    "exercise": "Devil\u2019s Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "Settebello",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dips/0.webp",
+    "exercise": "Dips",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dips-between-two-benches/0.webp",
+    "exercise": "Dips Between Two Benches",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dips-between-two-benches/1.webp",
+    "exercise": "Dips Between Two Benches",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/double-leg-calf-raise/0.webp",
+    "exercise": "Double Leg Calf Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "erikocobra",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-bent-over-face-pull/0.webp",
+    "exercise": "Dumbbell Bent Over Face Pull",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-front-squat/0.webp",
+    "exercise": "Dumbbell Front Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-goblet-squat/0.webp",
+    "exercise": "Dumbbell Goblet Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-goblet-squat/1.webp",
+    "exercise": "Dumbbell Goblet Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-hang-power-cleans/0.webp",
+    "exercise": "Dumbbell Hang Power Cleans",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-hex-press/0.webp",
+    "exercise": "Dumbbell Hex Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-hip-thrust/0.webp",
+    "exercise": "Dumbbell Hip Thrust",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-incline-curl/0.webp",
+    "exercise": "Dumbbell Incline Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-incline-curl/1.webp",
+    "exercise": "Dumbbell Incline Curl",
+    "license": "CC0 1.0",
+    "author": "yuhonas/free-exercise-db",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-lunges-walking/0.webp",
+    "exercise": "Dumbbell Lunges Walking",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-lunges-walking/1.webp",
+    "exercise": "Dumbbell Lunges Walking",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-romanian-deadlift/0.webp",
+    "exercise": "Dumbbell Romanian Deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-side-squat/0.webp",
+    "exercise": "Dumbbell Side Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-bicep-curl-to-press/0.webp",
+    "exercise": "Dumbbell bicep curl to press",
+    "license": "CC-BY-SA 4.0",
+    "author": "Lynn_McIntyre",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-donkey-kick/0.webp",
+    "exercise": "Dumbbell donkey kick",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-rear-delt-row/0.webp",
+    "exercise": "Dumbbell rear delt row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Lynn_McIntyre",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-sumo-deadlift/0.webp",
+    "exercise": "Dumbbell sumo deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-wide-bicep-curls/0.webp",
+    "exercise": "Dumbbell wide bicep curls",
+    "license": "CC-BY-SA 4.0",
+    "author": "Lynn_McIntyre",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbell-tate-press/0.webp",
+    "exercise": "Dumbell Tate Press",
+    "license": "CC0 1.0",
+    "author": "yuhonas/free-exercise-db",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbell-tate-press/1.webp",
+    "exercise": "Dumbell Tate Press",
+    "license": "CC0 1.0",
+    "author": "yuhonas/free-exercise-db",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/explosive-push-ups/0.webp",
+    "exercise": "Explosive Push-Ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "ege",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/external-rotation-stretch/0.webp",
+    "exercise": "External Rotation Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Nick E",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/face-pulls-with-yellow-green-band/0.webp",
+    "exercise": "Face pulls with yellow/green band",
+    "license": "CC-BY-SA 4.0",
+    "author": "54str",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/finger-pushup/0.webp",
+    "exercise": "Finger Pushup",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/floor-dips/0.webp",
+    "exercise": "Floor dips",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/fly-with-cable/0.webp",
+    "exercise": "Fly With Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/fly-with-cable/1.webp",
+    "exercise": "Fly With Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/fly-with-dumbbells/0.webp",
+    "exercise": "Fly With Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/fly-with-dumbbells/1.webp",
+    "exercise": "Fly With Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/foam-roller-adductors/0.webp",
+    "exercise": "Foam Roller Adductors",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/foam-roller-anterior-tibialis/0.webp",
+    "exercise": "Foam Roller Anterior tibialis",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/foam-roller-gluteus/0.webp",
+    "exercise": "Foam Roller Gluteus",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/foam-roller-iliotibial-band/0.webp",
+    "exercise": "Foam Roller Iliotibial band",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/foam-roller-quadriceps/0.webp",
+    "exercise": "Foam Roller quadriceps",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/forearm-curls-underhand-grip/0.webp",
+    "exercise": "Forearm Curls (underhand grip)",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/front-plank/0.webp",
+    "exercise": "Front Plank",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/front-raises/0.webp",
+    "exercise": "Front Raises",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/front-squats/0.webp",
+    "exercise": "Front Squats",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/front-squats/1.webp",
+    "exercise": "Front Squats",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/glute-bridge-2/0.webp",
+    "exercise": "Glute Bridge",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hammercurls-on-cable/0.webp",
+    "exercise": "Hammercurls on Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hammercurls-on-cable/1.webp",
+    "exercise": "Hammercurls on Cable",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hammerstrength-decline-chest-press/0.webp",
+    "exercise": "Hammerstrength Decline Chest Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "hans",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hamstring-foam-roller/0.webp",
+    "exercise": "Hamstring Foam roller",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hamstring-kicks/0.webp",
+    "exercise": "Hamstring Kicks",
+    "license": "CC-BY-SA 4.0",
+    "author": "captive0592",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hand-grip/0.webp",
+    "exercise": "Hand Grip",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/handstand-pushup/0.webp",
+    "exercise": "Handstand Pushup",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/head-tilts/0.webp",
+    "exercise": "Head tilts",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/head-tilts/1.webp",
+    "exercise": "Head tilts",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/head-turns/0.webp",
+    "exercise": "Head turns",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/high-knee-jumps/0.webp",
+    "exercise": "High Knee Jumps",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/high-knees/0.webp",
+    "exercise": "High knees",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/high-cable-cross-tricep-extention-nb/0.webp",
+    "exercise": "High-Cable Cross Tricep Extention - NB",
+    "license": "CC-BY-SA 4.0",
+    "author": "JackSparrow",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/high-pulley-pullover/0.webp",
+    "exercise": "High-pulley pullover",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hindu-pushups/0.webp",
+    "exercise": "Hindu Pushups",
+    "license": "CC-BY-SA 4.0",
+    "author": "Imobard",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hip-circles/0.webp",
+    "exercise": "Hip Circles",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hip-crossover/0.webp",
+    "exercise": "Hip Crossover",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hip-flexor-stretch/0.webp",
+    "exercise": "Hip Flexor Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hip-thrust-2/0.webp",
+    "exercise": "Hip Thrust",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hip-out-and-hip-in-lateral-steps/0.webp",
+    "exercise": "Hip-Out and Hip-In Lateral Steps",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hollow-hold/0.webp",
+    "exercise": "Hollow Hold",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hyperextensions/0.webp",
+    "exercise": "Hyperextensions",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/hyperextensions/1.webp",
+    "exercise": "Hyperextensions",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-barbell/0.webp",
+    "exercise": "Incline Bench Press - Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-barbell/1.webp",
+    "exercise": "Incline Bench Press - Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-dumbbell/0.webp",
+    "exercise": "Incline Bench Press - Dumbbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-dumbbell/1.webp",
+    "exercise": "Incline Bench Press - Dumbbell",
+    "license": "CC-BY-SA 4.0",
+    "author": "erikocobra",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-mp/0.webp",
+    "exercise": "Incline Bench Press - MP",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-press-mp/1.webp",
+    "exercise": "Incline Bench Press - MP",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-reverse-fly/0.webp",
+    "exercise": "Incline Bench Reverse Fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-reverse-fly/1.webp",
+    "exercise": "Incline Bench Reverse Fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-chest-supported-dumbbell-row/0.webp",
+    "exercise": "Incline Chest-Supported Dumbbell Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "carlos3c",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-crunches/0.webp",
+    "exercise": "Incline Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-crunches/1.webp",
+    "exercise": "Incline Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-dumbbell-fly/0.webp",
+    "exercise": "Incline Dumbbell Fly",
+    "license": "CC0 1.0",
+    "author": "yuhonas/free-exercise-db",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-dumbbell-fly/1.webp",
+    "exercise": "Incline Dumbbell Fly",
+    "license": "CC0 1.0",
+    "author": "yuhonas/free-exercise-db",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-row-rings/0.webp",
+    "exercise": "Incline Row - Rings",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/incline-bench-pulldown/0.webp",
+    "exercise": "Incline bench pulldown",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/inverted-rows/0.webp",
+    "exercise": "Inverted Rows",
+    "license": "CC-BY-SA 4.0",
+    "author": "Gavru",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/isometric-squat-to-failure/0.webp",
+    "exercise": "Isometric Squat to Failure",
+    "license": "CC-BY-SA 4.0",
+    "author": "Tierrasverdes",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-swing/0.webp",
+    "exercise": "Kettlebell Swing",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-deadlifts/0.webp",
+    "exercise": "Kettlebell deadlifts",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-deadlifts/1.webp",
+    "exercise": "Kettlebell deadlifts",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/knee-raises/0.webp",
+    "exercise": "Knee Raises",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/knee-to-chest-stretch/0.webp",
+    "exercise": "Knee to Chest Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kneeling-kickbacks/0.webp",
+    "exercise": "Kneeling kickbacks",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lateral-push-off/0.webp",
+    "exercise": "Lateral Push Off",
+    "license": "CC-BY-SA 4.0",
+    "author": "cleen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lateral-raises/0.webp",
+    "exercise": "Lateral Raises",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lateral-raises/1.webp",
+    "exercise": "Lateral Raises",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lateral-rows-on-cable-one-armed/0.webp",
+    "exercise": "Lateral Rows on Cable, One Armed",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lateral-rows-on-cable-one-armed/1.webp",
+    "exercise": "Lateral Rows on Cable, One Armed",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curl/0.webp",
+    "exercise": "Leg Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-laying/0.webp",
+    "exercise": "Leg Curls (laying)",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-laying/1.webp",
+    "exercise": "Leg Curls (laying)",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-sitting/0.webp",
+    "exercise": "Leg Curls (sitting)",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-sitting/1.webp",
+    "exercise": "Leg Curls (sitting)",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-standing/0.webp",
+    "exercise": "Leg Curls (standing)",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-curls-standing/1.webp",
+    "exercise": "Leg Curls (standing)",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-extension-2/0.webp",
+    "exercise": "Leg Extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "gustavo5",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-extension-2/1.webp",
+    "exercise": "Leg Extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-press-on-hackenschmidt-machine/0.webp",
+    "exercise": "Leg Press on Hackenschmidt Machine",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-press-on-hackenschmidt-machine/1.webp",
+    "exercise": "Leg Press on Hackenschmidt Machine",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-presses-narrow/0.webp",
+    "exercise": "Leg Presses (narrow)",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-raises-lying/0.webp",
+    "exercise": "Leg Raises, Lying",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-raises-lying/1.webp",
+    "exercise": "Leg Raises, Lying",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/leg-raises-pull-up-bar/0.webp",
+    "exercise": "Leg raises pull up bar",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/long-pulley-low-row/0.webp",
+    "exercise": "Long-Pulley (low Row)",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/long-pulley-low-row/1.webp",
+    "exercise": "Long-Pulley (low Row)",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/low-cable-cross-over-nb/0.webp",
+    "exercise": "Low-Cable Cross-Over - NB",
+    "license": "CC-BY-SA 4.0",
+    "author": "JackSparrow",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lower-back-extensions/0.webp",
+    "exercise": "Lower Back Extensions",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lunge-with-twist-stretch/0.webp",
+    "exercise": "Lunge with Twist Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lunges/0.webp",
+    "exercise": "Lunges",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lying-figure-four-stretch/0.webp",
+    "exercise": "Lying Figure Four Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/lying-hamstring-stretch-with-band/0.webp",
+    "exercise": "Lying Hamstring Stretch with Band",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/machine-hip-abduction/0.webp",
+    "exercise": "Machine Hip Abduction",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/machine-lateral-raise/0.webp",
+    "exercise": "Machine Lateral Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "roneydya",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/machine-side-lateral-raises/0.webp",
+    "exercise": "Machine Side Lateral Raises",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/machine-chest-fly/0.webp",
+    "exercise": "Machine chest fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/marching-high-knees/0.webp",
+    "exercise": "Marching High Knees",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/medicine-ball-booklet-crunch/0.webp",
+    "exercise": "Medicine ball booklet crunch",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/medicine-ball-twist/0.webp",
+    "exercise": "Medicine ball twist",
+    "license": "CC-BY-SA 4.0",
+    "author": "clafal",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/mentzer-pulldown/0.webp",
+    "exercise": "Mentzer Pulldown",
+    "license": "CC-BY-SA 4.0",
+    "author": "Athlean-X",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/military-press-mit-sz-bar/0.webp",
+    "exercise": "Military Press mit SZ-Bar",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/modified-pulldown/0.webp",
+    "exercise": "Modified pulldown",
+    "license": "CC-BY-SA 4.0",
+    "author": "Rottekongen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/negative-crunches/0.webp",
+    "exercise": "Negative Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/negative-crunches/1.webp",
+    "exercise": "Negative Crunches",
+    "license": "CC-BY-SA 3.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/neutral-grip-chest-pulldown/0.webp",
+    "exercise": "Neutral-grip chest pulldown",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/neutral-grip-pull-ups-or-trx-rows/0.webp",
+    "exercise": "Neutral-grip pull-ups or TRX rows",
+    "license": "CC-BY-SA 4.0",
+    "author": "54str",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/one-arm-bent-row/0.webp",
+    "exercise": "One Arm Bent Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "anto.kreegyr",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/overhead-barbell-press/0.webp",
+    "exercise": "Overhead Barbell Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/overhead-triceps-extension/0.webp",
+    "exercise": "Overhead Triceps Extension",
+    "license": "CC-BY-SA 4.0",
+    "author": "benjamin.yildiz@proton.me",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pendular-hack/0.webp",
+    "exercise": "Pendular hack",
+    "license": "CC-BY-SA 4.0",
+    "author": "polloperro",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pigeon-stretch/0.webp",
+    "exercise": "Pigeon Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pike-push-ups/0.webp",
+    "exercise": "Pike Push Ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pistol-squat/0.webp",
+    "exercise": "Pistol Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "wakanda90",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pistol-squat/1.webp",
+    "exercise": "Pistol Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "wakanda90",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/plank-shoulder-taps/0.webp",
+    "exercise": "Plank Shoulder Taps",
+    "license": "CC-BY-SA 4.0",
+    "author": "clafal",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/plantarflexion-stretch-with-band/0.webp",
+    "exercise": "Plantarflexion Stretch with Band",
+    "license": "CC-BY-SA 4.0",
+    "author": "erikocobra",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/preacher-curls/0.webp",
+    "exercise": "Preacher Curls",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/preacher-curls/1.webp",
+    "exercise": "Preacher Curls",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/pull-ups/0.webp",
+    "exercise": "Pull-ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "Imobard",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/push-up-2/0.webp",
+    "exercise": "Push-Up",
+    "license": "CC-BY-SA 4.0",
+    "author": "Settebello",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/push-ups-decline/0.webp",
+    "exercise": "Push-Ups | Decline",
+    "license": "CC-BY-SA 4.0",
+    "author": "anon1337",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/quadriceps-stretch/0.webp",
+    "exercise": "Quadriceps Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/quadriped-arm-and-leg-raise/0.webp",
+    "exercise": "Quadriped Arm and Leg Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "utkb",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rack-deadlift/0.webp",
+    "exercise": "Rack Deadlift",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rack-deadlift/1.webp",
+    "exercise": "Rack Deadlift",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rear-delt-raises/0.webp",
+    "exercise": "Rear Delt Raises",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rear-delt-raises/1.webp",
+    "exercise": "Rear Delt Raises",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/remo-maquina-agarre-estrecho/0.webp",
+    "exercise": "Remo maquina agarre estrecho",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/remo-maquina-agarre-estrecho-supino/0.webp",
+    "exercise": "Remo maquina agarre estrecho supino",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/reverse-grip-barbell-curls/0.webp",
+    "exercise": "Reverse Grip Barbell Curls",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/reverse-nordic-curl/0.webp",
+    "exercise": "Reverse Nordic Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/reverse-v-squat/0.webp",
+    "exercise": "Reverse V-Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/reverse-lunges/0.webp",
+    "exercise": "Reverse lunges",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/reverse-lunges/1.webp",
+    "exercise": "Reverse lunges",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rope-pullover-row/0.webp",
+    "exercise": "Rope Pullover/row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Rottekongen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rowing-seated-narrow-grip/0.webp",
+    "exercise": "Rowing seated, narrow grip",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rowing-t-bar/0.webp",
+    "exercise": "Rowing, T-bar",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rowing-t-bar/1.webp",
+    "exercise": "Rowing, T-bar",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/runners-lunge-stretch/0.webp",
+    "exercise": "Runners Lunge Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/russian-push-ups/0.webp",
+    "exercise": "Russian Push Ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "ege",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/scapular-pushups/0.webp",
+    "exercise": "Scapular Pushups",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/scapular-pushups/1.webp",
+    "exercise": "Scapular Pushups",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-back-extension-machine/0.webp",
+    "exercise": "Seated Back Extension Machine",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-cable-row-2/0.webp",
+    "exercise": "Seated Cable Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-cable-row-2/1.webp",
+    "exercise": "Seated Cable Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-cable-chest-fly/0.webp",
+    "exercise": "Seated Cable chest fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "shushu",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-dumbbell-calf-raise/0.webp",
+    "exercise": "Seated Dumbbell Calf Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-hip-adduction/0.webp",
+    "exercise": "Seated Hip Adduction",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-knee-tuck/0.webp",
+    "exercise": "Seated Knee Tuck",
+    "license": "CC-BY-SA 4.0",
+    "author": "utkb",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-row-machine/0.webp",
+    "exercise": "Seated Row (Machine)",
+    "license": "CC-BY-SA 4.0",
+    "author": "barry",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-w-curl/0.webp",
+    "exercise": "Seated W Curl",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/seated-rear-delt-rise/0.webp",
+    "exercise": "Seated rear delt rise",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-barbell/0.webp",
+    "exercise": "Shoulder Press, Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-barbell/1.webp",
+    "exercise": "Shoulder Press, Barbell",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-dumbbells/0.webp",
+    "exercise": "Shoulder Press, Dumbbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-dumbbells/1.webp",
+    "exercise": "Shoulder Press, Dumbbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-on-machine/0.webp",
+    "exercise": "Shoulder Press, on Machine",
+    "license": "CC-BY-SA 3.0",
+    "author": "wger.de",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-press-on-machine/1.webp",
+    "exercise": "Shoulder Press, on Machine",
+    "license": "CC-BY-SA 3.0",
+    "author": "wger.de",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-raise-dumbbell/0.webp",
+    "exercise": "Shoulder Raise (Dumbbell)",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shoulder-shrug/0.webp",
+    "exercise": "Shoulder Shrug",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shrugs-barbells/0.webp",
+    "exercise": "Shrugs, Barbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shrugs-barbells/1.webp",
+    "exercise": "Shrugs, Barbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shrugs-dumbbells/0.webp",
+    "exercise": "Shrugs, Dumbbells",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/shrugs-dumbbells/1.webp",
+    "exercise": "Shrugs, Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/side-crunch/0.webp",
+    "exercise": "Side Crunch",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/side-crunch/1.webp",
+    "exercise": "Side Crunch",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/side-bend/0.webp",
+    "exercise": "Side bend",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/side-stretch/0.webp",
+    "exercise": "Side stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/side-laying-interior-rotation/0.webp",
+    "exercise": "Side-laying interior rotation",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-arm-plank-to-row/0.webp",
+    "exercise": "Single Arm Plank to Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-arm-plank-to-row/1.webp",
+    "exercise": "Single Arm Plank to Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-arm-row/0.webp",
+    "exercise": "Single arm row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Rottekongen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-arm-backpack-row/0.webp",
+    "exercise": "Single-Arm Backpack Row",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlejandroOS",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-leg-deadlift-with-dumbbell/0.webp",
+    "exercise": "Single-Leg Deadlift with Dumbbell",
+    "license": "CC-BY-SA 4.0",
+    "author": "Tierrasverdes",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-leg-lunge-with-kettlebell/0.webp",
+    "exercise": "Single-Leg Lunge with Kettlebell:",
+    "license": "CC-BY-SA 4.0",
+    "author": "Tierrasverdes",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-leg-soft-landing-holds/0.webp",
+    "exercise": "Single-Leg Soft-Landing Holds",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-arm-dumbbell-shoulder-press/0.webp",
+    "exercise": "Single-arm dumbbell shoulder press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/single-leg-side-glute-press/0.webp",
+    "exercise": "Single-leg side glute press",
+    "license": "CC-BY-SA 4.0",
+    "author": "Tierrasverdes",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/sit-up-elbow-thrust/0.webp",
+    "exercise": "Sit Up Elbow Thrust",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/sitting-calf-stretch-dorsiflexion/0.webp",
+    "exercise": "Sitting Calf Stretch (Dorsiflexion)",
+    "license": "CC-BY-SA 4.0",
+    "author": "erikocobra",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/skullcrusher-sz-bar/0.webp",
+    "exercise": "Skullcrusher SZ-bar",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/skullcrusher-sz-bar/1.webp",
+    "exercise": "Skullcrusher SZ-bar",
+    "license": "CC-BY-SA 3.0",
+    "author": "Everkinetic",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/sliding-lateral-lunge/0.webp",
+    "exercise": "Sliding Lateral Lunge",
+    "license": "CC-BY-SA 4.0",
+    "author": "RiccaBaro",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/sloper-hanging/0.webp",
+    "exercise": "Sloper hanging",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/slow-squat/0.webp",
+    "exercise": "Slow Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/smith-machine-slight-incline-press/0.webp",
+    "exercise": "Smith Machine Slight Incline Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/smith-machine-split-squat/0.webp",
+    "exercise": "Smith Machine Split Squat",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/smith-press/0.webp",
+    "exercise": "Smith Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/standing-calf-stretch/0.webp",
+    "exercise": "Standing Calf Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "erikocobra",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/standing-it-band-stretch/0.webp",
+    "exercise": "Standing IT Band Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/standing-biceps-stretch-left/0.webp",
+    "exercise": "Standing biceps stretch left",
+    "license": "CC-BY-SA 4.0",
+    "author": "anonymous",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/standing-biceps-stretch-right/0.webp",
+    "exercise": "Standing biceps stretch right",
+    "license": "CC-BY-SA 4.0",
+    "author": "anonymous",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/stationary-bike-cardio/0.webp",
+    "exercise": "Stationary bike cardio",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/step-jack/0.webp",
+    "exercise": "Step Jack",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/step-ups/0.webp",
+    "exercise": "Step-ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/straight-bar-cable-curls/0.webp",
+    "exercise": "Straight Bar Cable Curls",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/straight-arm-pulldown-cable/0.webp",
+    "exercise": "Straight-Arm Pulldown (Cable)",
+    "license": "CC-BY-SA 4.0",
+    "author": "barry",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/supported-calf-stretch/0.webp",
+    "exercise": "Supported Calf Stretch",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/suspended-crossess/0.webp",
+    "exercise": "Suspended crossess",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rows/0.webp",
+    "exercise": "TRX Rows",
+    "license": "CC-BY-SA 4.0",
+    "author": "clafal",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rings-chest-fly/0.webp",
+    "exercise": "TRX/Rings Chest Fly",
+    "license": "CC-BY-SA 4.0",
+    "author": "tuna2",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rings-dip/0.webp",
+    "exercise": "TRX/Rings Dip",
+    "license": "CC-BY-SA 4.0",
+    "author": "tuna2",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rings-face-pull/0.webp",
+    "exercise": "TRX/Rings Face Pull",
+    "license": "CC-BY-SA 4.0",
+    "author": "tuna2",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rings-push-up/0.webp",
+    "exercise": "TRX/Rings Push-Up",
+    "license": "CC-BY-SA 4.0",
+    "author": "tuna2",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trx-rings-y-raise/0.webp",
+    "exercise": "TRX/Rings Y Raise",
+    "license": "CC-BY-SA 4.0",
+    "author": "tuna2",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/talons-fesses/0.webp",
+    "exercise": "Talons fesses",
+    "license": "CC-BY-SA 4.0",
+    "author": "painDpice",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/torso-twist/0.webp",
+    "exercise": "Torso Twist",
+    "license": "CC-BY-SA 4.0",
+    "author": "brucem",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/trap-press/0.webp",
+    "exercise": "Trap press",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/treadmill-cardio/0.webp",
+    "exercise": "Treadmill Cardio",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/tricep-pushdown-on-cable/0.webp",
+    "exercise": "Tricep Pushdown on Cable",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/tricep-rope-pushdowns/0.webp",
+    "exercise": "Tricep Rope Pushdowns",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/triceps-extensions-on-cable/0.webp",
+    "exercise": "Triceps Extensions on Cable",
+    "license": "CC-BY-SA 4.0",
+    "author": "Franpol",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/triceps-overhead-dumbbell/0.webp",
+    "exercise": "Triceps Overhead (Dumbbell)",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/triceps-stretch-left/0.webp",
+    "exercise": "Triceps stretch left",
+    "license": "CC-BY-SA 4.0",
+    "author": "anonymous",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/triceps-stretch-right/0.webp",
+    "exercise": "Triceps stretch right",
+    "license": "CC-BY-SA 4.0",
+    "author": "anonymous",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/tuck-planche/0.webp",
+    "exercise": "Tuck planche",
+    "license": "CC-BY-SA 4.0",
+    "author": "ISSACS",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/unilateral-cable-row/0.webp",
+    "exercise": "Unilateral Cable row",
+    "license": "CC-BY-SA 4.0",
+    "author": "technofer",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/unilateral-cable-row/1.webp",
+    "exercise": "Unilateral Cable row",
+    "license": "CC-BY-SA 4.0",
+    "author": "Rottekongen",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/upright-row-w-dumbbells/0.webp",
+    "exercise": "Upright Row w/ Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/upright-row-w-dumbbells/1.webp",
+    "exercise": "Upright Row w/ Dumbbells",
+    "license": "CC-BY-SA 4.0",
+    "author": "cshep442",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/upright-row-sz-bar/0.webp",
+    "exercise": "Upright Row, SZ-bar",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/upright-row-on-multi-press/0.webp",
+    "exercise": "Upright Row, on Multi Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "anto.kreegyr",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/upright-row-on-multi-press/1.webp",
+    "exercise": "Upright Row, on Multi Press",
+    "license": "CC-BY-SA 4.0",
+    "author": "anto.kreegyr",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/wall-balls/0.webp",
+    "exercise": "Wall balls",
+    "license": "CC-BY-SA 4.0",
+    "author": "philip",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/weighted-crunch/0.webp",
+    "exercise": "Weighted Crunch",
+    "license": "CC-BY-SA 4.0",
+    "author": "AlucardEvil40",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/weighted-push-ups/0.webp",
+    "exercise": "Weighted push-ups",
+    "license": "CC-BY-SA 4.0",
+    "author": "nishant0712",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/wrist-rocks/0.webp",
+    "exercise": "Wrist rocks",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/wrist-rocks/1.webp",
+    "exercise": "Wrist rocks",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/ankle-dorsiflexion-rocks/0.webp",
+    "exercise": "ankle dorsiflexion rocks",
+    "license": "CC-BY-SA 4.0",
+    "author": "Davidgj32",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/dumbbell-snatch/0.webp",
+    "exercise": "dumbbell snatch",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-sumo-deadlift/0.webp",
+    "exercise": "kettlebell sumo deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/kettlebell-sumo-deadlift/1.webp",
+    "exercise": "kettlebell sumo deadlift",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/one-handed-kettlebell-curls/0.webp",
+    "exercise": "one-handed kettlebell curls",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  },
+  {
+    "file": "assets/exercises/catalog/rubber-band-glute-kickback/0.webp",
+    "exercise": "rubber band glute kickback",
+    "license": "CC-BY-SA 4.0",
+    "author": "",
+    "source": "https://wger.de"
+  }
+]

@@ -11,15 +11,15 @@
   <meta name="description" content="A private operating system for Troy Dircks and his family. Finances, the calendar, both books, training, and the gym.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Dircks OS">
+  <meta name="apple-mobile-web-app-title" content="Life OS">
   <title>Troy Dircks OS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="favicon.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20261216e">
+  <link rel="stylesheet" href="styles.css?v=20261216f">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261216e" defer></script>
+  <script src="app.js?v=20261216f" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -439,13 +439,16 @@
           <div id="workout-live-confirm" class="wo-live-confirm is-hidden"></div>
         </div>
         <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
-          <button id="workout-rest-minus" type="button">-30s</button>
-          <div>
+          <div class="wo-rest-top">
             <span id="workout-rest-label">Rest</span>
-            <strong id="workout-rest-clock">0:00</strong>
+            <button id="workout-rest-mute" type="button">Mute</button>
           </div>
-          <button id="workout-rest-plus" type="button">+30s</button>
-          <button id="workout-rest-skip" type="button">Skip</button>
+          <strong id="workout-rest-clock">0:00</strong>
+          <div class="wo-rest-actions">
+            <button id="workout-rest-minus" type="button">-15s</button>
+            <button id="workout-rest-skip" type="button">Skip</button>
+            <button id="workout-rest-plus" type="button">+15s</button>
+          </div>
         </div>
         <div id="workout-view"></div>
         <nav id="workout-subnav" class="wo-subnav" aria-label="Workout sections">

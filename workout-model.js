@@ -1052,18 +1052,66 @@
     return String(value).includes('\u2014') || String(value).includes('\u2013');
   }
 
+  const EOS_ALT = {
+    'assisted-dip': 'Assisted dip demonstration at the gym',
+    'assisted-pull-up': 'Assisted pull-up demonstration at the gym',
+    'barbell-bench-press': 'Barbell bench press demonstration at the gym',
+    'barbell-overhead-press': 'Standing barbell overhead press demonstration at the gym',
+    'barbell-row': 'Barbell row demonstration at the gym',
+    'bicycle-crunch': 'Bicycle crunch demonstration at the gym',
+    'booty-builder-hip-thrust': 'Booty Builder hip thrust demonstration at the gym',
+    'bulgarian-split-squat': 'Dumbbell Bulgarian split squat demonstration at the gym',
+    'cable-fly': 'Cable fly demonstration at the gym',
+    'cable-lateral-raise': 'Cable lateral raise demonstration at the gym',
+    'cable-woodchop': 'Cable woodchop demonstration at the gym',
+    'dead-bug': 'Dead bug demonstration at the gym',
+    'dumbbell-bench-press': 'Dumbbell bench press demonstration at the gym',
+    'ez-bar-curl': 'EZ-bar curl demonstration at the gym',
+    'face-pull': 'Face pull demonstration at the gym',
+    'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
+    'hammer-shoulder-press': 'Hammer Strength shoulder press demonstration at the gym',
+    'hanging-knee-raise': 'Hanging knee raise demonstration at the gym',
+    'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
+    'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
+    'incline-machine-press': 'Incline machine chest press demonstration at the gym',
+    'incline-walk': 'Incline treadmill walk demonstration at the gym',
+    'leg-press': 'Selectorized leg press demonstration at the gym',
+    'leg-press-45': '45-degree plate-loaded leg press demonstration at the gym',
+    'lying-leg-curl': 'Lying leg curl demonstration at the gym',
+    'neutral-lat-pulldown': 'Neutral-grip lat pulldown demonstration at the gym',
+    'overhead-cable-extension': 'Overhead cable triceps extension demonstration at the gym',
+    'pallof-press': 'Pallof press demonstration at the gym',
+    'pec-deck': 'Pec deck fly demonstration at the gym',
+    'plank': 'Forearm plank demonstration at the gym',
+    'reverse-crunch': 'Reverse crunch demonstration at the gym',
+    'reverse-pec-deck': 'Reverse pec deck demonstration at the gym',
+    'romanian-deadlift': 'Romanian deadlift demonstration at the gym',
+    'rope-overhead-extension': 'Rope overhead triceps extension demonstration at the gym',
+    'seated-cable-row': 'Seated cable row demonstration at the gym',
+    'seated-calf-raise': 'Seated calf raise demonstration at the gym',
+    'seated-leg-curl': 'Seated leg curl demonstration at the gym',
+    'side-plank': 'Side plank demonstration at the gym',
+    'single-arm-cable-row': 'Single-arm cable row demonstration at the gym',
+    'smith-machine-squat': 'Smith machine squat demonstration at the gym',
+    'standing-calf-raise': 'Standing calf raise demonstration at the gym',
+    'straight-arm-pulldown': 'Straight-arm pulldown demonstration at the gym',
+    'trap-bar-deadlift': 'Trap bar deadlift demonstration at the gym',
+    'triceps-pushdown': 'Triceps pushdown demonstration at the gym'
+  };
+
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
-    if (exercise?.slug) {
-      const base = `assets/exercises/${exercise.slug}`;
-      return {
-        kind: 'photo',
-        frames: [`${base}/0.webp`, `${base}/1.webp`],
-        fallback
-      };
+    if (!exercise?.slug) {
+      return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
     }
-    return { kind: 'fallback', frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
+    const base = `assets/exercises/${exercise.slug}`;
+    const steps = [`${base}/0.webp`, `${base}/1.webp`];
+    const alt = EOS_ALT[exercise.slug] || '';
+    if (alt) {
+      return { kind: 'photo', primary: `${base}/eos.webp`, alt, steps, frames: steps, fallback };
+    }
+    return { kind: 'photo', primary: steps[0], alt: '', steps, frames: steps, fallback };
   }
 
   return {

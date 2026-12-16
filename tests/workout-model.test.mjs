@@ -320,6 +320,65 @@ test('corrected gym photos are the default, including the two lifts that now pas
   }
 });
 
+test('pause stops the clock and finish keeps only logged sets', () => {
+  const session = {
+    id: 's',
+    status: 'active',
+    title: 'Legs A',
+    started_at: '2026-12-16T18:00:00.000Z',
+    ended_at: null,
+    paused_at: null,
+    paused_seconds: 0,
+    performed_on: '2026-12-16'
+  };
+  const paused = model.pauseSession(session, new Date('2026-12-16T18:10:00.000Z'));
+  assert.equal(model.durationSeconds(paused.started_at, null, new Date('2026-12-16T18:25:00.000Z'), paused), 600);
+  const fraction = model.pauseSession(session, new Date('2026-12-16T18:08:00.900Z'));
+  assert.equal(model.durationSeconds(fraction.started_at, null, new Date('2026-12-16T18:08:02.000Z'), fraction), 480);
+  const resumed = model.resumeSession(paused, new Date('2026-12-16T18:25:00.000Z'));
+  assert.equal(resumed.paused_at, null);
+  assert.equal(resumed.paused_seconds, 900);
+  assert.equal(model.durationSeconds(resumed.started_at, null, new Date('2026-12-16T18:26:00.000Z'), resumed), 660);
+
+  const bundle = model.emptyBundle();
+  bundle.sessions.push(session);
+  bundle.sessionExercises.push(
+    { id: 'e1', session_id: 's', exercise_id: 'bench', sort_order: 0 },
+    { id: 'e2', session_id: 's', exercise_id: 'row', sort_order: 1 }
+  );
+  bundle.sets.push(
+    { id: 'a', session_exercise_id: 'e1', set_index: 0, reps: 8, weight_kg: 80, is_done: true, is_warmup: false },
+    { id: 'b', session_exercise_id: 'e1', set_index: 1, reps: 8, weight_kg: 80, is_done: false, is_warmup: false },
+    { id: 'c', session_exercise_id: 'e2', set_index: 0, reps: 10, weight_kg: 50, is_done: false, is_warmup: false }
+  );
+  const finished = model.applyOps(bundle, model.finishSessionOps(bundle, resumed, new Date('2026-12-16T18:26:00.000Z')));
+  assert.deepEqual(finished.sets.map((row) => row.id), ['a']);
+  assert.equal(finished.sessionExercises.some((row) => row.id === 'e2'), false);
+  const saved = finished.sessions.find((row) => row.id === 's');
+  assert.equal(saved.status, 'completed');
+  assert.equal(saved.paused_seconds, 900);
+  assert.equal(model.durationSeconds(saved.started_at, saved.ended_at, new Date('2026-12-16T19:00:00.000Z'), saved), 660);
+
+  const empty = model.emptyBundle();
+  empty.sessions.push({ ...session, id: 'empty' });
+  empty.sessionExercises.push({ id: 'e3', session_id: 'empty', exercise_id: 'bench', sort_order: 0 });
+  empty.sets.push({ id: 'd', session_exercise_id: 'e3', set_index: 0, reps: 8, weight_kg: 80, is_done: false, is_warmup: false });
+  const cleared = model.applyOps(empty, model.finishSessionOps(empty, empty.sessions[0], new Date('2026-12-16T18:05:00.000Z')));
+  assert.equal(cleared.sessions.length, 0);
+  assert.equal(cleared.sets.length, 0);
+
+  const merged = model.mergeSessionPauses(model.prepareBundle({
+    sessions: [{ ...session, paused_at: null, paused_seconds: 0 }]
+  }), { s: { paused_at: '2026-12-16T18:10:00.000Z', paused_seconds: 0 } });
+  assert.equal(merged.sessions[0].paused_at, '2026-12-16T18:10:00.000Z');
+
+  const sql = readFileSync(new URL('../supabase/018_workout_pause.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.match(sql, /paused_at/);
+  assert.match(sql, /paused_seconds/);
+  assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
+});
+
 test('coach copy and the migration omit personal stats and em dashes', () => {
   for (const lang of ['en', 'pt']) {
     for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);

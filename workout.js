@@ -35,6 +35,7 @@
     offline: { en: 'No signal. Saved on this phone. It will sync when you are back online.', pt: 'Sem sinal. Salvo neste telefone. Sincroniza quando a rede voltar.' },
     phone: { en: 'Saved on this phone', pt: 'Salvo neste telefone' },
     missing: { en: 'Workouts are not in the database yet. Apply supabase/016_workouts.sql in the Supabase SQL editor, then refresh. Your other tabs still work.', pt: 'Os treinos ainda não estão no banco. Aplique supabase/016_workouts.sql no editor SQL do Supabase e atualize. As outras abas continuam funcionando.' },
+    pauseColumn: { en: 'Pause stays on this phone until supabase/018_workout_pause.sql is applied.', pt: 'A pausa fica neste telefone até aplicar supabase/018_workout_pause.sql.' },
     loadError: { en: 'Workouts could not be loaded. What is already on this phone is still here.', pt: 'Não foi possível carregar os treinos. O que já está neste telefone continua aqui.' },
     partial: { en: 'Part of workouts could not be loaded. Everything that loaded is shown below.', pt: 'Parte dos treinos não carregou. O que carregou aparece abaixo.' },
     newPr: { en: 'New record.', pt: 'Novo recorde.' },
@@ -92,6 +93,15 @@
     syncFail: { en: 'A change is still waiting on this phone.', pt: 'Uma alteração ainda está esperando neste telefone.' },
     emptySession: { en: 'Add an exercise to start logging.', pt: 'Adicione um exercício para começar.' },
     resume: { en: 'Resume', pt: 'Continuar' },
+    pause: { en: 'Pause', pt: 'Pausar' },
+    paused: { en: 'Paused', pt: 'Pausado' },
+    leave: { en: 'Leave', pt: 'Sair' },
+    backToWorkout: { en: 'Back to workout', pt: 'Voltar ao treino' },
+    inProgressBanner: { en: 'Workout in progress', pt: 'Treino em andamento' },
+    cancelWorkout: { en: 'Cancel workout', pt: 'Cancelar treino' },
+    discardAsk: { en: 'Discard this workout and the sets you logged?', pt: 'Descartar este treino e as séries registradas?' },
+    discardYes: { en: 'Discard', pt: 'Descartar' },
+    keep: { en: 'Keep', pt: 'Manter' },
     otherDays: { en: 'The rest of the split', pt: 'O resto da divisão' },
     optionalCardio: { en: 'After lifting', pt: 'Depois dos pesos' },
     prBadge: { en: 'PR', pt: 'PR' },
@@ -195,6 +205,15 @@
     return text(value).replace(/[<>&'"]/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[char]));
   }
 
+  function pauseMap(source) {
+    const map = {};
+    for (const session of source?.sessions || []) {
+      if (!session.paused_at && !session.paused_seconds) continue;
+      map[session.id] = { paused_at: session.paused_at || null, paused_seconds: session.paused_seconds || 0 };
+    }
+    return map;
+  }
+
   function persist() {
     try {
       localStorage.setItem(model().STORAGE_OUTBOX, JSON.stringify(outbox));
@@ -202,7 +221,7 @@
         version: 1,
         savedAt: nowIso(),
         bundle,
-        ui: { view: viewName, historyId, progressId }
+        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle) }
       }));
     } catch (error) {
       setSync(t('phone'));
@@ -240,7 +259,13 @@
     }
     const row = { ...op.row };
     delete row.created_at;
-    const { error } = await api.from(op.table).upsert(row, { onConflict: 'id' });
+    let { error } = await api.from(op.table).upsert(row, { onConflict: 'id' });
+    if (error && op.table === 'workout_sessions' && /paused_at|paused_seconds|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      delete row.paused_at;
+      delete row.paused_seconds;
+      ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
+      if (!error) showError(t('pauseColumn'));
+    }
     return error;
   }
 
@@ -346,7 +371,7 @@
     tickTimer = setInterval(() => {
       const session = active();
       const clock = $('workout-elapsed');
-      if (clock && session) clock.textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date()));
+      if (clock && session) clock.textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session));
       paintRest();
     }, 250);
   }
@@ -383,6 +408,20 @@
     osc.stop(now + 0.48);
   }
 
+  function holdRest() {
+    if (!rest || rest.frozen != null) return;
+    rest = { frozen: Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000)) };
+  }
+
+  function releaseRest() {
+    if (!rest || rest.frozen == null) return;
+    if (rest.frozen <= 0) {
+      rest = null;
+      return;
+    }
+    rest = { deadline: Date.now() + rest.frozen * 1000 };
+  }
+
   function paintRest() {
     const box = $('workout-rest');
     if (!box) return;
@@ -391,6 +430,13 @@
       return;
     }
     box.classList.remove('is-hidden');
+    if (rest.frozen != null) {
+      const clock = $('workout-rest-clock');
+      const label = $('workout-rest-label');
+      if (clock) clock.textContent = model().formatRest(rest.frozen);
+      if (label) label.textContent = t('rest');
+      return;
+    }
     const remain = Math.ceil((rest.deadline - Date.now()) / 1000);
     const clock = $('workout-rest-clock');
     const label = $('workout-rest-label');
@@ -708,8 +754,6 @@
     note.dataset.id = session.id;
     root.append(note);
     root.append(weekDots());
-    root.append(actionButton('text-button wo-danger', t('discard'), 'ask-delete', { id: session.id, kind: 'session' }));
-    if (pendingDelete?.id === session.id) root.append(confirmRow(session.id, 'session'));
     return root;
   }
 
@@ -770,9 +814,11 @@
 
   function confirmRow(id, kind) {
     const row = el('div', 'confirm-delete');
-    row.append(el('span', '', t('confirmDelete')));
-    row.append(actionButton('button primary', t('confirmDelete'), 'confirm-delete', { id, kind }));
-    row.append(actionButton('button secondary', t('cancel'), 'cancel-delete'));
+    const session = kind === 'session' ? (bundle.sessions || []).find((item) => item.id === id) : null;
+    const live = session?.status === 'active';
+    row.append(el('span', '', live ? t('discardAsk') : t('confirmDelete')));
+    row.append(actionButton('button primary', live ? t('discardYes') : t('confirmDelete'), 'confirm-delete', { id, kind }));
+    row.append(actionButton('button secondary', live ? t('keep') : t('cancel'), 'cancel-delete'));
     return row;
   }
 
@@ -904,7 +950,7 @@
       } else {
         root.append(actionButton('text-button', t('back'), 'history-back'));
         root.append(el('h2', '', session.title || t('emptyTitle')));
-        root.append(el('p', 'small muted', `${model().friendlyDay(session.performed_on, lang)} · ${model().formatDuration(model().durationSeconds(session.started_at, session.ended_at, new Date()))}`));
+        root.append(el('p', 'small muted', `${model().friendlyDay(session.performed_on, lang)} · ${model().formatDuration(model().durationSeconds(session.started_at, session.ended_at, new Date(), session))}`));
         root.append(exerciseBlocks(session, session.status === 'active'));
         root.append(checkRow(t('cardio'), session.did_cardio, 'cardio', session.id));
         const note = el('textarea', 'wo-note');
@@ -1086,6 +1132,8 @@
     if ($('workout-lead')) $('workout-lead').textContent = t('lead');
     if ($('workout-refresh')) $('workout-refresh').textContent = t('refresh');
     if ($('workout-finish')) $('workout-finish').textContent = t('finish');
+    if ($('workout-leave')) $('workout-leave').textContent = t('leave');
+    if ($('workout-open')) $('workout-open').textContent = t('backToWorkout');
     if ($('workout-rest-skip')) $('workout-rest-skip').textContent = t('skip');
     for (const [id, value] of [['workout-lang-pt', 'pt'], ['workout-lang-en', 'en']]) {
       const button = $(id);
@@ -1095,13 +1143,37 @@
       button.classList.toggle('selected', on);
     }
     const session = active();
-    document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(session && viewName === 'train' && !picker));
+    const onLogger = Boolean(session && viewName === 'train');
+    document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(onLogger && !picker));
     const bar = $('workout-livebar');
     if (bar) {
-      bar.classList.toggle('is-hidden', !session || viewName !== 'train' || picker);
-      if ($('workout-live-kicker')) $('workout-live-kicker').textContent = t('inProgress');
+      const paused = Boolean(session?.paused_at);
+      const logged = session ? model().loggedSets(bundle, session.id).length : 0;
+      bar.classList.toggle('is-hidden', !session);
+      bar.classList.toggle('is-paused', paused);
+      bar.classList.toggle('is-banner', Boolean(session) && !onLogger);
+      if ($('workout-live-kicker')) {
+        $('workout-live-kicker').textContent = paused ? t('paused') : (onLogger ? t('inProgress') : t('inProgressBanner'));
+      }
       if ($('workout-live-title')) $('workout-live-title').textContent = session ? (session.title || t('emptyTitle')) : '';
-      if ($('workout-elapsed') && session) $('workout-elapsed').textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date()));
+      if ($('workout-elapsed') && session) {
+        $('workout-elapsed').textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session));
+      }
+      if ($('workout-pause')) {
+        $('workout-pause').textContent = paused ? t('resume') : t('pause');
+        $('workout-pause').classList.toggle('is-hidden', !onLogger);
+      }
+      if ($('workout-finish')) $('workout-finish').classList.toggle('is-hidden', !onLogger);
+      if ($('workout-live-tools')) $('workout-live-tools').classList.toggle('is-hidden', !onLogger);
+      if ($('workout-open')) $('workout-open').classList.toggle('is-hidden', onLogger || !session);
+      if ($('workout-cancel')) $('workout-cancel').textContent = logged ? t('discard') : t('cancelWorkout');
+      const confirm = $('workout-live-confirm');
+      if (confirm) {
+        const show = onLogger && pendingDelete?.kind === 'session' && pendingDelete.id === session?.id;
+        confirm.classList.toggle('is-hidden', !show);
+        confirm.replaceChildren();
+        if (show) confirm.append(confirmRow(session.id, 'session'));
+      }
     }
     document.querySelectorAll('[data-workout-view]').forEach((button) => {
       const on = button.dataset.workoutView === viewName && !picker;
@@ -1142,20 +1214,17 @@
   }
 
   function closeOtherActives() {
-    const ops = [];
-    const now = nowIso();
+    const now = new Date();
+    const at = now.toISOString();
     for (const session of model().activeSessions(bundle.sessions)) {
-      const summary = model().sessionSummary(bundle, session, new Date());
-      if (summary.setCount > 0) {
-        ops.push(upsertOp('workout_sessions', { ...session, status: 'completed', ended_at: session.ended_at || now, updated_at: now }));
+      const ops = model().finishSessionOps(bundle, session, now);
+      if (ops.length === 1 && ops[0].kind === 'delete') {
+        outbox = model().queueSessionDelete(outbox, bundle, session.id, at);
+        bundle = model().applyOp(bundle, ops[0]);
       } else {
-        outbox = model().queueSessionDelete(outbox, bundle, session.id, now);
-        bundle = model().applyOp(bundle, { kind: 'delete', table: 'workout_sessions', rowId: session.id, at: now });
+        bundle = model().applyOps(bundle, ops);
+        outbox = model().queueOps(outbox, ops);
       }
-    }
-    if (ops.length) {
-      bundle = model().applyOps(bundle, ops);
-      outbox = model().queueOps(outbox, ops);
     }
   }
 
@@ -1190,6 +1259,8 @@
       status: 'active',
       performed_on: today(),
       did_cardio: false,
+      paused_at: null,
+      paused_seconds: 0,
       updated_at: now
     };
     viewName = 'train';
@@ -1429,9 +1500,32 @@
     URL.revokeObjectURL(url);
   }
 
+  function finishWorkout() {
+    const session = active();
+    if (!session) return;
+    rest = null;
+    pendingDelete = null;
+    const ops = model().finishSessionOps(bundle, session, new Date());
+    if (ops.length === 1 && ops[0].kind === 'delete') {
+      removeRow('session', session.id);
+      return;
+    }
+    mutate(ops);
+  }
+
+  function togglePause() {
+    const session = active();
+    if (!session) return;
+    const now = new Date();
+    const next = session.paused_at ? model().resumeSession(session, now) : model().pauseSession(session, now);
+    if (session.paused_at) releaseRest();
+    else holdRest();
+    mutate([upsertOp('workout_sessions', next)]);
+  }
+
   function onClick(event) {
     const button = event.target.closest('[data-act]');
-    if (!button || !button.closest('#workout-view')) return;
+    if (!button || !button.closest('#workout-view, #workout-livebar')) return;
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
@@ -1572,6 +1666,7 @@
     if (wired) return;
     wired = true;
     $('workout-view')?.addEventListener('click', onClick);
+    $('workout-livebar')?.addEventListener('click', onClick);
     $('workout-view')?.addEventListener('input', onInput);
     $('workout-view')?.addEventListener('change', onInput);
     $('workout-view')?.addEventListener('submit', onSubmit);
@@ -1593,11 +1688,20 @@
     $('workout-lang-pt')?.addEventListener('click', () => chooseLang('pt'));
     $('workout-lang-en')?.addEventListener('click', () => chooseLang('en'));
     $('workout-refresh')?.addEventListener('click', () => load({ client }));
-    $('workout-finish')?.addEventListener('click', () => {
+    $('workout-finish')?.addEventListener('click', finishWorkout);
+    $('workout-pause')?.addEventListener('click', togglePause);
+    $('workout-leave')?.addEventListener('click', () => showView('plan'));
+    $('workout-open')?.addEventListener('click', () => showView('train'));
+    $('workout-cancel')?.addEventListener('click', () => {
       const session = active();
       if (!session) return;
-      rest = null;
-      mutate([upsertOp('workout_sessions', { ...session, status: 'completed', ended_at: nowIso(), updated_at: nowIso() })]);
+      if (!model().loggedSets(bundle, session.id).length) {
+        rest = null;
+        removeRow('session', session.id);
+        return;
+      }
+      pendingDelete = { id: session.id, kind: 'session' };
+      paint();
     });
     $('workout-rest-minus')?.addEventListener('click', () => shiftRest(-30));
     $('workout-rest-plus')?.addEventListener('click', () => shiftRest(30));
@@ -1623,7 +1727,11 @@
   }
 
   async function readView(api, name, columns) {
-    const { data, error } = await api.from(name).select(columns);
+    let { data, error } = await api.from(name).select(columns);
+    if (error && name === 'workout_sessions' && /paused_at|paused_seconds|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      const fallback = columns.split(',').filter((column) => !/paused_/.test(column)).join(',');
+      ({ data, error } = await api.from(name).select(fallback));
+    }
     if (error) return { rows: [], state: model().viewState(error), error };
     return { rows: data || [], state: 'ok', error: null };
   }
@@ -1635,7 +1743,7 @@
       exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at'],
       routines: ['workout_routines', 'id,program_id,slug,kind,day_index,rotation_index,name_en,name_pt,notes_en,notes_pt,sort_order,is_archived,created_at'],
       routineItems: ['workout_routine_items', 'id,routine_id,exercise_id,sort_order,target_sets,rep_min,rep_max,rest_seconds,count_unit,cue_en,cue_pt'],
-      sessions: ['workout_sessions', 'id,routine_id,title,started_at,ended_at,notes,status,performed_on,did_cardio,created_at,updated_at'],
+      sessions: ['workout_sessions', 'id,routine_id,title,started_at,ended_at,notes,status,performed_on,did_cardio,created_at,updated_at,paused_at,paused_seconds'],
       sessionExercises: ['workout_session_exercises', 'id,session_id,exercise_id,sort_order,notes,rest_seconds,count_unit,cue_en,cue_pt'],
       sets: ['workout_sets', 'id,session_exercise_id,set_index,weight_kg,reps,rpe,is_warmup,is_done,completed_at'],
       absChecks: ['workout_abs_checks', 'id,checked_on,done,note,updated_at'],
@@ -1698,7 +1806,8 @@
       absChecks: keep('absChecks', fetched.absChecks),
       weighins: keep('weighins', fetched.weighins)
     });
-    bundle = model().applyOps(server, outbox);
+    const pauses = pauseMap(bundle);
+    bundle = model().mergeSessionPauses(model().applyOps(server, outbox), pauses);
     bundle.weighins = server.weighins;
     bundle.programs = server.programs;
     persist();

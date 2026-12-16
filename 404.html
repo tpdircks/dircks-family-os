@@ -16,10 +16,10 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20261216c">
+  <link rel="stylesheet" href="styles.css?v=20261216d">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261216c" defer></script>
+  <script src="app.js?v=20261216d" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -428,8 +428,15 @@
           </div>
           <div class="wo-live-actions">
             <strong id="workout-elapsed">0:00</strong>
+            <button id="workout-pause" class="button secondary" type="button">Pause</button>
             <button id="workout-finish" class="button primary" type="button">Finish</button>
+            <button id="workout-open" class="button primary is-hidden" type="button">Back to workout</button>
           </div>
+          <div id="workout-live-tools" class="wo-live-row">
+            <button id="workout-leave" class="button secondary" type="button">Leave</button>
+            <button id="workout-cancel" class="button secondary" type="button">Cancel workout</button>
+          </div>
+          <div id="workout-live-confirm" class="wo-live-confirm is-hidden"></div>
         </div>
         <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
           <button id="workout-rest-minus" type="button">-30s</button>

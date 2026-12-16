@@ -152,12 +152,41 @@
     return `${minutes}:${String(remain).padStart(2, '0')}`;
   }
 
-  function durationSeconds(startedAt, endedAt, now) {
+  function clockMs(value) {
+    if (value instanceof Date) return value.getTime();
+    const parsed = Date.parse(value || '');
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+
+  function durationSeconds(startedAt, endedAt, now, pause) {
     const start = Date.parse(startedAt || '');
     if (!Number.isFinite(start)) return 0;
-    const end = endedAt ? Date.parse(endedAt) : (now instanceof Date ? now.getTime() : Date.parse(now || new Date().toISOString()));
+    const end = endedAt ? Date.parse(endedAt) : clockMs(now || new Date());
     if (!Number.isFinite(end) || end < start) return 0;
-    return Math.floor((end - start) / 1000);
+    const info = pause || {};
+    let pausedMs = Math.max(0, Math.floor(num(info.pausedSeconds ?? info.paused_seconds) || 0)) * 1000;
+    const pausedAt = info.pausedAt || info.paused_at;
+    if (pausedAt) {
+      const from = Date.parse(pausedAt);
+      if (Number.isFinite(from) && end > from) pausedMs += end - from;
+    }
+    return Math.max(0, Math.floor((end - start - pausedMs) / 1000));
+  }
+
+  function pauseSession(session, now) {
+    const at = new Date(clockMs(now || new Date())).toISOString();
+    const pausedSeconds = Math.max(0, Math.floor(num(session?.paused_seconds) || 0));
+    if (session?.paused_at) return { ...session, paused_seconds: pausedSeconds, updated_at: at };
+    return { ...session, paused_at: at, paused_seconds: pausedSeconds, updated_at: at };
+  }
+
+  function resumeSession(session, now) {
+    const atDate = new Date(clockMs(now || new Date()));
+    const at = atDate.toISOString();
+    const pausedSeconds = Math.max(0, Math.floor(num(session?.paused_seconds) || 0));
+    if (!session?.paused_at) return { ...session, paused_at: null, paused_seconds: pausedSeconds, updated_at: at };
+    const added = durationSeconds(session.paused_at, at, atDate);
+    return { ...session, paused_at: null, paused_seconds: pausedSeconds + added, updated_at: at };
   }
 
   function weightToKg(value, lang) {
@@ -261,7 +290,9 @@
       sessions: (source.sessions || []).map((row) => ({
         ...row,
         did_cardio: flag(row.did_cardio),
-        status: row.status === 'active' ? 'active' : 'completed'
+        status: row.status === 'active' ? 'active' : 'completed',
+        paused_at: row.paused_at || null,
+        paused_seconds: Math.max(0, Math.floor(num(row.paused_seconds) || 0))
       })),
       sessionExercises: (source.sessionExercises || []).map((row) => ({
         ...row,
@@ -662,7 +693,7 @@
       exerciseCount: new Set(entries.map((row) => row.exercise_id)).size,
       setCount: done,
       volumeKg: volume,
-      duration: durationSeconds(session.started_at, session.ended_at, now)
+      duration: durationSeconds(session.started_at, session.ended_at, now, session)
     };
   }
 
@@ -909,6 +940,54 @@
     return upserts.concat(deletes);
   }
 
+  function loggedSets(bundle, sessionId) {
+    const ids = new Set(sessionExercisesFor(bundle, sessionId).map((row) => row.id));
+    return (bundle.sets || []).filter((row) => ids.has(row.session_exercise_id) && flag(row.is_done));
+  }
+
+  function finishSessionOps(bundle, session, now) {
+    const atDate = new Date(clockMs(now || new Date()));
+    const at = atDate.toISOString();
+    const settled = resumeSession(session, atDate);
+    const entries = sessionExercisesFor(bundle, session.id);
+    const entryIds = new Set(entries.map((row) => row.id));
+    const sets = (bundle.sets || []).filter((row) => entryIds.has(row.session_exercise_id));
+    const kept = new Set(sets.filter((row) => flag(row.is_done)).map((row) => row.session_exercise_id));
+    if (!kept.size) {
+      return [{ kind: 'delete', table: 'workout_sessions', rowId: session.id, row: null, at }];
+    }
+    const ops = [{
+      kind: 'upsert',
+      table: 'workout_sessions',
+      rowId: session.id,
+      row: { ...settled, status: 'completed', ended_at: at, paused_at: null, updated_at: at },
+      at
+    }];
+    for (const set of sets) {
+      if (!flag(set.is_done)) ops.push({ kind: 'delete', table: 'workout_sets', rowId: set.id, row: null, at });
+    }
+    for (const entry of entries) {
+      if (!kept.has(entry.id)) ops.push({ kind: 'delete', table: 'workout_session_exercises', rowId: entry.id, row: null, at });
+    }
+    return ops;
+  }
+
+  function mergeSessionPauses(bundle, pauses) {
+    const source = pauses || {};
+    const sessions = (bundle.sessions || []).map((session) => {
+      const extra = source[session.id];
+      if (!extra) return session;
+      const serverSeconds = Math.max(0, Math.floor(num(session.paused_seconds) || 0));
+      const localSeconds = Math.max(0, Math.floor(num(extra.paused_seconds) || 0));
+      const localPaused = extra.paused_at || null;
+      if (session.paused_at) return session;
+      if (serverSeconds > localSeconds) return session;
+      if (!localPaused && localSeconds === serverSeconds) return session;
+      return { ...session, paused_at: localPaused, paused_seconds: Math.max(serverSeconds, localSeconds) };
+    });
+    return prepareBundle({ ...bundle, sessions });
+  }
+
   function queueSessionDelete(queue, bundle, sessionId, at) {
     const entries = (bundle.sessionExercises || []).filter((row) => row.session_id === sessionId);
     const entryIds = new Set(entries.map((row) => row.id));
@@ -935,6 +1014,8 @@
       status: 'active',
       performed_on: performedOn,
       did_cardio: false,
+      paused_at: null,
+      paused_seconds: 0,
       updated_at: started
     };
     const sessionExercises = [];
@@ -1199,6 +1280,11 @@
     queueWrite,
     queueOps,
     sortOpsForFlush,
+    loggedSets,
+    finishSessionOps,
+    pauseSession,
+    resumeSession,
+    mergeSessionPauses,
     queueSessionDelete,
     buildSessionFromRoutine,
     sessionToOps,

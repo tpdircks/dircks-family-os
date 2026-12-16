@@ -714,12 +714,22 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .wo-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .wo-chips::-webkit-scrollbar { display: none; }
 .wo-chip { flex: 0 0 auto; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 8px 14px; font-size: .78rem; font-weight: 700; }
-.wo-livebar { position: sticky; top: 68px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--forest); color: #fff; }
+.wo-livebar { position: sticky; top: 68px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--forest); color: #fff; }
+.wo-livebar.is-paused { background: #243832; }
 .wo-livebar span { display: block; color: #d7e4d6; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 #workout-live-title { display: block; margin-top: 2px; font-size: 1rem; }
-#workout-elapsed { font-family: Georgia, "Times New Roman", serif; font-size: 1.6rem; font-weight: 400; }
-.wo-live-actions { display: flex; align-items: center; gap: 10px; }
-#workout-finish { min-height: 48px; background: #fff; color: var(--forest); }
+#workout-elapsed { font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 400; }
+.wo-live-actions, .wo-live-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wo-live-row { flex: 1 0 100%; }
+.wo-live-row .button { flex: 1; min-height: 44px; }
+.wo-livebar .button.secondary { background: transparent; color: #fff; border-color: #ffffff66; }
+#workout-finish, #workout-open, #workout-pause { min-height: 44px; }
+#workout-finish, #workout-open { background: #fff; color: var(--forest); }
+#workout-cancel { border-color: #f0c2b6; color: #ffd9cf; }
+.wo-live-confirm { flex: 1 0 100%; }
+.wo-live-confirm .confirm-delete span { display: block; flex: 1 1 180px; text-transform: none; letter-spacing: 0; font-size: .92rem; font-weight: 650; color: #fff; }
+.wo-live-confirm .button.secondary { background: #fff; color: var(--forest); }
+.wo-live-confirm .button.primary { background: var(--terracotta, #9c4a32); color: #fff; border: 0; }
 .wo-rest { position: fixed; z-index: 32; left: 10px; right: 10px; bottom: calc(78px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 10px; border-radius: 18px; background: var(--forest-deep); color: #fff; box-shadow: 0 12px 30px #12372e33; }
 .wo-rest button { min-height: 48px; min-width: 52px; border: 0; border-radius: 12px; background: #ffffff18; color: #fff; font-weight: 700; }
 #workout-rest-skip { background: #fff; color: var(--forest); }

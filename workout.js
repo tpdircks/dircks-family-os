@@ -19,6 +19,22 @@
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
     skip: { en: 'Skip', pt: 'Pular' },
     addExercise: { en: 'Add exercise', pt: 'Adicionar exercício' },
+    addSelected: { en: 'Add selected', pt: 'Adicionar escolhidos' },
+    createCustom: { en: 'Create custom exercise', pt: 'Criar exercício' },
+    howTo: { en: 'How to do it', pt: 'Como fazer' },
+    watch: { en: 'Watch the clip', pt: 'Ver o movimento' },
+    logSets: { en: 'Log', pt: 'Registro' },
+    thisExercise: { en: 'This exercise', pt: 'Este exercício' },
+    noExerciseHistory: { en: 'No finished sets for this exercise yet.', pt: 'Ainda não há séries concluídas deste exercício.' },
+    replaceExercise: { en: 'Replace exercise', pt: 'Trocar exercício' },
+    moveUp: { en: 'Move up', pt: 'Subir' },
+    moveDown: { en: 'Move down', pt: 'Descer' },
+    equipmentFilter: { en: 'Equipment', pt: 'Equipamento' },
+    recent: { en: 'Recent', pt: 'Recentes' },
+    videoLink: { en: 'Video link (https)', pt: 'Link do vídeo (https)' },
+    photoLink: { en: 'Photo link (https)', pt: 'Link da foto (https)' },
+    restSeconds: { en: 'Rest seconds', pt: 'Descanso em segundos' },
+    swipeHint: { en: 'Swipe a set left to remove it.', pt: 'Deslize uma série para a esquerda para remover.' },
     addSet: { en: 'Add set', pt: 'Adicionar série' },
     addFinisher: { en: 'Add today\'s core', pt: 'Adicionar o core de hoje' },
     start: { en: 'Start this workout', pt: 'Começar este treino' },
@@ -133,6 +149,11 @@
   let picker = null;
   let pickerQuery = '';
   let pickerMuscle = '';
+  let pickerEquipment = '';
+  let pickerPicks = [];
+  let showCustom = false;
+  let detailTab = 'log';
+  let catalog = null;
   let composer = null;
   let pendingDelete = null;
   let rest = null;
@@ -145,7 +166,7 @@
   let flushing = null;
   let audioCtx = null;
   let prFlash = '';
-  let columnSupport = { setKind: true, defaultRest: true, superset: true };
+  let columnSupport = { setKind: true, defaultRest: true, superset: true, library: true };
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -276,6 +297,16 @@
     if (columnSupport.setKind === false) delete row.set_kind;
     if (columnSupport.defaultRest === false) delete row.default_rest_seconds;
     if (columnSupport.superset === false) delete row.superset_group;
+    if (columnSupport.library === false) {
+      delete row.instructions_en;
+      delete row.instructions_pt;
+      delete row.video_url;
+      delete row.image_url;
+    }
+    delete row.demo_images;
+    delete row.credit;
+    delete row.from_catalog;
+    delete row.no_local_photo;
   }
 
   function noteUnknownColumn(error) {
@@ -283,6 +314,7 @@
     if (/set_kind/i.test(message)) columnSupport.setKind = false;
     if (/default_rest_seconds/i.test(message)) columnSupport.defaultRest = false;
     if (/superset_group/i.test(message)) columnSupport.superset = false;
+    if (/instructions_en|instructions_pt|video_url|image_url/i.test(message)) columnSupport.library = false;
   }
 
   async function pushOp(api, op) {
@@ -296,9 +328,17 @@
     let { error } = await api.from(op.table).upsert(row, { onConflict: 'id' });
     if (error && model().isUnknownColumn(error)) {
       noteUnknownColumn(error);
-      delete row.set_kind;
-      delete row.default_rest_seconds;
-      delete row.superset_group;
+    delete row.set_kind;
+    delete row.default_rest_seconds;
+    delete row.superset_group;
+    delete row.instructions_en;
+    delete row.instructions_pt;
+    delete row.video_url;
+    delete row.image_url;
+    delete row.demo_images;
+    delete row.credit;
+    delete row.from_catalog;
+    delete row.no_local_photo;
       const retry = await api.from(op.table).upsert(row, { onConflict: 'id' });
       error = retry.error;
     }
@@ -557,19 +597,17 @@
   function exerciseList(session, live) {
     const entries = model().sessionExercisesFor(bundle, session.id);
     const wrap = el('div', 'wo-blocks');
+    if (live) wrap.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
     if (!entries.length) wrap.append(el('p', 'small muted', t('emptySession')));
     entries.forEach((entry, index) => {
       const next = entries[index + 1];
       const grouped = entry.superset_group != null && next && next.superset_group === entry.superset_group;
-      wrap.append(exerciseRow(session, entry, grouped));
+      wrap.append(exerciseRow(session, entry, grouped, live, index > 0, index < entries.length - 1));
     });
-    if (live) {
-      wrap.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
-    }
     return wrap;
   }
 
-  function exerciseRow(session, entry, grouped) {
+  function exerciseRow(session, entry, grouped, live, canUp, canDown) {
     const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
     const sets = model().setsFor(bundle, entry.id);
     const done = sets.filter((set) => set.is_done).length;
@@ -588,6 +626,12 @@
     count.setAttribute('aria-label', `${done}/${sets.length || 0} ${t('setsProgress')}`);
     button.append(count);
     row.append(button);
+    if (live) {
+      const moves = el('div', 'wo-moves');
+      if (canUp) moves.append(actionButton('wo-step', '↑', 'move-exercise', { id: entry.id, dir: '-1' }));
+      if (canDown) moves.append(actionButton('wo-step', '↓', 'move-exercise', { id: entry.id, dir: '1' }));
+      if (moves.childElementCount) row.append(moves);
+    }
     if (entry.superset_group != null) row.append(el('p', 'wo-super-label', t('superset')));
     return row;
   }
@@ -609,12 +653,42 @@
     const card = el('article', 'card wo-card wo-detail');
     card.append(actionButton('text-button', t('back'), 'exercise-back'));
     if (exercise) card.append(photoBlock(exercise, 'hero'));
+    if (exercise?.video_url) {
+      const clip = el('details', 'wo-how');
+      clip.append(el('summary', '', t('watch')));
+      const video = document.createElement('video');
+      video.className = 'wo-clip';
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'none';
+      video.src = exercise.video_url;
+      clip.append(video);
+      card.append(clip);
+    }
+    if (exercise?.credit) card.append(el('p', 'wo-credit', exercise.credit));
     const head = el('div', 'wo-card-head');
     const titles = el('div', 'wo-card-titles');
     titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
     titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
     head.append(titles);
     card.append(head);
+    const switcher = el('div', 'wo-tabs');
+    for (const [key, label] of [['log', t('logSets')], ['history', t('thisExercise')]]) {
+      const tab = actionButton(`wo-chip${detailTab === key ? ' is-on' : ''}`, label, 'detail-tab', { tab: key });
+      tab.setAttribute('aria-pressed', detailTab === key ? 'true' : 'false');
+      switcher.append(tab);
+    }
+    card.append(switcher);
+    if (detailTab === 'history') {
+      card.append(exerciseHistory(exercise, session.id));
+      return card;
+    }
+    if (exercise?.instructions_en) {
+      const how = el('details', 'wo-how');
+      const summary = el('summary', '', t('howTo'));
+      how.append(summary, el('p', '', exercise.instructions_en));
+      card.append(how);
+    }
     const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt');
     if (cue) card.append(el('p', 'small muted', cue));
     card.append(restEditor(entry));
@@ -624,7 +698,11 @@
       card.append(setRow(set, entry, exercise, index, prs.has(set.id), previousSets[index] || null));
     });
     if (!sets.length) card.append(el('p', 'small muted', t('emptySession')));
-    if (live) card.append(actionButton('button secondary wo-add', t('addSet'), 'add-set', { id: entry.id }));
+    if (live) {
+      card.append(el('p', 'wo-credit', t('swipeHint')));
+      card.append(actionButton('button secondary wo-add', t('addSet'), 'add-set', { id: entry.id }));
+      card.append(actionButton('button secondary wo-go', t('replaceExercise'), 'open-picker', { mode: 'replace', entry: entry.id }));
+    }
     const note = el('textarea', 'wo-note');
     note.rows = 2;
     note.placeholder = t('notes');
@@ -641,6 +719,31 @@
     }
     if (live) card.append(actionButton('text-button wo-danger', t('removeExercise'), 'remove-exercise', { id: entry.id }));
     return card;
+  }
+
+  function exerciseHistory(exercise, currentSessionId) {
+    const wrap = el('div', 'wo-stack');
+    if (!exercise) return wrap;
+    const best = model().exerciseBests(bundle, exercise.id);
+    wrap.append(chartSvg(best.series, (point) => point.e1rmKg, (value) => model().formatWeight(value, lang), t('loadChart')));
+    const sessions = model().historySessions(bundle.sessions);
+    let shown = 0;
+    for (const session of sessions) {
+      if (session.id === currentSessionId) continue;
+      const entries = model().sessionExercisesFor(bundle, session.id).filter((row) => row.exercise_id === exercise.id);
+      for (const entry of entries) {
+        const sets = model().setsFor(bundle, entry.id).filter((set) => set.is_done);
+        if (!sets.length) continue;
+        const block = el('div', 'wo-past');
+        block.append(el('strong', '', model().friendlyDay(session.performed_on, lang)));
+        block.append(el('p', '', model().formatPerformance(sets, lang, entry.count_unit)));
+        wrap.append(block);
+        shown += 1;
+      }
+      if (shown >= 8) break;
+    }
+    if (!shown) wrap.append(el('p', 'small muted', t('noExerciseHistory')));
+    return wrap;
   }
 
   function restEditor(entry) {
@@ -771,6 +874,7 @@
   function setRow(set, entry, exercise, index, isPr, previous) {
     const kind = model().setKindOf(set);
     const row = el('div', `wo-set${set.is_done ? ' is-done' : ''}${kind === 'warmup' ? ' is-warm' : ''}${kind === 'drop' ? ' is-drop' : ''}${kind === 'failure' ? ' is-fail' : ''}`);
+    row.dataset.setId = set.id;
     const done = actionButton('wo-done', set.is_done ? '✓' : String(index + 1), 'set-done', { id: set.id });
     done.setAttribute('aria-pressed', set.is_done ? 'true' : 'false');
     done.setAttribute('aria-label', set.is_done ? t('markUndone') : t('markDone'));
@@ -1157,7 +1261,12 @@
   function paintPicker() {
     const root = el('div', 'wo-stack');
     root.append(actionButton('text-button', t('back'), 'close-picker'));
-    root.append(el('h2', '', picker.mode === 'library' ? t('library') : t('addExercise')));
+    const title = picker.mode === 'library' ? t('library') : picker.mode === 'replace' ? t('replaceExercise') : t('addExercise');
+    root.append(el('h2', '', title));
+    if (picker.mode === 'add' || picker.mode === 'library' || picker.mode === 'routine') {
+      root.append(actionButton('button secondary wo-go', t('createCustom'), 'toggle-custom'));
+      if (showCustom) root.append(customForm());
+    }
     const search = el('input');
     search.id = 'workout-search';
     search.placeholder = t('search');
@@ -1166,35 +1275,60 @@
     search.autocomplete = 'off';
     search.enterKeyHint = 'search';
     root.append(search);
-    const chips = el('div', 'wo-chips');
-    chips.append(chip(t('all'), '', pickerMuscle === ''));
-    for (const muscle of model().MUSCLE_ORDER) chips.append(chip(model().muscleLabel(muscle, lang), muscle, pickerMuscle === muscle));
-    root.append(chips);
+    const muscles = el('div', 'wo-chips');
+    muscles.append(chip(t('all'), 'muscle', '', pickerMuscle === ''));
+    for (const muscle of model().MUSCLE_ORDER) muscles.append(chip(model().muscleLabel(muscle, lang), 'muscle', muscle, pickerMuscle === muscle));
+    root.append(muscles);
+    const gear = el('div', 'wo-chips');
+    gear.append(chip(t('all'), 'equipment', '', pickerEquipment === ''));
+    for (const key of ['machine', 'dumbbell', 'cable', 'barbell', 'bodyweight', 'other']) {
+      gear.append(chip(model().equipmentLabel(key, lang), 'equipment', key, pickerEquipment === key));
+    }
+    root.append(gear);
+    if ((picker.mode === 'add' || picker.mode === 'routine') && pickerPicks.length) {
+      root.append(actionButton('button primary wo-go wo-addbar', `${t('addSelected')} (${pickerPicks.length})`, 'add-selected'));
+    }
     const list = el('div', 'wo-picker');
     list.id = 'workout-picker-list';
     for (const node of pickerRows()) list.append(node);
     root.append(list);
-    if (picker.mode !== 'select') root.append(customForm());
     return root;
   }
 
-  function chip(label, muscle, on) {
-    const node = actionButton(`wo-chip${on ? ' is-on' : ''}`, label, 'muscle', { muscle });
+  function chip(label, kind, value, on) {
+    const node = actionButton(`wo-chip${on ? ' is-on' : ''}`, label, kind, kind === 'muscle' ? { muscle: value } : { equipment: value });
     node.setAttribute('aria-pressed', on ? 'true' : 'false');
     return node;
   }
 
   function pickerRows() {
+    const usage = model().exerciseUse(bundle);
     const rows = model().filterExercises(bundle.exercises, {
       query: pickerQuery,
       muscle: pickerMuscle,
+      equipment: pickerEquipment,
       lang,
-      includeArchived: false
+      includeArchived: false,
+      recent: usage.recent,
+      counts: usage.counts
     });
     if (!rows.length) return [el('p', 'small muted', t('noChart'))];
-    return rows.map((exercise) => {
+    const recentIds = new Set(usage.recent.slice(0, 8));
+    let markedRecent = false;
+    const nodes = [];
+    for (const exercise of rows) {
+      if (!pickerQuery && !markedRecent && recentIds.has(exercise.id)) {
+        nodes.push(el('p', 'eyebrow', t('recent')));
+        markedRecent = true;
+      }
+      if (markedRecent && !recentIds.has(exercise.id) && !pickerQuery) {
+        nodes.push(el('p', 'eyebrow', t('library')));
+        markedRecent = false;
+        recentIds.clear();
+      }
       const row = el('div', 'wo-pick-row');
-      const button = actionButton('wo-pick', '', 'pick', { id: exercise.id });
+      const picked = pickerPicks.includes(exercise.id);
+      const button = actionButton(`wo-pick${picked ? ' is-picked' : ''}`, '', 'pick', { id: exercise.id });
       button.append(photoBlock(exercise, 'thumb'));
       const copy = el('div', 'wo-pick-copy');
       copy.append(el('strong', '', model().nameOf(exercise, lang)));
@@ -1204,8 +1338,9 @@
       if (exercise.is_custom && picker.mode === 'library') {
         row.append(actionButton('text-button', t('archive'), 'archive', { id: exercise.id }));
       }
-      return row;
-    });
+      nodes.push(row);
+    }
+    return nodes;
   }
 
   function customForm() {
@@ -1222,6 +1357,11 @@
     other.maxLength = 80;
     other.autocomplete = 'off';
     other.placeholder = t('otherName');
+    const notes = el('textarea', 'wo-note');
+    notes.name = 'notes';
+    notes.rows = 2;
+    notes.maxLength = 2000;
+    notes.placeholder = t('notes');
     const muscle = el('select');
     muscle.name = 'muscle';
     for (const key of model().MUSCLE_ORDER) {
@@ -1231,12 +1371,27 @@
     }
     const equipment = el('select');
     equipment.name = 'equipment';
-    for (const key of model().EQUIPMENT) {
+    for (const key of ['machine', 'dumbbell', 'cable', 'barbell', 'bodyweight', 'other']) {
       const option = el('option', '', model().equipmentLabel(key, lang));
       option.value = key;
       equipment.append(option);
     }
-    form.append(el('h3', '', t('custom')), name, other, muscle, equipment);
+    equipment.value = 'machine';
+    const rest = el('input');
+    rest.name = 'rest';
+    rest.inputMode = 'numeric';
+    rest.value = '90';
+    rest.placeholder = t('restSeconds');
+    rest.setAttribute('aria-label', t('restSeconds'));
+    const image = el('input');
+    image.name = 'image';
+    image.placeholder = t('photoLink');
+    image.autocomplete = 'off';
+    const video = el('input');
+    video.name = 'video';
+    video.placeholder = t('videoLink');
+    video.autocomplete = 'off';
+    form.append(el('h3', '', t('custom')), name, other, muscle, equipment, rest, notes, image, video);
     const save = el('button', 'button primary wo-go', t('saveExercise'));
     save.type = 'submit';
     form.append(save);
@@ -1369,9 +1524,31 @@
     mutate([upsertOp('workout_sessions', session)]);
   }
 
-  function addExercise(exerciseId) {
+  function materializeExercise(exercise) {
+    if (!exercise || !String(exercise.id || '').startsWith('catalog:')) return exercise;
+    const id = newId();
+    const demo = exercise.demo_images;
+    const credit = exercise.credit;
+    const noLocal = exercise.no_local_photo;
+    bundle = {
+      ...bundle,
+      exercises: (bundle.exercises || []).filter((row) => row.id !== exercise.id)
+    };
+    const row = { id, ...model().catalogExerciseRow(exercise) };
+    mutate([upsertOp('workout_exercises', row)], { paintNow: false });
+    const saved = (bundle.exercises || []).find((item) => item.id === id);
+    if (saved) {
+      saved.demo_images = demo || null;
+      saved.credit = credit || '';
+      saved.no_local_photo = Boolean(noLocal);
+    }
+    return saved || { ...exercise, ...row };
+  }
+
+  function addExercise(exerciseId, options = {}) {
     const session = active();
-    const exercise = model().exerciseMap(bundle).get(exerciseId);
+    let exercise = materializeExercise(model().exerciseMap(bundle).get(exerciseId));
+    exerciseId = exercise?.id;
     if (!session || !exercise) return;
     const entries = model().sessionExercisesFor(bundle, session.id);
     const suggestion = model().suggestNext({
@@ -1408,9 +1585,59 @@
       completed_at: null
     };
     ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
+    if (options.focus !== false) {
+      picker = null;
+      focusEntryId = entry.id;
+    }
+    mutate(ops, { paintNow: options.paintNow !== false });
+  }
+
+  function addSelected() {
+    const ids = pickerPicks.slice();
+    if (picker?.mode === 'routine' && composer) {
+      ids.forEach((id) => {
+        const exercise = materializeExercise((bundle.exercises || []).find((row) => row.id === id));
+        if (exercise && !composer.exerciseIds.includes(exercise.id)) composer.exerciseIds.push(exercise.id);
+      });
+      picker = null;
+      pickerPicks = [];
+      paint();
+      return;
+    }
+    ids.forEach((id, index) => addExercise(id, { paintNow: false, focus: index === ids.length - 1 }));
+    picker = null;
+    pickerPicks = [];
+    showCustom = false;
+    paint();
+  }
+
+  function replaceExercise(entryId, exerciseId) {
+    const exercise = materializeExercise(model().exerciseMap(bundle).get(exerciseId));
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === entryId);
+    if (!entry || !exercise) return;
     picker = null;
     focusEntryId = entry.id;
-    mutate(ops);
+    detailTab = 'log';
+    mutate([upsertOp('workout_session_exercises', {
+      ...entry,
+      exercise_id: exercise.id,
+      rest_seconds: model().restForExercise(bundle, exercise.id, entry.rest_seconds || 90)
+    })]);
+  }
+
+  function moveExercise(entryId, dir) {
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === entryId);
+    if (!entry) return;
+    const entries = model().sessionExercisesFor(bundle, entry.session_id);
+    const index = entries.findIndex((row) => row.id === entryId);
+    const other = entries[index + dir];
+    if (!other) return;
+    const left = entry.sort_order;
+    const right = other.sort_order;
+    mutate([
+      upsertOp('workout_session_exercises', { ...entry, sort_order: left === right ? left + dir : right }),
+      upsertOp('workout_session_exercises', { ...other, sort_order: left === right ? left : left })
+    ]);
   }
 
   function addFinisher() {
@@ -1493,7 +1720,7 @@
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
     if (done && session?.status === 'active') armRest(entry);
-    if (done && navigator.vibrate) navigator.vibrate(12);
+    if (done && navigator.vibrate) navigator.vibrate(20);
     mutate([upsertOp('workout_sets', { ...set, is_done: done, completed_at: done ? nowIso() : null })]);
     if (done && model().prSetIds(bundle).has(id)) {
       prFlash = t('newPr');
@@ -1511,14 +1738,22 @@
       nameOther: form.other.value,
       muscle: form.muscle.value,
       equipment: form.equipment.value,
+      notes: form.notes.value,
+      image: form.image.value,
+      video: form.video.value,
+      rest: form.rest.value,
       lang
     });
     if (draft.errors.length) {
       setSync(t('checkSet'));
       return;
     }
+    const demo = draft.row.demo_images;
     const row = { ...draft.row, id: newId() };
-    mutate([upsertOp('workout_exercises', row)]);
+    delete row.demo_images;
+    mutate([upsertOp('workout_exercises', row)], { paintNow: false });
+    const saved = (bundle.exercises || []).find((item) => item.id === row.id);
+    if (saved && demo) saved.demo_images = demo;
     if (picker?.mode === 'add') addExercise(row.id);
     else if (picker?.mode === 'routine' && composer) {
       composer.exerciseIds.push(row.id);
@@ -1693,6 +1928,7 @@
     else if (act === 'rest-edit') setExerciseRest(id, Number(button.dataset.dir));
     else if (act === 'open-exercise') {
       focusEntryId = id;
+      detailTab = 'log';
       summaryId = null;
       persist();
       paint();
@@ -1721,23 +1957,40 @@
       const set = model().blankSet(id, model().setsFor(bundle, id), suggestion, newId);
       mutate([upsertOp('workout_sets', set)]);
     } else if (act === 'open-picker') {
-      picker = { mode: button.dataset.mode || 'add' };
+      picker = { mode: button.dataset.mode || 'add', entry: button.dataset.entry || null };
       pickerQuery = '';
+      pickerMuscle = '';
+      pickerEquipment = '';
+      pickerPicks = [];
+      showCustom = button.dataset.mode === 'custom';
       paint();
     } else if (act === 'close-picker') {
       picker = null;
+      pickerPicks = [];
+      showCustom = false;
       paint();
     } else if (act === 'muscle') {
       pickerMuscle = button.dataset.muscle || '';
       paint();
-    } else if (act === 'pick') {
-      if (picker?.mode === 'add') addExercise(id);
-      else if (picker?.mode === 'routine' && composer && !composer.exerciseIds.includes(id)) {
-        composer.exerciseIds.push(id);
-        picker = null;
+    } else if (act === 'equipment') {
+      pickerEquipment = button.dataset.equipment || '';
+      paint();
+    } else if (act === 'toggle-custom') {
+      showCustom = !showCustom;
+      paint();
+    } else if (act === 'add-selected') addSelected();
+    else if (act === 'detail-tab') {
+      detailTab = button.dataset.tab === 'history' ? 'history' : 'log';
+      paint();
+    } else if (act === 'move-exercise') moveExercise(id, Number(button.dataset.dir));
+    else if (act === 'pick') {
+      if (picker?.mode === 'replace') replaceExercise(picker.entry, id);
+      else if (picker?.mode === 'add' || picker?.mode === 'routine') {
+        pickerPicks = pickerPicks.includes(id) ? pickerPicks.filter((item) => item !== id) : pickerPicks.concat(id);
         paint();
       } else if (picker?.mode === 'select' || picker?.mode === 'library') {
-        progressId = id;
+        const chosen = materializeExercise((bundle.exercises || []).find((row) => row.id === id));
+        progressId = chosen?.id || id;
         picker = null;
         viewName = 'progress';
         paint();
@@ -1817,6 +2070,23 @@
     if (wired) return;
     wired = true;
     $('workout-view')?.addEventListener('click', onClick);
+    let swipe = null;
+    $('workout-view')?.addEventListener('pointerdown', (event) => {
+      const row = event.target.closest?.('.wo-set');
+      if (!row || event.target.closest('input, button, textarea, select')) return;
+      swipe = { id: row.dataset.setId, x: event.clientX, y: event.clientY };
+    });
+    $('workout-view')?.addEventListener('pointerup', (event) => {
+      if (!swipe?.id) return;
+      const dx = event.clientX - swipe.x;
+      const dy = event.clientY - swipe.y;
+      const id = swipe.id;
+      swipe = null;
+      if (dx < -64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (navigator.vibrate) navigator.vibrate(12);
+        removeRow('set', id);
+      }
+    });
     $('workout-view')?.addEventListener('input', onInput);
     $('workout-view')?.addEventListener('change', onInput);
     $('workout-view')?.addEventListener('submit', onSubmit);
@@ -1878,6 +2148,18 @@
     });
   }
 
+  async function loadCatalog() {
+    if (catalog) return catalog;
+    try {
+      const response = await fetch('assets/exercises/catalog.json');
+      if (!response.ok) return null;
+      catalog = await response.json();
+      return catalog;
+    } catch (error) {
+      return null;
+    }
+  }
+
   async function readOptionalColumns(activeClient) {
     const api = activeClient.schema('family_api');
     const [sets, exercises, entries] = await Promise.all([
@@ -1932,6 +2214,9 @@
     wire();
     lang = savedLang();
     restoreLocal();
+    const cachedCatalog = await loadCatalog();
+    if (current !== token) return;
+    if (cachedCatalog && bundle) bundle = model().mergeCatalog(bundle, cachedCatalog);
     showError('');
     paint();
     if (!client) {
@@ -1995,6 +2280,9 @@
     bundle = model().overlayWorkoutPrefs(model().applyOps(server, outbox), localBefore, columnSupport);
     bundle.weighins = server.weighins;
     bundle.programs = server.programs;
+    const file = await loadCatalog();
+    if (current !== token) return;
+    if (file) bundle = model().mergeCatalog(bundle, file);
     persist();
     paint();
     await flush();
@@ -2010,6 +2298,9 @@
     progressId = null;
     focusEntryId = null;
     summaryId = null;
+    detailTab = 'log';
+    pickerPicks = [];
+    showCustom = false;
     picker = null;
     composer = null;
     pendingDelete = null;
@@ -2037,7 +2328,9 @@
     focusEntryId = options?.focusEntryId || null;
     summaryId = options?.summaryId || null;
     rest = options?.rest || null;
-    picker = null;
+    if (options?.catalog) bundle = model().mergeCatalog(bundle, options.catalog);
+    picker = options?.picker || null;
+    showCustom = Boolean(options?.showCustom);
     outbox = [];
     missing = false;
     const panel = document.querySelector('[data-tab-panel="workouts"]');

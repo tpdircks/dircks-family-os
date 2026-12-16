@@ -2,7 +2,9 @@
 
 The main gym photo (`eos.webp`) is an original image made for this project. It is not from a third-party library. That includes the 45-degree back extension and the Hammer Strength chest-supported row. The hip thrust photo is a barbell hip thrust on a flat bench. The lying leg curl photo is a plate-loaded machine.
 
-The start and end photos (`0.webp` and `1.webp`) come from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db). That collection is released under the [Unlicense](https://unlicense.org/), which is public domain. The logger shows those two frames only after Form steps is turned on.
+The start and end photos (`0.webp` and `1.webp`) already in the named exercise folders were copied earlier from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db). The exercise text in that project is public domain under the [Unlicense](https://unlicense.org/). The maintainer says the photos were inherited from an older scrape and should not be treated as public domain. This change does not copy any more of those photos.
+
+New movement stills live under `catalog/`. They are thumbnails from [wger.de](https://wger.de), licensed CC-BY-SA 4.0, CC-BY-SA 3.0, CC-BY 4.0, or CC0. `catalog-credits.json` names the file, the license, and the author. Videos stay on wger and are only linked. The catalog text for the other exercises is the Unlicense JSON from free-exercise-db, without its images.
 
 Each seeded exercise uses the closest matching photo pair (`0.jpg` and `1.jpg` in the source). The files here are resized WebP copies, about 640 pixels wide, so the site can keep them without hotlinking. `sources.json` records which source exercise each slug uses.
 

@@ -131,3 +131,31 @@ Not matched, on purpose:
 - Body measurements and progress photos (those stay on Physical Progress).
 - Gymverse's pencil rest editor. This logger uses plus or minus 15 seconds, which Gymverse's help pages do not describe.
 - Warmup, drop, and failure as set tags. Gymverse treats warm-up as its own block and does not document drop or failure tags. The tags are here because the logging screen needs them.
+
+## Side-by-side checklist
+
+A second pass on 16 December 2026 used the help article again, plus Reddit threads on swapping mid-workout, reordering, and building a workout while you train ([swap](https://www.reddit.com/r/GymverseByFitness22/comments/1pmj7nm/why_cant_you_swap_workouts_during_the_workout/), [order](https://www.reddit.com/r/GymverseByFitness22/comments/1mbdo3j/how_to_change_order_of_workout_exercises/), [add as you go](https://www.reddit.com/r/GymverseByFitness22/comments/1lg3fyr/is_there_a_way_to_create_a_workout_while_doing_it/)). In Gymverse you tap Exercises, then Customize, then drag to reorder or tap the swap arrows. You can also create an exercise with a name, equipment, and notes when the machine you want is not in the list.
+
+| Gymverse behavior | This logger |
+| --- | --- |
+| Ordered exercise list, tap one to log it | Matched. Add exercise sits at the top of the list. |
+| Weight and reps on the set, Did It / check | Matched. The two fields are the same width, with minus and plus under each. |
+| Previous performance on the set | Matched. Each set shows the previous session's value. |
+| Add or remove a set | Matched. Add set, Remove set, and swipe the row left. |
+| Warm-up as its own block | Partial. A Warmup tag on the set, plus Drop and Failure. |
+| Rest edited for that exercise and remembered | Matched. Plus or minus 15 on the exercise, and the same controls on the countdown. |
+| Rest stays visible and finishes with sound | Matched, plus vibration. No iOS lock-screen widget. |
+| Elapsed workout time | Matched on the sticky bar. |
+| Finish summary with volume, time, and records | Matched. |
+| Add an exercise during the workout | Matched. Search, muscle filter, equipment filter, recent and frequent first. |
+| Pick more than one exercise | Matched. Select rows, then Add selected. |
+| Create a custom exercise in that picker | Matched. Name, muscle, equipment, notes, https photo, https video, default rest. Saved to the account. |
+| Replace an exercise without leaving the workout | Matched. Replace exercise opens the same picker. |
+| Reorder exercises | Partial. Up and down buttons. Gymverse uses a drag handle. |
+| History of one exercise while it is open | Matched. The This exercise tab lists past sets and the 1RM chart. |
+| Movement demo | Partial. Two-frame loops where the licensed set has two stills, one still otherwise, and a wger video link when one exists. Not Gymverse's own multi-angle clips. |
+| Library of hundreds of exercises | Matched from public-domain names and instructions, with wger demos where the license is known. |
+| Muscle-group browser and search | Matched as chips, not a body map. |
+| Supersets and notes | Matched. |
+| Haptics | Partial. A short vibration on check, swipe-delete, and when rest ends. Gymverse's watch haptics are not here. |
+| Apple Watch, lock-screen widget, share card, badges, generated multi-week plan, deload, RIR | Not matched. |

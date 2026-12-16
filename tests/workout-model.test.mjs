@@ -430,3 +430,54 @@ test('the logger migration keeps old rows and leaves out the barbell back squat'
   }
   assert.equal(/'back-squat',/.test(sql), false);
 });
+
+test('catalog merge hides barbell back squat and keeps a demo on a new row', () => {
+  const bundle = demoBundle();
+  const merged = model.mergeCatalog(bundle, {
+    exercises: [
+      { slug: 'back-squat', name_en: 'Barbell back squat', muscle_group: 'quads', equipment: 'barbell', hidden: true, instructions_en: 'Hide this.' },
+      { slug: 'smith-machine-bench-press', name_en: 'Smith machine bench press', muscle_group: 'chest', equipment: 'machine', instructions_en: 'Lie down and press.', demo: ['assets/exercises/catalog/smith-machine-bench-press/0.webp'], credit: 'Images: CC-BY-SA 4.0, wger.de' }
+    ]
+  });
+  const hidden = merged.exercises.find((row) => row.slug === 'back-squat');
+  const smith = merged.exercises.find((row) => row.slug === 'smith-machine-bench-press');
+  assert.equal(hidden.is_archived, true);
+  assert.equal(smith.equipment, 'machine');
+  assert.equal(smith.demo_images[0].endsWith('0.webp'), true);
+  assert.equal(model.httpsUrl('http://example.com/a.jpg'), null);
+  assert.equal(model.httpsUrl('https://wger.de/media/clip.mp4'), 'https://wger.de/media/clip.mp4');
+  const ranked = model.filterExercises(merged.exercises, {
+    lang: 'en',
+    recent: ['bench'],
+    counts: new Map([['bench', 4]])
+  });
+  assert.equal(ranked[0].id, 'bench');
+  assert.equal(ranked.some((row) => row.slug === 'back-squat'), false);
+});
+
+test('the open catalog is large, licensed, and leaves the back squat hidden', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../assets/exercises/catalog.json', import.meta.url), 'utf8'));
+  const rows = catalog.exercises;
+  assert.ok(rows.length >= 400);
+  const hidden = rows.filter((row) => row.hidden).map((row) => row.name_en);
+  assert.ok(hidden.some((name) => /barbell (full |back )?squat/i.test(name)));
+  let demos = 0;
+  for (const row of rows) {
+    assert.ok(model.MUSCLE_ORDER.includes(row.muscle_group) || row.muscle_group === 'cardio');
+    assert.ok(model.EQUIPMENT.includes(row.equipment));
+    for (const frame of row.demo || []) {
+      assert.equal(frame.includes('free-exercise-db'), false);
+      assert.equal(existsSync(new URL(`../${frame}`, import.meta.url)), true, frame);
+      demos += 1;
+    }
+    if (row.video_url) assert.match(row.video_url, /^https:\/\//);
+  }
+  assert.ok(demos >= 100);
+  const sql = readFileSync(new URL('../supabase/019_exercise_library.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.equal(/delete\s+from\s+family_private\.workout_(sessions|sets|session_exercises)/i.test(sql), false);
+  assert.match(sql, /instructions_en/);
+  assert.match(sql, /video_url/);
+  assert.match(sql, /private\.family_is_owner\(\)/);
+  assert.match(sql, /where slug = 'back-squat'/);
+});

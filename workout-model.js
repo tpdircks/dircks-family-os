@@ -885,16 +885,127 @@
       }));
   }
 
+  function httpsUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    if (!/^https:\/\/\S+$/i.test(raw) || raw.length > 400) return null;
+    return raw;
+  }
+
+  const EQUIPMENT_RANK = { machine: 0, dumbbell: 1, cable: 2, barbell: 3, other: 4, bodyweight: 5 };
+
+  function exerciseUse(bundle) {
+    const recent = [];
+    const seen = new Set();
+    const counts = new Map();
+    const sessions = [...(bundle?.sessions || [])].sort((a, b) => String(b.performed_on || '').localeCompare(String(a.performed_on || ''))
+      || String(b.started_at || '').localeCompare(String(a.started_at || '')));
+    const byId = new Map(sessions.map((row) => [row.id, row]));
+    const entries = [...(bundle?.sessionExercises || [])].sort((a, b) => {
+      const left = byId.get(a.session_id);
+      const right = byId.get(b.session_id);
+      const stampA = `${left?.performed_on || ''}T${left?.started_at || ''}`;
+      const stampB = `${right?.performed_on || ''}T${right?.started_at || ''}`;
+      return stampB.localeCompare(stampA);
+    });
+    for (const entry of entries) {
+      if (!byId.has(entry.session_id)) continue;
+      counts.set(entry.exercise_id, (counts.get(entry.exercise_id) || 0) + 1);
+      if (!seen.has(entry.exercise_id)) {
+        seen.add(entry.exercise_id);
+        recent.push(entry.exercise_id);
+      }
+    }
+    return { recent, counts };
+  }
+
   function filterExercises(exercises, options) {
     const query = String(options?.query || '').trim().toLowerCase();
     const lang = options?.lang === 'pt' ? 'pt' : 'en';
+    const recentRank = new Map((options?.recent || []).map((id, index) => [id, index]));
+    const counts = options?.counts || new Map();
     return [...(exercises || [])].filter((row) => {
       if (row.is_archived && !options?.includeArchived) return false;
       if (options?.muscle && row.muscle_group !== options.muscle) return false;
       if (options?.equipment && row.equipment !== options.equipment) return false;
       if (!query) return true;
-      return `${row.name_en || ''} ${row.name_pt || ''}`.toLowerCase().includes(query);
-    }).sort((a, b) => nameOf(a, lang).localeCompare(nameOf(b, lang)));
+      return `${row.name_en || ''} ${row.name_pt || ''} ${row.instructions_en || ''}`.toLowerCase().includes(query);
+    }).sort((a, b) => {
+      const rank = (row) => {
+        const recent = recentRank.has(row.id) ? recentRank.get(row.id) : 1000;
+        const times = counts.get(row.id) || 0;
+        const equip = (EQUIPMENT_RANK[row.equipment] ?? 6) + (/smith/i.test(`${row.name_en || ''} ${row.slug || ''}`) ? -0.5 : 0);
+        return [recent, -times, equip, nameOf(row, lang)];
+      };
+      const left = rank(a);
+      const right = rank(b);
+      for (let index = 0; index < left.length; index += 1) {
+        if (left[index] < right[index]) return -1;
+        if (left[index] > right[index]) return 1;
+      }
+      return 0;
+    });
+  }
+
+  function mergeCatalog(bundle, catalog) {
+    const next = prepareBundle(bundle);
+    const list = Array.isArray(catalog) ? catalog : (catalog?.exercises || []);
+    const bySlug = new Map(next.exercises.filter((row) => row.slug).map((row) => [row.slug, row]));
+    for (const item of list) {
+      if (!item?.slug || !item.name_en) continue;
+      const existing = bySlug.get(item.slug);
+      if (existing) {
+        if (!existing.instructions_en && item.instructions_en) existing.instructions_en = item.instructions_en;
+        if (!existing.video_url && item.video_url) existing.video_url = httpsUrl(item.video_url);
+        if (item.hidden) existing.is_archived = true;
+        if (!existing.credit && item.credit) existing.credit = item.credit;
+        if (Array.isArray(item.demo) && item.demo.length) existing.demo_images = item.demo;
+        continue;
+      }
+      const row = {
+        id: `catalog:${item.slug}`,
+        slug: item.slug,
+        name_en: item.name_en,
+        name_pt: item.name_pt || item.name_en,
+        muscle_group: MUSCLE_ORDER.includes(item.muscle_group) ? item.muscle_group : 'core',
+        secondary_muscle: MUSCLE_ORDER.includes(item.secondary_muscle) ? item.secondary_muscle : null,
+        equipment: EQUIPMENT.includes(item.equipment) ? item.equipment : 'other',
+        is_custom: false,
+        is_archived: Boolean(item.hidden),
+        instructions_en: item.instructions_en || '',
+        video_url: httpsUrl(item.video_url),
+        image_url: null,
+        demo_images: Array.isArray(item.demo) && item.demo.length ? item.demo : null,
+        no_local_photo: !(Array.isArray(item.demo) && item.demo.length),
+        credit: item.credit || '',
+        from_catalog: true
+      };
+      // Existing slug folders already supply the demo. Catalog files are for new rows.
+      if (row.demo_images && row.demo_images.some((frame) => String(frame).includes(`/exercises/${row.slug}/`))) {
+        row.demo_images = null;
+      }
+      next.exercises.push(row);
+      bySlug.set(row.slug, row);
+    }
+    return next;
+  }
+
+  function catalogExerciseRow(exercise) {
+    return {
+      slug: exercise.slug || null,
+      name_en: exercise.name_en,
+      name_pt: exercise.name_pt || exercise.name_en,
+      muscle_group: exercise.muscle_group,
+      secondary_muscle: exercise.secondary_muscle || null,
+      equipment: exercise.equipment,
+      is_custom: false,
+      is_archived: Boolean(exercise.is_archived),
+      instructions_en: exercise.instructions_en || null,
+      instructions_pt: exercise.instructions_pt || null,
+      video_url: httpsUrl(exercise.video_url),
+      image_url: httpsUrl(exercise.image_url),
+      default_rest_seconds: exercise.default_rest_seconds == null ? null : num(exercise.default_rest_seconds)
+    };
   }
 
   function customExerciseDraft(input) {
@@ -904,8 +1015,16 @@
     if (name.length < 2 || name.length > 80) errors.push('name');
     if (!MUSCLE_ORDER.includes(input?.muscle)) errors.push('muscle');
     if (!EQUIPMENT.includes(input?.equipment)) errors.push('equipment');
+    const video = String(input?.video || '').trim();
+    const image = String(input?.image || '').trim();
+    if (video && !httpsUrl(video)) errors.push('video');
+    if (image && !httpsUrl(image)) errors.push('image');
+    const restRaw = String(input?.rest ?? '').trim();
+    const rest = restRaw === '' ? 90 : num(restRaw);
+    if (rest == null || rest < 0 || rest > 600) errors.push('rest');
     const nameEn = input?.lang === 'en' ? name : (other || name);
     const namePt = input?.lang === 'pt' ? name : (other || name);
+    const notes = String(input?.notes || '').trim().slice(0, 2000);
     return {
       errors,
       row: errors.length ? null : {
@@ -916,7 +1035,13 @@
         equipment: input.equipment,
         is_custom: true,
         is_archived: false,
-        slug: null
+        slug: null,
+        instructions_en: notes || null,
+        instructions_pt: null,
+        video_url: httpsUrl(video),
+        image_url: httpsUrl(image),
+        default_rest_seconds: rest,
+        demo_images: httpsUrl(image) ? [httpsUrl(image)] : null
       }
     };
   }
@@ -1231,6 +1356,20 @@
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
+    const provided = Array.isArray(exercise?.demo_images) ? exercise.demo_images.filter(Boolean) : [];
+    if (exercise?.no_local_photo && !provided.length) {
+      return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
+    }
+    if (provided.length) {
+      return {
+        kind: 'photo',
+        primary: provided[0],
+        alt: exercise.credit || '',
+        steps: provided.length > 1 ? provided.slice(0, 2) : null,
+        frames: provided.slice(0, 2),
+        fallback
+      };
+    }
     if (!exercise?.slug) {
       return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
     }
@@ -1325,7 +1464,11 @@
     latestWeighin,
     weekSnapshot,
     bodyweightSeries,
+    httpsUrl,
+    exerciseUse,
     filterExercises,
+    mergeCatalog,
+    catalogExerciseRow,
     customExerciseDraft,
     parseSetDraft,
     routineDraftRow,

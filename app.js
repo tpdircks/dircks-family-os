@@ -1,4 +1,4 @@
-/* Dircks Family OS. Financial content is fetched only after an approved session.
+/* Troy Dircks OS. Personal content is fetched only after an approved session.
  * Every personal table also has RLS policies in the SQL migration. */
 (() => {
   'use strict';
@@ -41,7 +41,7 @@
 
   /* Life OS tabs. Add one entry, one [data-tab-panel] section, and an optional
    * load/clear hook. See README.md. localStorage stores the tab id only. */
-  const ASSET_VERSION = '20261216b';
+  const ASSET_VERSION = '20261216c';
   const TAB_STORAGE_KEY = 'family-os-tab';
   const TABS = [
     { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
@@ -152,6 +152,9 @@
         panel.setAttribute('aria-labelledby', `tab-${tab.id}`);
       }
     }
+    document.querySelectorAll('[data-open-tab]').forEach((button) => {
+      button.setAttribute('aria-current', button.dataset.openTab === chosen ? 'page' : 'false');
+    });
   }
 
   function showTabFailure(tab) {
@@ -165,7 +168,7 @@
       panel.prepend(banner);
     }
     banner.classList.remove('is-hidden');
-    banner.textContent = 'This section could not be opened. The rest of your dashboard is still available.';
+    banner.textContent = 'This section could not be opened. The rest of your OS is still available.';
   }
 
   function clearTabFailure(tab) {
@@ -392,7 +395,7 @@
     if (!session) return null;
     const { data: { user }, error } = await client.auth.getUser();
     if (error || !user || !user.email || user.email.toLowerCase() !== config.allowedEmail.toLowerCase()) {
-      await secureSignOut(user ? 'This account is not approved for the family dashboard.' : '');
+      await secureSignOut(user ? 'This account is not approved for this OS.' : '');
       return null;
     }
     return { user, session };
@@ -729,7 +732,7 @@
     }
     if (event === 'SIGNED_IN' && !recoverySession) {
       if (session?.user?.email?.toLowerCase() !== config.allowedEmail.toLowerCase()) {
-        secureSignOut('This account is not approved for the family dashboard.');
+        secureSignOut('This account is not approved for this OS.');
         return;
       }
       cleanAuthHash();
@@ -760,7 +763,7 @@
       recoverySession = true;
     }
     if (!window.supabase || !config.supabaseUrl || !config.supabasePublishableKey || config.supabasePublishableKey.startsWith('REPLACE')) {
-      return setStatus('login-status', 'The dashboard is not connected to its private database yet. The site owner needs to finish the Supabase configuration.');
+      return setStatus('login-status', 'This OS is not connected to its private database yet. The site owner needs to finish the Supabase configuration.');
     }
     client = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', storage: window.localStorage }
@@ -782,6 +785,11 @@
     });
   }
 
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-open-tab]');
+    if (!button || button.closest('[data-tablist]')) return;
+    activateTab(button.dataset.openTab, { user: true });
+  });
   $('login-form').addEventListener('submit', signIn);
   $('set-password-view').addEventListener('submit', saveNewPassword);
   $('recovery-button').addEventListener('click', requestRecovery);

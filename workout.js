@@ -807,7 +807,6 @@
       chip.setAttribute('aria-pressed', kind === key ? 'true' : 'false');
       kinds.append(chip);
     }
-    meta.append(kinds);
     const rpe = el('input', 'wo-rpe');
     rpe.inputMode = 'decimal';
     rpe.placeholder = t('rpe');
@@ -816,7 +815,7 @@
     rpe.dataset.field = 'rpe';
     rpe.dataset.id = set.id;
     rpe.setAttribute('aria-label', t('rpe'));
-    meta.append(rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
+    meta.append(rpe, kinds, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
     if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
     row.append(meta);
     return row;

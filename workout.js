@@ -5,6 +5,7 @@
 
   const model = () => window.FamilyOSWorkoutModel;
   const LANG_KEY = 'family-os-plan-lang';
+  const SOUND_KEY = 'family-os-rest-sound';
   const UI = {
     title: { en: 'Workouts.', pt: 'Treinos.' },
     lead: { en: 'Log sets at the gym. The plan, the last session, and the next target stay on this phone.', pt: 'Registre as séries na academia. O plano, a última sessão e a meta de hoje ficam neste telefone.' },
@@ -18,6 +19,21 @@
     rest: { en: 'Rest', pt: 'Descanso' },
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
     skip: { en: 'Skip', pt: 'Pular' },
+    mute: { en: 'Mute', pt: 'Silenciar' },
+    unmute: { en: 'Sound', pt: 'Som' },
+    plates: { en: 'Plates', pt: 'Anilhas' },
+    perSide: { en: 'Per side', pt: 'Por lado' },
+    tooLight: { en: 'That is under the starting weight.', pt: 'Isso fica abaixo do peso inicial.' },
+    noWeight: { en: 'Enter a weight to see the plates.', pt: 'Coloque a carga para ver as anilhas.' },
+    leftOver: { en: 'does not match a plate', pt: 'não fecha em uma anilha' },
+    closePlates: { en: 'Close', pt: 'Fechar' },
+    superset: { en: 'Superset', pt: 'Supersérie' },
+    supersetNext: { en: 'Superset with next', pt: 'Supersérie com o próximo' },
+    ungroup: { en: 'Ungroup', pt: 'Desfazer grupo' },
+    barWord: { en: 'Bar', pt: 'Barra' },
+    smithBar: { en: 'Smith bar', pt: 'Barra do Smith' },
+    sledWord: { en: 'Sled', pt: 'Carrinho' },
+    machineWord: { en: 'Machine', pt: 'Máquina' },
     addExercise: { en: 'Add exercise', pt: 'Adicionar exercício' },
     addSet: { en: 'Add set', pt: 'Adicionar série' },
     addFinisher: { en: 'Add today\'s core', pt: 'Adicionar o core de hoje' },
@@ -154,6 +170,8 @@
   let tickTimer = null;
   let flushing = null;
   let audioCtx = null;
+  let wakeLock = null;
+  let plateSetId = null;
   let prFlash = '';
 
   function $(id) { return document.getElementById(id); }
@@ -286,13 +304,17 @@
       delete row.paused_seconds;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
       if (!error) showError(t('pauseColumn'));
-    } else if (error && op.table === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|schema cache/i.test(message)) {
+    } else if (error && op.table === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|schema cache/i.test(message)) {
       delete row.photo_path;
       delete row.cue_en;
       delete row.cue_pt;
       delete row.setup_note;
+      delete row.bar_kg;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
       if (!error) showError(t('photoColumn'));
+    } else if (error && /superset_key|schema cache/i.test(message) && (op.table === 'workout_session_exercises' || op.table === 'workout_routine_items')) {
+      delete row.superset_key;
+      ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
     }
     return error;
   }
@@ -411,29 +433,60 @@
     flushTimer = null;
   }
 
+  function soundOn() {
+    try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch (error) { return true; }
+  }
+
   function primeAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     if (!audioCtx) audioCtx = new Ctx();
     if (audioCtx.state === 'suspended') audioCtx.resume();
+    try {
+      const buffer = audioCtx.createBuffer(1, 1, 22050);
+      const source = audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audioCtx.destination);
+      source.start();
+    } catch (error) { /* a silent buffer is only a warmup */ }
+  }
+
+  function tone(when, frequency, length) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(frequency, when);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(0.22, when + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(when);
+    osc.stop(when + length + 0.02);
   }
 
   function beep() {
     primeAudio();
-    if (navigator.vibrate) navigator.vibrate([200, 90, 200]);
-    if (!audioCtx) return;
+    if (navigator.vibrate) navigator.vibrate([220, 80, 220, 80, 320]);
+    if (!audioCtx || !soundOn()) return;
     const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.48);
+    tone(now, 880, 0.28);
+    tone(now + 0.34, 1175, 0.42);
+  }
+
+  async function syncWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    const want = Boolean(active()) && document.visibilityState === 'visible';
+    try {
+      if (want && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!want && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch (error) { /* the screen may still sleep on this phone */ }
   }
 
   function holdRest() {
@@ -483,6 +536,12 @@
 
   function shiftRest(delta) {
     if (!rest) return;
+    if (rest.frozen != null) {
+      rest.frozen = Math.max(0, rest.frozen + delta);
+      rest.fired = false;
+      paintRest();
+      return;
+    }
     rest.deadline = Math.max(Date.now(), rest.deadline + delta * 1000);
     rest.fired = false;
     paintRest();
@@ -500,6 +559,22 @@
     };
     primeAudio();
     paintRest();
+  }
+
+  function focusEntry(id) {
+    const card = document.querySelector(`[data-entry="${id}"]`);
+    if (!card) return;
+    card.classList.add('is-next-up');
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => card.classList.remove('is-next-up'), 1600);
+  }
+
+  function barName(exercise) {
+    const slug = exercise?.slug || '';
+    if (slug === 'smith-machine-squat') return t('smithBar');
+    if (slug === 'leg-press-45') return t('sledWord');
+    if (slug.startsWith('hammer-') || slug === 'booty-builder-hip-thrust') return t('machineWord');
+    return t('barWord');
   }
 
   function chartSvg(points, read, format, aria) {
@@ -581,6 +656,11 @@
       lang
     });
     const card = el('article', 'card wo-card');
+    card.dataset.entry = entry.id;
+    const group = model().supersetKey(entry)
+      ? model().sessionExercisesFor(bundle, session.id).filter((row) => model().supersetKey(row) === model().supersetKey(entry))
+      : [];
+    if (group.length > 1) card.classList.add('is-superset');
     if (live && exercise) card.append(photoBlock(exercise, 'hero'));
     const head = el('div', 'wo-card-head');
     if (!live && exercise) head.append(photoBlock(exercise, 'thumb'));
@@ -591,6 +671,11 @@
     if (live) {
       const tools = el('div', 'wo-card-tools');
       tools.append(actionButton('button secondary wo-swap', t('swap'), 'open-swap', { id: entry.id }));
+      const ordered = model().sessionExercisesFor(bundle, session.id);
+      const index = ordered.findIndex((row) => row.id === entry.id);
+      const next = ordered[index + 1];
+      if (model().supersetKey(entry)) tools.append(actionButton('button secondary wo-swap', t('ungroup'), 'unlink-session', { id: entry.id }));
+      else if (next) tools.append(actionButton('button secondary wo-swap', t('supersetNext'), 'link-session', { id: entry.id }));
       if (exercise?.is_custom) tools.append(actionButton('button secondary wo-swap', t('editExercise'), 'edit-exercise', { id: exercise.id }));
       head.append(tools);
     }
@@ -598,6 +683,10 @@
     const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt') || (exercise ? model().textOf(exercise, lang, 'cue_en', 'cue_pt') : '');
     if (cue) card.append(el('p', 'small muted', cue));
     if (exercise?.setup_note) card.append(el('p', 'small muted', `${t('setup')}: ${exercise.setup_note}`));
+    if (group.length > 1) {
+      const place = group.findIndex((row) => row.id === entry.id) + 1;
+      card.append(el('p', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
+    }
     card.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit)));
     if (live) card.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit)));
     sets.forEach((set, index) => card.append(setRow(set, entry, exercise, index, prs.has(set.id))));
@@ -703,14 +792,57 @@
     return img;
   }
 
-  function planLine(exercise, detail) {
+  function planLine(exercise, detail, item) {
     const line = el('li');
+    if (item?.superset_key) line.classList.add('is-superset');
     if (exercise) line.append(photoBlock(exercise, 'thumb'));
     const copy = el('div', 'wo-plan-copy');
     copy.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : ''));
     if (detail) copy.append(el('span', '', detail));
+    if (item?.superset_key) copy.append(el('span', 'wo-ss', t('superset')));
     line.append(copy);
+    if (item) {
+      const items = model().itemsFor(bundle, item.routine_id);
+      const index = items.findIndex((row) => row.id === item.id);
+      const next = items[index + 1];
+      if (item.superset_key) line.append(actionButton('text-button', t('ungroup'), 'unlink-plan', { id: item.id }));
+      else if (next) line.append(actionButton('text-button', t('supersetNext'), 'link-plan', { id: item.id }));
+    }
     return line;
+  }
+
+  function paintPlates() {
+    if (!plateSetId) return null;
+    const set = (bundle.sets || []).find((row) => row.id === plateSetId);
+    const entry = set ? (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id) : null;
+    const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+    if (!set || !exercise) return null;
+    const sheet = el('section', 'wo-plate-sheet');
+    sheet.append(el('h2', '', t('plates')));
+    sheet.append(el('p', 'muted', model().nameOf(exercise, lang)));
+    const barKg = model().barKgFor(exercise);
+    const math = model().platesForWeight(set.weight_kg, barKg, lang);
+    const field = el('label', 'wo-plate-bar');
+    field.append(el('span', '', barName(exercise)));
+    const input = el('input');
+    input.inputMode = 'decimal';
+    input.value = model().formatNumber(math.bar);
+    input.dataset.field = 'bar-weight';
+    input.dataset.id = exercise.id;
+    field.append(input, el('em', '', math.unit));
+    sheet.append(field);
+    if (set.weight_kg == null) sheet.append(el('p', '', t('noWeight')));
+    else if (math.short) sheet.append(el('p', '', t('tooLight')));
+    else {
+      sheet.append(el('p', 'wo-plate-side', `${t('perSide')}: ${model().formatNumber(math.perSide)} ${math.unit}`));
+      const list = el('ul', 'wo-plate-list');
+      if (!math.plates.length) list.append(el('li', '', '0'));
+      for (const plate of math.plates) list.append(el('li', '', `${plate.count} × ${model().formatNumber(plate.plate)}`));
+      sheet.append(list);
+      if (math.remainder) sheet.append(el('p', 'small muted', `${model().formatNumber(math.remainder)} ${math.unit} ${t('leftOver')}`));
+    }
+    sheet.append(actionButton('button secondary wo-go', t('closePlates'), 'close-plates'));
+    return sheet;
   }
 
   function actionButton(className, label, act, data) {
@@ -765,6 +897,7 @@
     rpe.dataset.id = set.id;
     rpe.setAttribute('aria-label', t('rpe'));
     meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
+    if (model().isPlateLoaded(exercise)) meta.append(actionButton('button secondary wo-plates-open', t('plates'), 'open-plates', { id: set.id }));
     if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
     row.append(meta);
     return row;
@@ -802,6 +935,8 @@
     }
     const day = today();
     const check = (bundle.absChecks || []).find((row) => row.checked_on === day);
+    const plates = paintPlates();
+    if (plates) root.append(plates);
     root.append(actionButton(`wo-abs-button${check?.done ? ' is-on' : ''}`, check?.done ? t('absOn') : t('absOff'), 'abs'));
     root.append(exerciseBlocks(session, true));
     root.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
@@ -857,7 +992,7 @@
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
       const detail = model().formatPrescription(item, lang);
       const cue = model().textOf(item, lang, 'cue_en', 'cue_pt');
-      list.append(planLine(exercise, cue ? `${detail}. ${cue}` : detail));
+      list.append(planLine(exercise, cue ? `${detail}. ${cue}` : detail, item));
     }
     card.append(list);
     card.append(actionButton('button primary wo-go', t('start'), 'start', { id: routine.id }));
@@ -1281,6 +1416,9 @@
     if ($('workout-leave')) $('workout-leave').textContent = t('leave');
     if ($('workout-open')) $('workout-open').textContent = t('backToWorkout');
     if ($('workout-rest-skip')) $('workout-rest-skip').textContent = t('skip');
+    if ($('workout-rest-minus')) $('workout-rest-minus').textContent = '-15s';
+    if ($('workout-rest-plus')) $('workout-rest-plus').textContent = '+15s';
+    if ($('workout-rest-mute')) $('workout-rest-mute').textContent = soundOn() ? t('mute') : t('unmute');
     for (const [id, value] of [['workout-lang-pt', 'pt'], ['workout-lang-en', 'en']]) {
       const button = $(id);
       if (!button) continue;
@@ -1347,6 +1485,7 @@
     }[viewName]()));
     if (!focused) window.scrollTo(0, y);
     ensureTicks();
+    syncWakeLock();
   }
 
   function showView(name) {
@@ -1354,6 +1493,7 @@
     picker = null;
     swap = null;
     editor = null;
+    plateSetId = null;
     if (name !== 'history') historyId = null;
     pendingDelete = null;
     persist();
@@ -1535,9 +1675,15 @@
     const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
-    if (done && session?.status === 'active') armRest(entry);
+    let move = null;
+    if (done && session?.status === 'active') {
+      move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
+      if (move.rest) armRest(entry);
+      else rest = null;
+    }
     if (done && navigator.vibrate) navigator.vibrate(12);
     mutate([upsertOp('workout_sets', { ...set, is_done: done, completed_at: done ? nowIso() : null })]);
+    if (move && !move.rest && move.nextId) focusEntry(move.nextId);
     if (done && model().prSetIds(bundle).has(id)) {
       prFlash = t('newPr');
       setSync(syncLabel);
@@ -1750,6 +1896,17 @@
       return;
     }
     if (act === 'set-done') toggleDone(id);
+    else if (act === 'open-plates') {
+      plateSetId = id;
+      paint();
+      document.querySelector('.wo-plate-sheet')?.scrollIntoView({ block: 'center' });
+    } else if (act === 'close-plates') {
+      plateSetId = null;
+      paint();
+    } else if (act === 'link-session') linkNeighbor('session', id);
+    else if (act === 'unlink-session') unlinkGroup('session', id);
+    else if (act === 'link-plan') linkNeighbor('plan', id);
+    else if (act === 'unlink-plan') unlinkGroup('plan', id);
     else if (act === 'set-warm') {
       const set = bundle.sets.find((row) => row.id === id);
       if (set) mutate([upsertOp('workout_sets', { ...set, is_warmup: !set.is_warmup })]);
@@ -1882,6 +2039,7 @@
       composer.name = event.target.value;
       return;
     }
+    if (field === 'bar-weight') commitBar(event.target.dataset.id, event.target.value);
     if (field === 'weight' || field === 'reps' || field === 'rpe') commitSet(event.target.dataset.id, { [field]: event.target.value });
     if (field === 'session-note' || field === 'entry-note') {
       const table = field === 'session-note' ? 'workout_sessions' : 'workout_session_exercises';
@@ -1894,6 +2052,43 @@
     if (!form) return;
     event.preventDefault();
     saveCustom(form).catch(() => setSync(t('syncFail')));
+  }
+
+  function commitBar(exerciseId, value) {
+    const exercise = model().exerciseMap(bundle).get(exerciseId);
+    if (!exercise) return;
+    const kg = model().weightToKg(value, lang);
+    if (kg == null || kg < 0 || kg > 200) return;
+    if (model().barKgFor(exercise) === kg && exercise.bar_kg != null) return;
+    mutate([upsertOp('workout_exercises', { ...exercise, bar_kg: kg })]);
+  }
+
+  function linkNeighbor(kind, id) {
+    const rows = kind === 'plan'
+      ? model().itemsFor(bundle, (bundle.routineItems || []).find((row) => row.id === id)?.routine_id)
+      : model().sessionExercisesFor(bundle, (bundle.sessionExercises || []).find((row) => row.id === id)?.session_id);
+    const index = rows.findIndex((row) => row.id === id);
+    const next = rows[index + 1];
+    if (!next) return;
+    const linked = model().linkSuperset(rows, [id, next.id]);
+    if (linked.error) return;
+    const table = kind === 'plan' ? 'workout_routine_items' : 'workout_session_exercises';
+    const changed = linked.rows.filter((row) => {
+      const before = rows.find((item) => item.id === row.id);
+      return before && before.superset_key !== row.superset_key;
+    });
+    if (changed.length) mutate(changed.map((row) => upsertOp(table, row)));
+  }
+
+  function unlinkGroup(kind, id) {
+    const source = kind === 'plan' ? (bundle.routineItems || []) : (bundle.sessionExercises || []);
+    const next = model().clearSuperset(source, id);
+    const table = kind === 'plan' ? 'workout_routine_items' : 'workout_session_exercises';
+    const changed = next.filter((row) => {
+      const before = source.find((item) => item.id === row.id);
+      return before && before.superset_key !== row.superset_key;
+    });
+    if (changed.length) mutate(changed.map((row) => upsertOp(table, row)));
   }
 
   function applySwap(makeDefault) {
@@ -1962,9 +2157,14 @@
       pendingDelete = { id: session.id, kind: 'session' };
       paint();
     });
-    $('workout-rest-minus')?.addEventListener('click', () => shiftRest(-30));
-    $('workout-rest-plus')?.addEventListener('click', () => shiftRest(30));
+    $('workout-rest-minus')?.addEventListener('click', () => shiftRest(-15));
+    $('workout-rest-plus')?.addEventListener('click', () => shiftRest(15));
     $('workout-rest-skip')?.addEventListener('click', () => { rest = null; paintRest(); });
+    $('workout-rest-mute')?.addEventListener('click', () => {
+      try { localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on'); } catch (error) { /* storage off */ }
+      primeAudio();
+      if ($('workout-rest-mute')) $('workout-rest-mute').textContent = soundOn() ? t('mute') : t('unmute');
+    });
     window.addEventListener('online', () => flush());
     window.addEventListener('family-os-lang', (event) => {
       const next = event.detail === 'pt' ? 'pt' : 'en';
@@ -1973,6 +2173,7 @@
       paint();
     });
     document.addEventListener('visibilitychange', () => {
+      syncWakeLock();
       if (!document.hidden) return;
       captureActiveField();
       persist();
@@ -1991,8 +2192,12 @@
       const fallback = columns.split(',').filter((column) => !/paused_/.test(column)).join(',');
       ({ data, error } = await api.from(name).select(fallback));
     }
-    if (error && name === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
-      const fallback = columns.split(',').filter((column) => !/photo_path|cue_en|cue_pt|setup_note/.test(column)).join(',');
+    if (error && name === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      const fallback = columns.split(',').filter((column) => !/photo_path|cue_en|cue_pt|setup_note|bar_kg/.test(column)).join(',');
+      ({ data, error } = await api.from(name).select(fallback));
+    }
+    if (error && /superset_key|schema cache/i.test(`${error.message || ''} ${error.details || ''}`) && (name === 'workout_session_exercises' || name === 'workout_routine_items')) {
+      const fallback = columns.split(',').filter((column) => !/superset_key/.test(column)).join(',');
       ({ data, error } = await api.from(name).select(fallback));
     }
     if (error) return { rows: [], state: model().viewState(error), error };
@@ -2003,11 +2208,11 @@
     const api = activeClient.schema('family_api');
     const specs = {
       programs: ['workout_programs', 'id,slug,name_en,name_pt,summary_en,summary_pt,days_per_week,cardio_en,cardio_pt,is_active,created_at'],
-      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at,photo_path,cue_en,cue_pt,setup_note'],
+      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at,photo_path,cue_en,cue_pt,setup_note,bar_kg'],
       routines: ['workout_routines', 'id,program_id,slug,kind,day_index,rotation_index,name_en,name_pt,notes_en,notes_pt,sort_order,is_archived,created_at'],
-      routineItems: ['workout_routine_items', 'id,routine_id,exercise_id,sort_order,target_sets,rep_min,rep_max,rest_seconds,count_unit,cue_en,cue_pt'],
+      routineItems: ['workout_routine_items', 'id,routine_id,exercise_id,sort_order,target_sets,rep_min,rep_max,rest_seconds,count_unit,cue_en,cue_pt,superset_key'],
       sessions: ['workout_sessions', 'id,routine_id,title,started_at,ended_at,notes,status,performed_on,did_cardio,created_at,updated_at,paused_at,paused_seconds'],
-      sessionExercises: ['workout_session_exercises', 'id,session_id,exercise_id,sort_order,notes,rest_seconds,count_unit,cue_en,cue_pt'],
+      sessionExercises: ['workout_session_exercises', 'id,session_id,exercise_id,sort_order,notes,rest_seconds,count_unit,cue_en,cue_pt,superset_key'],
       sets: ['workout_sets', 'id,session_exercise_id,set_index,weight_kg,reps,rpe,is_warmup,is_done,completed_at'],
       absChecks: ['workout_abs_checks', 'id,checked_on,done,note,updated_at'],
       weighins: ['health_weighins', 'id,measured_on,time_of_day,weight_kg,source,note,created_at']
@@ -2089,7 +2294,12 @@
     picker = null;
     swap = null;
     editor = null;
+    plateSetId = null;
     pendingPhoto = null;
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
     composer = null;
     pendingDelete = null;
     prFlash = '';

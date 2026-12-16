@@ -451,6 +451,47 @@ test('swap stays on Murray equipment and keeps logged sets', () => {
   assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
 });
 
+test('plates per side and supersets follow the gym rules', () => {
+  const bar = { slug: 'barbell-row', equipment: 'barbell', bar_kg: null };
+  assert.equal(model.isPlateLoaded(bar), true);
+  assert.equal(model.isPlateLoaded({ slug: 'leg-press', equipment: 'machine' }), false);
+  assert.equal(model.isPlateLoaded({ slug: 'smith-machine-squat', equipment: 'machine' }), true);
+  const loaded = model.platesForWeight(model.weightToKg(185, 'en'), model.defaultBarKg(bar), 'en');
+  assert.equal(loaded.bar, 45);
+  assert.deepEqual(loaded.plates, [{ plate: 45, count: 1 }, { plate: 25, count: 1 }]);
+  assert.equal(loaded.remainder, 0);
+  const smith = model.platesForWeight(model.weightToKg(135, 'en'), model.defaultBarKg({ slug: 'smith-machine-squat', equipment: 'machine' }), 'en');
+  assert.equal(smith.bar, 25);
+  assert.deepEqual(smith.plates, [{ plate: 45, count: 1 }, { plate: 10, count: 1 }]);
+  const metric = model.platesForWeight(100, 20, 'pt');
+  assert.equal(metric.unit, 'kg');
+  assert.deepEqual(metric.plates, [{ plate: 25, count: 1 }, { plate: 15, count: 1 }]);
+  const light = model.platesForWeight(model.weightToKg(25, 'en'), model.defaultBarKg(bar), 'en');
+  assert.equal(light.short, true);
+
+  const rows = [
+    { id: 'a', sort_order: 0, superset_key: null },
+    { id: 'b', sort_order: 1, superset_key: null },
+    { id: 'c', sort_order: 2, superset_key: null },
+    { id: 'd', sort_order: 3, superset_key: null }
+  ];
+  const linked = model.linkSuperset(rows, ['a', 'b']);
+  assert.equal(linked.error, null);
+  const three = model.linkSuperset(linked.rows, ['b', 'c']);
+  assert.equal(three.error, null);
+  assert.equal(three.rows.filter((row) => row.superset_key).length, 3);
+  assert.equal(model.linkSuperset(three.rows, ['c', 'd']).error, 'size');
+  assert.deepEqual(model.restAfterSet(three.rows, 'a'), { rest: false, nextId: 'b', position: 1, size: 3 });
+  assert.equal(model.restAfterSet(three.rows, 'c').rest, true);
+  assert.equal(model.clearSuperset(three.rows, 'a').every((row) => !row.superset_key), true);
+
+  const sql = readFileSync(new URL('../supabase/020_workout_phone_tools.sql', import.meta.url), 'utf8');
+  assert.equal(model.copyHasDash(sql), false);
+  assert.match(sql, /superset_key/);
+  assert.match(sql, /bar_kg/);
+  assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
+});
+
 test('coach copy and the migration omit personal stats and em dashes', () => {
   for (const lang of ['en', 'pt']) {
     for (const text of Object.values(model.COACH[lang])) assert.equal(model.copyHasDash(text), false);

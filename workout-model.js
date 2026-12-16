@@ -273,7 +273,8 @@
         photo_path: row.photo_path || null,
         cue_en: row.cue_en || null,
         cue_pt: row.cue_pt || null,
-        setup_note: row.setup_note || null
+        setup_note: row.setup_note || null,
+        bar_kg: row.bar_kg == null || row.bar_kg === '' ? null : num(row.bar_kg)
       })),
       routines: (source.routines || []).map((row) => ({
         ...row,
@@ -289,7 +290,8 @@
         rep_min: num(row.rep_min),
         rep_max: num(row.rep_max),
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps'
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        superset_key: row.superset_key || null
       })),
       sessions: (source.sessions || []).map((row) => ({
         ...row,
@@ -302,7 +304,8 @@
         ...row,
         sort_order: num(row.sort_order) || 0,
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps'
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        superset_key: row.superset_key || null
       })),
       sets: (source.sets || []).map(normalizeSet),
       absChecks: (source.absChecks || []).map((row) => ({ ...row, done: flag(row.done) })),
@@ -1043,7 +1046,8 @@
         rest_seconds: item.rest_seconds || 90,
         count_unit: item.count_unit || 'reps',
         cue_en: item.cue_en || '',
-        cue_pt: item.cue_pt || ''
+        cue_pt: item.cue_pt || '',
+        superset_key: item.superset_key || null
       });
       const suggestion = suggestNext({
         lastSets: lastWorkingSets(bundle, item.exercise_id, sessionId),
@@ -1366,7 +1370,8 @@
         rest_seconds: entry.rest_seconds || 90,
         count_unit: entry.count_unit || 'reps',
         cue_en: nextExercise.cue_en || '',
-        cue_pt: nextExercise.cue_pt || ''
+        cue_pt: nextExercise.cue_pt || '',
+        superset_key: entry.superset_key || null
       };
       ops.push({ kind: 'upsert', table: 'workout_session_exercises', rowId: created.id, row: created, at });
       addSets(created.id);
@@ -1403,6 +1408,109 @@
       return { kind: 'photo', primary: `${base}/eos.webp`, alt, steps, frames: steps, fallback };
     }
     return { kind: 'photo', primary: steps[0], alt: '', steps, frames: steps, fallback };
+  }
+
+  const PLATE_LB = [45, 35, 25, 10, 5, 2.5];
+  const PLATE_KG = [25, 20, 15, 10, 5, 2.5, 1.25];
+  const PLATE_SLUGS = new Set([
+    'leg-press-45',
+    'hammer-chest-supported-row',
+    'hammer-shoulder-press',
+    'smith-machine-squat',
+    'booty-builder-hip-thrust'
+  ]);
+
+  function isPlateLoaded(exercise) {
+    if (!exercise) return false;
+    if (exercise.equipment === 'barbell') return true;
+    return PLATE_SLUGS.has(exercise.slug);
+  }
+
+  function defaultBarKg(exercise) {
+    const slug = exercise?.slug;
+    if (slug === 'smith-machine-squat') return round2(25 * LB_TO_KG);
+    if (slug === 'leg-press-45' || slug === 'hammer-chest-supported-row' || slug === 'hammer-shoulder-press' || slug === 'booty-builder-hip-thrust') return 0;
+    if (exercise?.equipment === 'barbell') return round2(45 * LB_TO_KG);
+    return 0;
+  }
+
+  function barKgFor(exercise) {
+    const saved = num(exercise?.bar_kg);
+    if (saved != null) return saved;
+    return defaultBarKg(exercise);
+  }
+
+  function platesForWeight(targetKg, barKg, lang) {
+    const metric = lang === 'pt';
+    const plates = metric ? PLATE_KG : PLATE_LB;
+    const target = displayWeight(targetKg, lang);
+    const bar = displayWeight(barKg, lang) || 0;
+    if (target == null) return { unit: metric ? 'kg' : 'lb', bar, target: null, perSide: null, plates: [], remainder: 0, short: false };
+    const perSide = (target - bar) / 2;
+    if (perSide < -0.05) return { unit: metric ? 'kg' : 'lb', bar, target, perSide, plates: [], remainder: 0, short: true };
+    let left = Math.max(0, perSide);
+    const used = [];
+    for (const plate of plates) {
+      let count = 0;
+      while (left + 0.049 >= plate) {
+        count += 1;
+        left -= plate;
+      }
+      if (count) used.push({ plate, count });
+    }
+    const remainder = Math.round(Math.max(0, left) * 100) / 100;
+    return {
+      unit: metric ? 'kg' : 'lb',
+      bar,
+      target,
+      perSide: Math.round(perSide * 100) / 100,
+      plates: used,
+      remainder: remainder > 0.049 ? remainder : 0,
+      short: false
+    };
+  }
+
+  function supersetKey(row) {
+    const key = String(row?.superset_key || '').trim();
+    return key || null;
+  }
+
+  function linkSuperset(rows, ids) {
+    const unique = [...new Set(ids || [])].filter(Boolean);
+    if (unique.length < 2 || unique.length > 3) return { error: 'size', rows: rows || [], key: null };
+    const byId = new Map((rows || []).map((row) => [row.id, row]));
+    if (unique.some((id) => !byId.has(id))) return { error: 'missing', rows: rows || [], key: null };
+    const existing = unique.map((id) => supersetKey(byId.get(id))).find(Boolean) || null;
+    const key = existing || `ss-${String(unique[0]).slice(0, 8)}`;
+    const members = new Set(unique);
+    for (const row of rows || []) {
+      if (supersetKey(row) === key) members.add(row.id);
+    }
+    if (members.size > 3) return { error: 'size', rows: rows || [], key: null };
+    return {
+      error: null,
+      key,
+      rows: (rows || []).map((row) => (members.has(row.id) ? { ...row, superset_key: key } : row))
+    };
+  }
+
+  function clearSuperset(rows, id) {
+    const current = (rows || []).find((row) => row.id === id);
+    const key = supersetKey(current);
+    if (!key) return rows || [];
+    return (rows || []).map((row) => (supersetKey(row) === key ? { ...row, superset_key: null } : row));
+  }
+
+  function restAfterSet(entries, entryId) {
+    const list = [...(entries || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const entry = list.find((row) => row.id === entryId);
+    if (!entry) return { rest: false, nextId: null, position: 0, size: 0 };
+    const key = supersetKey(entry);
+    if (!key) return { rest: true, nextId: null, position: 1, size: 1 };
+    const group = list.filter((row) => supersetKey(row) === key);
+    const index = group.findIndex((row) => row.id === entryId);
+    if (index < 0 || index === group.length - 1) return { rest: true, nextId: null, position: index + 1, size: group.length };
+    return { rest: false, nextId: group[index + 1].id, position: index + 1, size: group.length };
   }
 
   return {
@@ -1502,6 +1610,14 @@
     copyHasDash,
     exerciseImage,
     swapAlternates,
-    swapSessionOps
+    swapSessionOps,
+    isPlateLoaded,
+    defaultBarKg,
+    barKgFor,
+    platesForWeight,
+    linkSuperset,
+    clearSuperset,
+    restAfterSet,
+    supersetKey
   };
 });

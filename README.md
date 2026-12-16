@@ -62,6 +62,8 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/019_workout_swap_photos.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `photo_path`, `cue_en`, `cue_pt`, and `setup_note` on exercises, and it creates a private Storage bucket named `workout-photos`. Only the signed-in family owner can read or write those files. The site loads them with signed URLs. It does not delete logged sessions or sets, and it does not put photos in this repository.
 
+`supabase/020_workout_phone_tools.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `bar_kg` on exercises for the plate calculator, and `superset_key` on plan items and session exercises. It does not delete logged sessions or sets. Until it is applied, plates still use the default bar or sled weight on this phone, and a superset stays on this phone only.
+
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 
 Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.

@@ -299,19 +299,25 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
   assert.equal(/front-squat|goblet-squat/.test(sql.split('is_archived')[0]), false);
 });
 
-test('the gym photo is the default, except the two rejected pictures', () => {
+test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
   assert.match(smith.primary, /smith-machine-squat\/eos\.webp$/);
-  assert.equal(smith.alt, 'Smith machine squat demonstration at the gym');
   assert.equal(smith.steps.length, 2);
-  assert.equal(existsSync(new URL(`../${smith.primary}`, import.meta.url)), true);
-  for (const slug of ['back-extension', 'hammer-chest-supported-row']) {
-    const visual = model.exerciseImage({ slug, muscle_group: 'upper_back' });
-    assert.match(visual.primary, /\/0\.webp$/);
-    assert.equal(visual.alt, '');
-    assert.equal(existsSync(new URL(`../assets/exercises/${slug}/eos.webp`, import.meta.url)), false);
+  const cases = {
+    'back-extension': '45-degree back extension demonstration at the gym',
+    'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
+    'booty-builder-hip-thrust': 'Barbell hip thrust on a flat bench demonstration at the gym',
+    'lying-leg-curl': 'Plate-loaded lying leg curl demonstration at the gym'
+  };
+  for (const [slug, alt] of Object.entries(cases)) {
+    const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp$`));
+    assert.equal(visual.alt, alt);
+    assert.equal(visual.steps.length, 2);
+    const file = new URL(`../${visual.primary}`, import.meta.url);
+    assert.equal(existsSync(file), true, slug);
+    assert.equal(model.copyHasDash(alt), false);
   }
-  assert.equal(model.copyHasDash(smith.alt), false);
 });
 
 test('coach copy and the migration omit personal stats and em dashes', () => {

@@ -768,11 +768,17 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .wo-routine { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
 .wo-routine .button { min-height: 48px; }
 .wo-dots { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.wo-dot { min-height: 48px; padding: 6px 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-align: center; }
+.wo-dot { appearance: none; min-height: 58px; padding: 6px 2px 5px; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-align: center; color: inherit; font: inherit; cursor: pointer; }
 .wo-dot span { display: block; color: var(--ink-soft); font-size: .62rem; }
-.wo-dot strong { font-size: .85rem; }
-.wo-dot.is-hit { background: var(--green-light); border-color: var(--green); }
-.wo-dot.is-today { box-shadow: inset 0 0 0 2px var(--gold); }
+.wo-dot strong { display: block; font-size: .85rem; }
+.wo-dot-check { display: block; font-style: normal; font-size: .68rem; line-height: 1; color: #052e16; }
+.wo-dot-tag { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .52rem; font-weight: 750; letter-spacing: .02em; color: inherit; }
+.wo-dot.is-hit { background: #16a34a; border-color: #16a34a; color: #f0fdf4; }
+.wo-dot.is-hit span, .wo-dot.is-hit .wo-dot-tag { color: #dcfce7; }
+.wo-dot.is-today { box-shadow: 0 0 0 2px var(--green); }
+.wo-dot.is-selected { outline: 2px solid #f5f7fa; outline-offset: 1px; }
+.wo-dot.is-future { opacity: .42; }
+.wo-dot.is-hit.is-selected { outline-color: #bbf7d0; }
 .wo-bars { margin-top: 8px; }
 .wo-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; margin-top: 10px; align-items: baseline; }
 .wo-bar span { font-size: .82rem; }
@@ -1023,3 +1029,23 @@ html[data-theme="light"] .dock { background: rgba(255, 255, 255, 0.94); }
 .wo-meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .wo-meta-row span { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--ink); font-size: .78rem; font-weight: 700; }
 body.wo-sheet-open { overflow: hidden; }
+.wo-done-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: inherit; text-align: left; cursor: pointer; }
+.wo-done-card h2 { margin: 0; font-size: 1.35rem; }
+.wo-done-time { margin: 0; color: var(--green); font-size: 1.6rem; font-weight: 720; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.wo-done-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wo-done-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.wo-done-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wo-done-copy span, .wo-done-copy em { color: var(--ink-soft); font-size: .78rem; font-style: normal; }
+.wo-done-totals { display: flex; gap: 12px; margin: 4px 0 0; font-size: .82rem; font-weight: 750; }
+.wo-upnext { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.wo-upnext-open { appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wo-upnext-open span { color: var(--ink-soft); font-size: .72rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.wo-upnext .wo-plan-list { grid-column: 1 / -1; }
+.wo-abs .wo-abs-button { margin-bottom: 12px; }
+.wo-rest-day { display: flex; flex-direction: column; gap: 12px; }
+.wo-rest-day h2 { margin: 0; }
+.wo-day h2 { margin: 0 0 8px; }
+.wo-dot.is-hit, .day-type-key-item.is-today, .plan-cal-day.is-today { background: #16a34a; border-color: #16a34a; color: #f0fdf4; }
+.wo-dot.is-today { box-shadow: 0 0 0 2px var(--green); }
+.wo-dot.is-selected { outline: 2px solid #f5f7fa; outline-offset: 1px; }
+.wo-dot.is-future { opacity: .42; }

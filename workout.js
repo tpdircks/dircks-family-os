@@ -8,7 +8,7 @@
   const SOUND_KEY = 'family-os-rest-sound';
   const UI = {
     title: { en: 'Workouts.', pt: 'Treinos.' },
-    lead: { en: 'Log sets at the gym. The plan, the last session, and the next target stay on this phone.', pt: 'Registre as séries na academia. O plano, a última sessão e a meta de hoje ficam neste telefone.' },
+    lead: { en: '', pt: '' },
     train: { en: 'Train', pt: 'Treino' },
     plan: { en: 'Plan', pt: 'Plano' },
     week: { en: 'Week', pt: 'Semana' },
@@ -37,8 +37,15 @@
     addExercise: { en: 'Add exercise', pt: 'Adicionar exercício' },
     addSet: { en: 'Add set', pt: 'Adicionar série' },
     addFinisher: { en: 'Add today\'s core', pt: 'Adicionar o core de hoje' },
-    start: { en: 'Start workout', pt: 'Começar treino' },
-    startEmpty: { en: 'Start an empty workout', pt: 'Começar um treino vazio' },
+    start: { en: 'Start', pt: 'Começar' },
+    startEmpty: { en: 'Freestyle / Cardio', pt: 'Livre / Cardio' },
+    addWorkout: { en: '+ Add workout', pt: '+ Adicionar' },
+    logWorkout: { en: '+ Log workout', pt: '+ Registrar' },
+    upNext: { en: 'Up next', pt: 'A seguir' },
+    doneDay: { en: 'Done', pt: 'Feito' },
+    restDay: { en: 'Rest', pt: 'Descanso' },
+    setsLabel: { en: 'Sets', pt: 'Séries' },
+    volumeLabel: { en: 'Volume', pt: 'Volume' },
     emptyTitle: { en: 'Workout', pt: 'Treino' },
     warmup: { en: 'Warmup', pt: 'Aquecimento' },
     absOn: { en: 'Abs done today', pt: 'Abdômen feito hoje' },
@@ -56,7 +63,7 @@
     partial: { en: 'Part of workouts could not be loaded. Everything that loaded is shown below.', pt: 'Parte dos treinos não carregou. O que carregou aparece abaixo.' },
     newPr: { en: 'New record.', pt: 'Novo recorde.' },
     checkSet: { en: 'Check the weight, reps, and RPE.', pt: 'Confira a carga, as repetições e o RPE.' },
-    nextUp: { en: 'Next up', pt: 'Próximo' },
+    nextUp: { en: 'Up next', pt: 'A seguir' },
     ofPlan: { en: 'of 6 planned', pt: 'de 6 previstos' },
     streak: { en: 'Session streak', pt: 'Sequência de treinos' },
     streakNote: { en: 'One rest day does not break it.', pt: 'Um dia de descanso não quebra a sequência.' },
@@ -108,7 +115,7 @@
     saveRoutine: { en: 'Save routine', pt: 'Salvar rotina' },
     routineNeeds: { en: 'Add a name and at least one exercise.', pt: 'Coloque um nome e pelo menos um exercício.' },
     yourRoutines: { en: 'Your routines', pt: 'Suas rotinas' },
-    coreToday: { en: 'Core today', pt: 'Core de hoje' },
+    coreToday: { en: 'Core', pt: 'Core' },
     back: { en: 'Back', pt: 'Voltar' },
     reps: { en: 'Reps', pt: 'Reps' },
     sec: { en: 'Sec', pt: 'Seg' },
@@ -192,6 +199,10 @@
   let prFlash = '';
   let inspect = null;
   let recap = null;
+  let selectedDay = null;
+  let previewNext = false;
+  let historyReturn = 'history';
+  let clockToday = null;
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -231,7 +242,13 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
   function nowIso() { return new Date().toISOString(); }
-  function today() { return model().denverDate(new Date()); }
+  function today() { return clockToday || model().denverDate(new Date()); }
+  function viewDay() {
+    const day = today();
+    const range = model().weekRange(day);
+    if (selectedDay && selectedDay >= range.start && selectedDay <= range.end) return selectedDay;
+    return day;
+  }
   function upsertOp(table, row) {
     return { kind: 'upsert', table, rowId: row.id, row, at: nowIso() };
   }
@@ -447,10 +464,15 @@
 
   function ensureTicks() {
     if (tickTimer) return;
+    if (!active() && !rest) return;
     tickTimer = setInterval(() => {
       const session = active();
       paintElapsed(session);
       paintRest();
+      if (!session && !rest) {
+        clearInterval(tickTimer);
+        tickTimer = null;
+      }
     }, 250);
   }
 
@@ -686,16 +708,27 @@
     return wrap;
   }
 
-  function weekDots() {
+  function weekDots(interactive) {
     const row = el('div', 'wo-dots');
     row.setAttribute('aria-label', t('thisWeek'));
-    for (const dot of model().weekDots(bundle.sessions, today())) {
-      const cell = el('div', `wo-dot${dot.hit ? ' is-hit' : ''}${dot.active ? ' is-active' : ''}${dot.isToday ? ' is-today' : ''}`);
+    if (interactive) row.setAttribute('role', 'tablist');
+    const pick = interactive ? viewDay() : today();
+    for (const dot of model().weekStrip(bundle, today(), pick, lang)) {
+      const cell = interactive
+        ? actionButton(`wo-dot${dot.hit ? ' is-hit' : ''}${dot.active ? ' is-active' : ''}${dot.isToday ? ' is-today' : ''}${dot.isSelected ? ' is-selected' : ''}${dot.isFuture ? ' is-future' : ''}`, '', 'select-day', { date: dot.day })
+        : el('div', `wo-dot${dot.hit ? ' is-hit' : ''}${dot.active ? ' is-active' : ''}${dot.isToday ? ' is-today' : ''}${dot.isFuture ? ' is-future' : ''}`);
+      if (interactive) {
+        cell.dataset.date = dot.day;
+        cell.setAttribute('aria-pressed', dot.isSelected ? 'true' : 'false');
+        cell.setAttribute('aria-label', `${dot.day}${dot.tag ? ` ${dot.tag}` : ''}`);
+      }
       const mark = new Date(`${dot.day}T18:00:00Z`);
       cell.append(
         el('span', '', new Intl.DateTimeFormat(lang === 'pt' ? 'pt-BR' : 'en-US', { weekday: 'narrow', timeZone: 'UTC' }).format(mark)),
-        el('strong', '', dot.day.slice(8))
+        el('strong', '', String(Number(dot.day.slice(8))))
       );
+      if (dot.hit) cell.append(el('em', 'wo-dot-check', '✓'));
+      if (dot.tag) cell.append(el('small', 'wo-dot-tag', dot.tag));
       row.append(cell);
     }
     return row;
@@ -855,7 +888,7 @@
 
   function photoBlock(exercise, mode) {
     const visual = model().exerciseImage(exercise);
-    const lazy = mode !== 'hero';
+    const lazy = mode !== 'hero' && mode !== 'card';
     if (visual.kind === 'custom') {
       const box = el(mode === 'hero' ? 'div' : 'span', mode === 'hero' ? 'wo-photo' : 'wo-thumb');
       const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, lazy);
@@ -1176,17 +1209,28 @@
     const root = el('div', 'wo-stack');
     const session = active();
     if (!session) {
-      if (recap) root.append(recapCard());
-      root.append(weekDots());
-      root.append(absCard(null));
-      const next = model().nextPlanRoutine(bundle);
-      if (next) root.append(planCard(next, true));
-      else root.append(el('p', 'small muted', t('noPlan')));
-      root.append(actionButton('button secondary wo-go', t('startEmpty'), 'start-empty'));
-      const customs = model().customRoutines(bundle);
-      if (customs.length) {
-        root.append(el('h2', 'wo-section', t('yourRoutines')));
-        for (const routine of customs) root.append(routineStart(routine));
+      if (recap && !recap.saved) root.append(recapCard());
+      root.append(weekDots(true));
+      const state = model().trainDayView(bundle, today(), viewDay(), lang);
+      if (state.kind === 'today-done' || state.kind === 'past-done') {
+        for (const card of state.cards) root.append(doneCard(card));
+        if (state.kind === 'today-done') {
+          if (state.next) root.append(upNextRow(state.next));
+          root.append(actionButton('button secondary wo-go', t('addWorkout'), 'start-empty'));
+        }
+      } else if (state.kind === 'today-open') {
+        if (state.next) root.append(openRoutineCard(state.next));
+        else root.append(el('p', 'small muted', t('noPlan')));
+        root.append(actionButton('button secondary wo-go', t('startEmpty'), 'start-empty'));
+        if (state.showFinisher) root.append(absCard(null));
+      } else if (state.kind === 'past-rest') {
+        const rest = el('section', 'card wo-rest-day');
+        rest.append(el('h2', '', t('restDay')));
+        rest.append(actionButton('button secondary wo-go', t('logWorkout'), 'start-empty'));
+        root.append(rest);
+      } else if (state.kind === 'future') {
+        if (state.next) root.append(futurePreview(state.next));
+        else root.append(el('p', 'small muted', t('noPlan')));
       }
       return root;
     }
@@ -1207,9 +1251,73 @@
     note.dataset.field = 'session-note';
     note.dataset.id = session.id;
     root.append(note);
-    root.append(weekDots());
+    root.append(weekDots(false));
     root.append(actionButton('button primary wo-go wo-end', t('end'), 'end-workout'));
     return root;
+  }
+
+  function doneCard(card) {
+    const session = card.session;
+    const summary = card.summary;
+    const button = actionButton('card wo-done-card', '', 'open-history', { id: session.id });
+    button.append(el('p', 'eyebrow', t('doneDay')));
+    button.append(el('h2', '', session.title || t('emptyTitle')));
+    button.append(el('p', 'wo-done-time', model().formatDuration(summary.duration)));
+    const list = el('ul', 'wo-done-list');
+    for (const line of card.lines) {
+      const item = el('li');
+      if (line.exercise) item.append(photoBlock(line.exercise, 'card'));
+      const copy = el('div', 'wo-done-copy');
+      copy.append(el('strong', '', line.name));
+      if (line.sets) copy.append(el('span', '', line.sets));
+      const detail = line.note || (line.cardio ? card.note : '');
+      if (detail) copy.append(el('em', '', detail));
+      item.append(copy);
+      list.append(item);
+    }
+    if (list.childElementCount) button.append(list);
+    if (!card.lines.some((line) => line.cardio) && card.note) button.append(el('p', 'small muted', card.note));
+    const totals = el('p', 'wo-done-totals');
+    totals.append(el('span', '', `${t('setsLabel')} ${summary.setCount}`));
+    totals.append(el('span', '', `${t('volumeLabel')} ${model().formatVolume(summary.volumeKg, lang)}`));
+    button.append(totals);
+    return button;
+  }
+
+  function upNextRow(routine) {
+    const wrap = el('section', 'card wo-upnext');
+    const open = actionButton('wo-upnext-open', '', 'preview-next');
+    open.append(el('span', '', t('upNext')));
+    open.append(el('strong', '', model().nameOf(routine, lang)));
+    wrap.append(open);
+    wrap.append(actionButton('button primary', t('start'), 'start', { id: routine.id }));
+    if (previewNext) wrap.append(previewList(routine));
+    return wrap;
+  }
+
+  function previewList(routine) {
+    const list = el('ol', 'wo-plan-list');
+    for (const item of model().itemsFor(bundle, routine.id)) {
+      const exercise = model().exerciseMap(bundle).get(item.exercise_id);
+      list.append(planLine(exercise, model().formatPrescription(item, lang), item));
+    }
+    return list;
+  }
+
+  function openRoutineCard(routine) {
+    const card = el('article', 'card wo-day is-next');
+    card.append(el('h2', '', model().nameOf(routine, lang)));
+    card.append(previewList(routine));
+    card.append(actionButton('button primary wo-go wo-start', t('start'), 'start', { id: routine.id }));
+    return card;
+  }
+
+  function futurePreview(routine) {
+    const card = el('article', 'card wo-day');
+    card.append(el('p', 'eyebrow', t('upNext')));
+    card.append(el('h2', '', model().nameOf(routine, lang)));
+    card.append(previewList(routine));
+    return card;
   }
 
   function absCard(session) {
@@ -1222,7 +1330,6 @@
     if (finisher) {
       card.append(el('p', 'eyebrow', t('coreToday')));
       card.append(el('h3', '', model().nameOf(finisher, lang)));
-      card.append(el('p', 'small muted', model().textOf(finisher, lang, 'notes_en', 'notes_pt')));
       const list = el('ul', 'wo-plan-list');
       for (const item of model().itemsFor(bundle, finisher.id)) {
         const exercise = model().exerciseMap(bundle).get(item.exercise_id);
@@ -1242,7 +1349,7 @@
 
   function planCard(routine, featured) {
     const card = el('article', `card wo-day${featured ? ' is-next' : ''}`);
-    if (featured) card.append(el('p', 'eyebrow', t('nextUp')));
+    if (featured) card.append(el('p', 'eyebrow', t('upNext')));
     card.append(el('h2', '', model().nameOf(routine, lang)));
     const items = model().itemsFor(bundle, routine.id);
     const seen = new Set();
@@ -1354,7 +1461,7 @@
     split.append(metric(t('absWeek'), `${week.absDays}/7`, ''));
     hero.append(split);
     root.append(hero);
-    root.append(weekDots());
+    root.append(weekDots(false));
     root.append(absCard(active()));
     const muscles = el('section', 'card');
     muscles.append(el('h2', '', t('muscle')));
@@ -1681,7 +1788,10 @@
       }).format(new Date()).toUpperCase();
     }
     if ($('workout-title')) $('workout-title').textContent = t('title');
-    if ($('workout-lead')) $('workout-lead').textContent = t('lead');
+    if ($('workout-lead')) {
+      $('workout-lead').textContent = t('lead');
+      $('workout-lead').classList.toggle('is-hidden', !t('lead'));
+    }
     if ($('workout-refresh')) $('workout-refresh').textContent = t('refresh');
     if ($('workout-finish')) $('workout-finish').textContent = t('end');
     if ($('workout-leave')) $('workout-leave').textContent = t('leave');
@@ -1771,6 +1881,7 @@
     editor = null;
     plateSetId = null;
     if (name !== 'history') historyId = null;
+    if (name === 'train') previewNext = false;
     pendingDelete = null;
     persist();
     paint();
@@ -1833,6 +1944,8 @@
     if (loggingBlocksStart(null)) return;
     recap = null;
     const now = nowIso();
+    const day = viewDay();
+    if (day > today()) return;
     const session = {
       id: newId(),
       routine_id: null,
@@ -1841,7 +1954,7 @@
       ended_at: null,
       notes: '',
       status: 'active',
-      performed_on: today(),
+      performed_on: day,
       did_cardio: false,
       paused_at: null,
       paused_seconds: 0,
@@ -2363,6 +2476,15 @@
       if (exercise?.is_custom) mutate([upsertOp('workout_exercises', { ...exercise, is_archived: true })]);
     } else if (act === 'start') startRoutine(id);
     else if (act === 'start-empty') startEmpty();
+    else if (act === 'select-day') {
+      selectedDay = button.dataset.date || today();
+      previewNext = false;
+      recap = null;
+      paint();
+    } else if (act === 'preview-next') {
+      previewNext = !previewNext;
+      paint();
+    }
     else if (act === 'add-finisher') addFinisher();
     else if (act === 'abs') {
       const day = today();
@@ -2378,11 +2500,14 @@
     else if (act === 'cancel-delete') pendingDelete = null;
     else if (act === 'confirm-delete') removeRow(button.dataset.kind, id);
     else if (act === 'open-history') {
+      historyReturn = viewName === 'train' ? 'train' : 'history';
       historyId = id;
       viewName = 'history';
       paint();
     } else if (act === 'history-back') {
       historyId = null;
+      if (historyReturn === 'train') viewName = 'train';
+      historyReturn = 'history';
       paint();
     } else if (act === 'export') exportCsv();
     else if (act === 'open-health') document.getElementById('tab-physical')?.click();
@@ -2758,6 +2883,9 @@
     wire();
     lang = savedLang();
     restoreLocal();
+    selectedDay = null;
+    clockToday = null;
+    previewNext = false;
     showError('');
     paint();
     if (!client) {
@@ -2821,6 +2949,10 @@
     swap = null;
     inspect = null;
     recap = null;
+    selectedDay = null;
+    previewNext = false;
+    historyReturn = 'history';
+    clockToday = null;
     editor = null;
     plateSetId = null;
     pendingPhoto = null;
@@ -2857,6 +2989,10 @@
     picker = null;
     inspect = null;
     recap = null;
+    clockToday = options?.today || null;
+    selectedDay = options?.selectedDay || clockToday || null;
+    previewNext = false;
+    historyReturn = 'history';
     outbox = [];
     missing = false;
     const panel = document.querySelector('[data-tab-panel="workouts"]');

@@ -1,6 +1,6 @@
 # Exercise photos
 
-The main gym photo (`eos.webp`) is an original image made for this project. It is not from a third-party library. That includes the 45-degree back extension and the Hammer Strength chest-supported row. The hip thrust photo is a barbell hip thrust on a flat bench. The lying leg curl photo is a plate-loaded machine.
+The main gym photo (`eos.webp`) is an original image made for this project. It is not from a third-party library. That includes the 45-degree back extension and the Hammer Strength chest-supported row. The hip thrust photo is a barbell hip thrust on a flat bench. The lying leg curl photo is a plate-loaded machine. The Matrix abdominal crunch, Matrix rotary torso, and Matrix treadmill photos are gym machine shots made for this project.
 
 The start and end photos (`0.webp` and `1.webp`) come from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db). That collection is released under the [Unlicense](https://unlicense.org/), which is public domain. The logger shows those two frames only after Form steps is turned on.
 

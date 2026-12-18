@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Train day fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261218e">
+  <script src="../workout-model.js?v=20261218e"></script>
+  <script src="../workout.js?v=20261218e"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-18';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function clickDate(day) {
+      document.querySelector(`[data-date="${day}"]`)?.click();
+    }
+    function baseBundle() {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+        exercises: [
+          { id: 'row', slug: 'barbell-row', name_en: 'Barbell row', name_pt: 'Remada', muscle_group: 'upper_back', equipment: 'barbell' },
+          { id: 'squat', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento', muscle_group: 'quads', equipment: 'machine' },
+          { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada', muscle_group: 'cardio', equipment: 'machine' },
+          { id: 'crunch', slug: 'matrix-abdominal-crunch', name_en: 'Matrix Abdominal Crunch', name_pt: 'Abdominal', muscle_group: 'core', equipment: 'machine' },
+          { id: 'plank', slug: 'plank', name_en: 'Plank', name_pt: 'Prancha', muscle_group: 'core', equipment: 'bodyweight' }
+        ],
+        routines: [
+          { id: 'back', program_id: 'prog', slug: 'bb-back', kind: 'plan', day_index: 0, name_en: 'Day 1: Back', name_pt: 'Dia 1: Costas', sort_order: 0 },
+          { id: 'quads', program_id: 'prog', slug: 'bb-quads', kind: 'plan', day_index: 1, name_en: 'Day 2: Quads and Calves', name_pt: 'Dia 2', sort_order: 1 },
+          { id: 'anti', program_id: 'prog', slug: 'core-anti', kind: 'finisher', rotation_index: 0, name_en: 'Anti-rotation', name_pt: 'Anti', sort_order: 0 }
+        ],
+        routineItems: [
+          { id: 'ri1', routine_id: 'back', exercise_id: 'row', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'riq', routine_id: 'quads', exercise_id: 'squat', sort_order: 0, target_sets: 3, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' },
+          { id: 'ri2', routine_id: 'anti', exercise_id: 'plank', sort_order: 0, target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' }
+        ],
+        sessions: [],
+        sessionExercises: [],
+        sets: [],
+        absChecks: [],
+        weighins: []
+      });
+    }
+    function addDone(bundle, session, exerciseId, extra) {
+      bundle.sessions.push(session);
+      bundle.sessionExercises.push({ id: session.id + '-e', session_id: session.id, exercise_id: exerciseId, sort_order: 0, notes: extra?.notes || '', count_unit: extra?.unit || 'reps' });
+      bundle.sets.push({ id: session.id + '-s', session_exercise_id: session.id + '-e', set_index: 0, weight_kg: extra?.kg || 0, reps: extra?.reps || 12, is_done: true, is_warmup: false });
+      return model.prepareBundle(bundle);
+    }
+    function paint(bundle, selectedDay) {
+      window.FamilyOSWorkout.preview({ bundle, today, selectedDay: selectedDay || today, lang: 'en', view: 'train' });
+    }
+
+    try {
+      const buttons = () => [...document.querySelectorAll('#workout-view .wo-dot')];
+      paint(baseBundle());
+      assert(buttons().length === 7, 'week strip has 7 days');
+      assert(buttons().every((node) => node.tagName === 'BUTTON' && node.dataset.date), 'each day is a button with data-date');
+      assert(document.querySelector('.wo-dot.is-today.is-selected'), 'today starts selected');
+      assert(viewText().includes('Day 1: Back'), 'today open shows routine');
+      assert(viewText().includes('Start'), 'today open shows Start');
+      assert(viewText().includes('Freestyle / Cardio'), 'today open shows freestyle');
+      assert(viewText().includes('Core'), 'today open shows core');
+      assert(!viewText().includes('Start workout'), 'no long start label');
+
+      let done = addDone(baseBundle(), {
+        id: 'free', status: 'completed', routine_id: null, title: 'Treadmill and Abs',
+        performed_on: today, started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T16:40:00Z',
+        notes: 'Incline 8, 24 min', did_cardio: true
+      }, 'walk', { notes: 'Incline 8, 24 min', reps: 24, unit: 'minutes' });
+      done.sessionExercises.push({ id: 'free-e2', session_id: 'free', exercise_id: 'crunch', sort_order: 1, notes: '', count_unit: 'reps' });
+      done.sets.push({ id: 'free-s2', session_exercise_id: 'free-e2', set_index: 0, weight_kg: 40, reps: 12, is_done: true, is_warmup: false });
+      done = model.prepareBundle(done);
+      paint(done);
+      assert(viewText().includes('Done'), 'today done leads with Done');
+      assert(viewText().includes('Treadmill and Abs'), 'today done shows saved title');
+      assert(viewText().includes('Incline 8'), 'today done shows cardio note');
+      assert(viewText().includes('24 min'), 'today done shows cardio minutes');
+      assert(viewText().includes('Up next'), 'today done shows compact up next');
+      assert(viewText().includes('+ Add workout'), 'today done shows add workout');
+      assert(!viewText().includes('Core'), 'today done hides core finisher');
+      assert(!document.querySelector('.wo-start-sticky'), 'today done has no hero start');
+      assert(document.querySelector('.wo-dot.is-hit .wo-dot-check'), 'completed day shows a check');
+      assert(document.querySelector('.wo-dot.is-hit .wo-dot-tag')?.textContent === 'Cardio', 'completed day shows Cardio tag');
+      const photo = document.querySelector('.wo-done-card img');
+      assert(photo && /incline-walk\/eos\.webp/.test(photo.getAttribute('src') || ''), 'done card loads treadmill hero');
+
+      document.querySelector('.wo-done-card')?.click();
+      assert(document.getElementById('workout-view').textContent.includes('Treadmill and Abs'), 'done card opens session detail');
+      document.querySelector('[data-act="history-back"]')?.click();
+      assert(viewText().includes('Done'), 'back from detail returns to train');
+
+      let multi = addDone(baseBundle(), {
+        id: 'am', status: 'completed', routine_id: null, title: 'Treadmill and Abs',
+        performed_on: today, started_at: '2026-12-18T14:00:00Z', ended_at: '2026-12-18T14:30:00Z'
+      }, 'walk', { reps: 20 });
+      multi = addDone(multi, {
+        id: 'pm', status: 'completed', routine_id: 'back', title: 'Day 1: Back',
+        performed_on: today, started_at: '2026-12-18T18:00:00Z', ended_at: '2026-12-18T19:00:00Z'
+      }, 'row', { kg: 50, reps: 8 });
+      paint(multi);
+      assert(document.querySelectorAll('.wo-done-card').length === 2, 'multi session day stacks cards');
+
+      let past = addDone(baseBundle(), {
+        id: 'past', status: 'completed', routine_id: 'back', title: 'Day 1: Back',
+        performed_on: '2026-12-16', started_at: '2026-12-16T16:00:00Z', ended_at: '2026-12-16T17:00:00Z'
+      }, 'row', { kg: 50, reps: 10 });
+      paint(past);
+      clickDate('2026-12-16');
+      assert(viewText().includes('Day 1: Back'), 'past done shows that workout');
+      assert(document.querySelector('.wo-done-card'), 'past done card is tappable');
+      clickDate('2026-12-15');
+      assert(viewText().includes('Rest'), 'past empty day shows Rest');
+      assert(viewText().includes('+ Log workout'), 'past empty day can log');
+      clickDate('2026-12-19');
+      assert(document.querySelector('.wo-dot.is-future'), 'future days are dimmed');
+      assert(viewText().includes('Up next'), 'future day shows up next');
+      assert(viewText().includes('Day 2: Quads and Calves'), 'future day shows the queued routine');
+      assert(viewText().includes('Smith machine squat'), 'future day lists exercises');
+      assert(!viewText().includes('Start'), 'future day has no Start');
+    } catch (error) {
+      errors.push(String(error && error.message ? error.message : error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

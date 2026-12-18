@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261218d$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261218e$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,7 +311,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218d$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218e$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,8 +636,196 @@ test('form demo videos match the verified 41 exercise map', () => {
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }
+});
+
+function dayBundle() {
+  const bundle = demoBundle();
+  bundle.programs[0].days_per_week = 6;
+  bundle.routines = [
+    { id: 'back', program_id: 'prog', slug: 'bb-back', kind: 'plan', day_index: 0, name_en: 'Day 1: Back', name_pt: 'Dia 1: Costas', sort_order: 0 },
+    { id: 'quads', program_id: 'prog', slug: 'bb-quads', kind: 'plan', day_index: 1, name_en: 'Day 2: Quads and Calves', name_pt: 'Dia 2: Quadriceps', sort_order: 1 },
+    { id: 'anti', program_id: 'prog', slug: 'core-anti', kind: 'finisher', rotation_index: 0, name_en: 'Anti-rotation', name_pt: 'Antirrotacao', sort_order: 0 }
+  ];
+  bundle.exercises.push(
+    { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' },
+    { id: 'crunch', slug: 'matrix-abdominal-crunch', name_en: 'Matrix Abdominal Crunch', name_pt: 'Abdominal Matrix', muscle_group: 'core', equipment: 'machine' },
+    { id: 'twist', slug: 'matrix-rotary-torso', name_en: 'Matrix Rotary Torso', name_pt: 'Rotacao Matrix', muscle_group: 'core', equipment: 'machine' }
+  );
+  bundle.routineItems = [
+    { id: 'ri-back', routine_id: 'back', exercise_id: 'row', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+    { id: 'ri-core', routine_id: 'anti', exercise_id: 'plank', sort_order: 0, target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' }
+  ];
+  return model.prepareBundle(bundle);
+}
+
+function addSession(bundle, session, exercises) {
+  bundle.sessions.push(session);
+  for (const [index, item] of exercises.entries()) {
+    const entryId = `${session.id}-e${index}`;
+    bundle.sessionExercises.push({
+      id: entryId,
+      session_id: session.id,
+      exercise_id: item.exerciseId,
+      sort_order: index,
+      notes: item.notes || '',
+      count_unit: item.countUnit || 'reps'
+    });
+    bundle.sets.push({
+      id: `${entryId}-s0`,
+      session_exercise_id: entryId,
+      set_index: 0,
+      weight_kg: item.weightKg ?? 0,
+      reps: item.reps ?? 12,
+      is_done: true,
+      is_warmup: false
+    });
+  }
+  return model.prepareBundle(bundle);
+}
+
+test('train day view follows saved sessions for each selected date', () => {
+  const today = '2026-12-18';
+  let bundle = dayBundle();
+  const open = model.trainDayView(bundle, today, today, 'en');
+  assert.equal(open.kind, 'today-open');
+  assert.equal(open.next.slug, 'bb-back');
+  assert.equal(open.showFinisher, true);
+  assert.equal(open.canStart, true);
+
+  bundle = addSession(bundle, {
+    id: 'free',
+    status: 'completed',
+    routine_id: null,
+    title: 'Treadmill and Abs',
+    performed_on: today,
+    started_at: '2026-12-18T16:00:00Z',
+    ended_at: '2026-12-18T16:40:00Z',
+    notes: 'Incline 8, 24 min',
+    did_cardio: true
+  }, [
+    { exerciseId: 'walk', notes: 'Incline 8, 24 min', reps: 24, countUnit: 'minutes' },
+    { exerciseId: 'crunch', weightKg: 40, reps: 12 },
+    { exerciseId: 'twist', weightKg: 35, reps: 12 }
+  ]);
+  const done = model.trainDayView(bundle, today, today, 'en');
+  assert.equal(done.kind, 'today-done');
+  assert.equal(done.sessions.length, 1);
+  assert.equal(done.sessions[0].title, 'Treadmill and Abs');
+  assert.equal(done.showFinisher, false);
+  assert.equal(done.hasCore, true);
+  assert.equal(done.next.slug, 'bb-back');
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-back');
+  assert.match(done.cards[0].lines[0].note, /Incline 8/);
+  assert.equal(done.cards[0].summary.setCount, 3);
+
+  const strip = model.weekStrip(bundle, today, today, 'en');
+  assert.equal(strip.length, 7);
+  assert.equal(strip[4].day, today);
+  assert.equal(strip[4].hit, true);
+  assert.equal(strip[4].tag, 'Cardio');
+  assert.equal(strip[4].isSelected, true);
+  assert.equal(strip[5].isFuture, true);
+
+  bundle = addSession(bundle, {
+    id: 'past',
+    status: 'completed',
+    routine_id: 'back',
+    title: 'Day 1: Back',
+    performed_on: '2026-12-16',
+    started_at: '2026-12-16T16:00:00Z',
+    ended_at: '2026-12-16T17:00:00Z',
+    notes: ''
+  }, [{ exerciseId: 'row', weightKg: 50, reps: 10 }]);
+  const pastDone = model.trainDayView(bundle, today, '2026-12-16', 'en');
+  assert.equal(pastDone.kind, 'past-done');
+  assert.equal(pastDone.sessions[0].id, 'past');
+  assert.equal(model.weekStrip(bundle, today, '2026-12-16', 'en')[2].tag, 'Back');
+
+  const pastRest = model.trainDayView(bundle, today, '2026-12-15', 'en');
+  assert.equal(pastRest.kind, 'past-rest');
+  assert.equal(pastRest.canLog, true);
+  assert.equal(pastRest.sessions.length, 0);
+
+  const future = model.trainDayView(bundle, today, '2026-12-19', 'en');
+  assert.equal(future.kind, 'future');
+  assert.equal(future.previewOnly, true);
+  assert.equal(future.canStart, false);
+  assert.equal(future.next.slug, 'bb-quads');
+});
+
+test('a multi session day stacks both saved workouts', () => {
+  const today = '2026-12-18';
+  let bundle = dayBundle();
+  bundle = addSession(bundle, {
+    id: 'am',
+    status: 'completed',
+    routine_id: null,
+    title: 'Treadmill and Abs',
+    performed_on: today,
+    started_at: '2026-12-18T14:00:00Z',
+    ended_at: '2026-12-18T14:30:00Z'
+  }, [{ exerciseId: 'walk', reps: 20 }]);
+  bundle = addSession(bundle, {
+    id: 'pm',
+    status: 'completed',
+    routine_id: 'back',
+    title: 'Day 1: Back',
+    performed_on: today,
+    started_at: '2026-12-18T18:00:00Z',
+    ended_at: '2026-12-18T19:00:00Z'
+  }, [{ exerciseId: 'row', weightKg: 55, reps: 8 }]);
+  const view = model.trainDayView(bundle, today, today, 'en');
+  assert.equal(view.kind, 'today-done');
+  assert.deepEqual(view.sessions.map((row) => row.id), ['am', 'pm']);
+  assert.equal(view.cards.length, 2);
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-quads');
+});
+
+test('a freestyle session does not advance the plan rotation', () => {
+  const bundle = dayBundle();
+  bundle.sessions.push({
+    id: 'free',
+    status: 'completed',
+    routine_id: null,
+    title: 'Treadmill and Abs',
+    performed_on: '2026-12-18',
+    started_at: '2026-12-18T16:00:00Z'
+  });
+  assert.equal(model.nextPlanRoutine(model.prepareBundle(bundle)).slug, 'bb-back');
+  bundle.sessions.push({
+    id: 'plan',
+    status: 'completed',
+    routine_id: 'back',
+    title: 'Day 1: Back',
+    performed_on: '2026-12-17',
+    started_at: '2026-12-17T16:00:00Z'
+  });
+  assert.equal(model.nextPlanRoutine(model.prepareBundle(bundle)).slug, 'bb-quads');
+});
+
+test('matrix machine hero photos load from the exercise catalog', () => {
+  const cases = {
+    'matrix-abdominal-crunch': 'Matrix abdominal crunch demonstration at the gym',
+    'matrix-rotary-torso': 'Matrix rotary torso demonstration at the gym',
+    'incline-walk': 'Matrix treadmill demonstration at the gym'
+  };
+  for (const [slug, alt] of Object.entries(cases)) {
+    const visual = model.exerciseImage({ slug, muscle_group: 'core' });
+    assert.equal(visual.kind, 'photo');
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218e$`));
+    assert.equal(visual.alt, alt);
+    const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
+    assert.equal(existsSync(file), true, slug);
+    assert.equal(model.copyHasDash(alt), false);
+  }
+  const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261218e$/);
+  const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
+  assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
+  assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
+  assert.equal(model.exerciseImage({ slug: 'matrix-rotary-torso', muscle_group: 'core' }).steps, null);
 });

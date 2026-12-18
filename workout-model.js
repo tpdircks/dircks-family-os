@@ -291,7 +291,7 @@
         rep_min: num(row.rep_min),
         rep_max: num(row.rep_max),
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : row.count_unit === 'minutes' ? 'minutes' : 'reps',
         superset_key: row.superset_key || null
       })),
       sessions: (source.sessions || []).map((row) => ({
@@ -305,7 +305,7 @@
         ...row,
         sort_order: num(row.sort_order) || 0,
         rest_seconds: num(row.rest_seconds) || 0,
-        count_unit: row.count_unit === 'seconds' ? 'seconds' : 'reps',
+        count_unit: row.count_unit === 'seconds' ? 'seconds' : row.count_unit === 'minutes' ? 'minutes' : 'reps',
         superset_key: row.superset_key || null
       })),
       sets: (source.sets || []).map(normalizeSet),
@@ -516,7 +516,9 @@
       const load = num(set.weight_kg) > 0 ? formatWeight(set.weight_kg, lang) : '';
       const warm = set.is_warmup ? (lang === 'pt' ? ' aquecimento' : ' warmup') : '';
       if (load) return `${load} x ${formatNumber(reps)}${warm}`;
-      const unit = countUnit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
+      const unit = countUnit === 'seconds' ? (lang === 'pt' ? 's' : 'sec')
+        : countUnit === 'minutes' ? 'min'
+        : (lang === 'pt' ? 'reps' : 'reps');
       return `${formatNumber(reps)} ${unit}${warm}`;
     }).join(', ');
   }
@@ -735,6 +737,47 @@
     return count;
   }
 
+  function sessionsOnDate(bundle, iso) {
+    return [...(bundle?.sessions || [])]
+      .filter((row) => isRecordedSession(row) && row.performed_on === iso)
+      .sort((a, b) => String(a.started_at || '').localeCompare(String(b.started_at || ''))
+        || String(a.id || '').localeCompare(String(b.id || '')));
+  }
+
+  function sessionHasMuscle(bundle, session, muscle) {
+    if (!session) return false;
+    const map = exerciseMap(bundle);
+    return sessionExercisesFor(bundle, session.id).some((entry) => map.get(entry.exercise_id)?.muscle_group === muscle);
+  }
+
+  function sessionHasCore(bundle, session) {
+    return sessionHasMuscle(bundle, session, 'core');
+  }
+
+  function sessionHasCardio(bundle, session) {
+    return Boolean(session?.did_cardio) || sessionHasMuscle(bundle, session, 'cardio');
+  }
+
+  function firstWord(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    const tail = text.includes(':') ? text.split(':').pop().trim() : text;
+    return (tail.split(/[\s,/]+/).filter(Boolean)[0] || '').replace(/[^A-Za-zÀ-ÿ]/g, '');
+  }
+
+  function shortDayTag(bundle, sessions, lang) {
+    const rows = sessions || [];
+    if (!rows.length) return '';
+    const planned = rows.find((row) => row.routine_id);
+    if (planned) {
+      const routine = (bundle.routines || []).find((row) => row.id === planned.routine_id);
+      return firstWord(nameOf(routine, lang) || planned.title);
+    }
+    if (rows.some((row) => sessionHasCardio(bundle, row))) return 'Cardio';
+    if (rows.some((row) => sessionHasCore(bundle, row))) return 'Core';
+    return firstWord(rows[0].title);
+  }
+
   function weekDots(sessions, today) {
     const { start } = weekRange(today);
     return Array.from({ length: 7 }, (_, index) => {
@@ -746,6 +789,70 @@
         isToday: day === today
       };
     });
+  }
+
+  function weekStrip(bundle, today, selected, lang) {
+    const pick = selected || today;
+    return weekDots(bundle?.sessions, today).map((dot) => {
+      const sessions = sessionsOnDate(bundle, dot.day);
+      return {
+        ...dot,
+        hit: sessions.length > 0,
+        isFuture: dot.day > today,
+        isSelected: dot.day === pick,
+        tag: shortDayTag(bundle, sessions, lang)
+      };
+    });
+  }
+
+  function sessionCardLines(bundle, session, lang) {
+    const map = exerciseMap(bundle);
+    return sessionExercisesFor(bundle, session.id).map((entry) => {
+      const exercise = map.get(entry.exercise_id) || null;
+      const sets = workingSets(setsFor(bundle, entry.id));
+      const note = String(entry.notes || '').trim();
+      return {
+        exercise,
+        name: exercise ? nameOf(exercise, lang) : '',
+        sets: formatPerformance(sets, lang, entry.count_unit),
+        note,
+        cardio: exercise?.muscle_group === 'cardio'
+      };
+    });
+  }
+
+  function trainDayView(bundle, today, selected, lang) {
+    const range = weekRange(today);
+    const day = selected && selected >= range.start && selected <= range.end ? selected : today;
+    const sessions = sessionsOnDate(bundle, day);
+    const next = nextPlanRoutine(bundle);
+    const isToday = day === today;
+    const isFuture = day > today;
+    const done = sessions.length > 0;
+    let kind = 'past-rest';
+    if (isFuture) kind = 'future';
+    else if (isToday && done) kind = 'today-done';
+    else if (isToday) kind = 'today-open';
+    else if (done) kind = 'past-done';
+    return {
+      day,
+      today,
+      kind,
+      sessions,
+      next,
+      showFinisher: kind === 'today-open',
+      canStart: kind === 'today-open',
+      canLog: kind === 'today-open' || kind === 'today-done' || kind === 'past-rest',
+      previewOnly: kind === 'future',
+      hasCore: sessions.some((row) => sessionHasCore(bundle, row)),
+      tag: shortDayTag(bundle, sessions, lang),
+      cards: sessions.map((session) => ({
+        session,
+        summary: sessionSummary(bundle, session, new Date()),
+        lines: sessionCardLines(bundle, session, lang),
+        note: String(session.notes || '').trim()
+      }))
+    };
   }
 
   function recentWeeks(today, count) {
@@ -1178,7 +1285,9 @@
     'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
     'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
     'incline-machine-press': 'Incline machine chest press demonstration at the gym',
-    'incline-walk': 'Incline treadmill walk demonstration at the gym',
+    'incline-walk': 'Matrix treadmill demonstration at the gym',
+    'matrix-abdominal-crunch': 'Matrix abdominal crunch demonstration at the gym',
+    'matrix-rotary-torso': 'Matrix rotary torso demonstration at the gym',
     'leg-press': 'Selectorized leg press demonstration at the gym',
     'leg-press-45': '45-degree plate-loaded leg press demonstration at the gym',
     'lying-leg-curl': 'Plate-loaded lying leg curl demonstration at the gym',
@@ -1475,6 +1584,18 @@
     return Object.keys(FORM_VIDEOS);
   }
 
+  const IMAGE_VERSION = '20261218e';
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso']);
+
+  function photoSlug(exercise) {
+    if (exercise?.slug) return exercise.slug;
+    const name = `${exercise?.name_en || ''} ${exercise?.name_pt || ''}`.toLowerCase();
+    if (/matrix.*abdominal|abdominal crunch/.test(name)) return 'matrix-abdominal-crunch';
+    if (/matrix.*rotary|rotary torso/.test(name)) return 'matrix-rotary-torso';
+    if (/treadmill/.test(name)) return 'incline-walk';
+    return '';
+  }
+
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
@@ -1482,15 +1603,16 @@
       const alt = exercise.name_en ? `${exercise.name_en} photo` : 'Exercise photo';
       return { kind: 'custom', path: exercise.photo_path, primary: fallback, alt, steps: null, frames: [fallback], fallback };
     }
-    if (!exercise?.slug) {
+    const slug = photoSlug(exercise);
+    if (!slug) {
       return { kind: 'fallback', primary: fallback, alt: '', steps: null, frames: [fallback], fallback: 'assets/exercises/fallback/other.svg' };
     }
-    const base = `assets/exercises/${exercise.slug}`;
-    const steps = [`${base}/0.webp`, `${base}/1.webp`];
-    const alt = EOS_ALT[exercise.slug] || '';
+    const base = `assets/exercises/${slug}`;
+    const steps = HERO_ONLY.has(slug) ? null : [`${base}/0.webp`, `${base}/1.webp`];
+    const alt = EOS_ALT[slug] || '';
     if (alt) {
       // Version query forces phones to fetch the replaced hero photo.
-      return { kind: 'photo', primary: `${base}/eos.webp?v=20261218d`, alt, steps, frames: steps, fallback };
+      return { kind: 'photo', primary: `${base}/eos.webp?v=${IMAGE_VERSION}`, alt, steps, frames: steps || [`${base}/eos.webp?v=${IMAGE_VERSION}`], fallback };
     }
     return { kind: 'photo', primary: steps[0], alt: '', steps, frames: steps, fallback };
   }
@@ -1668,6 +1790,13 @@
     trainingStreak,
     absStreak,
     weekDots,
+    weekStrip,
+    sessionsOnDate,
+    sessionHasCore,
+    sessionHasCardio,
+    shortDayTag,
+    sessionCardLines,
+    trainDayView,
     recentWeeks,
     latestWeighin,
     weekSnapshot,

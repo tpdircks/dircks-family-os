@@ -148,8 +148,9 @@
     const hours = Math.floor(total / 3600);
     const minutes = Math.floor((total % 3600) / 60);
     const remain = total % 60;
-    if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(remain).padStart(2, '0')}`;
-    return `${minutes}:${String(remain).padStart(2, '0')}`;
+    const clock = `${String(minutes).padStart(2, '0')}:${String(remain).padStart(2, '0')}`;
+    if (hours > 0) return `${hours}:${clock}`;
+    return clock;
   }
 
   function clockMs(value) {
@@ -379,7 +380,7 @@
     const days = planDays(bundle);
     if (!days.length) return null;
     const completed = [...(bundle.sessions || [])]
-      .filter((row) => row.status === 'completed' && row.routine_id)
+      .filter((row) => isRecordedSession(row) && row.routine_id)
       .sort((a, b) => String(b.started_at || b.performed_on).localeCompare(String(a.started_at || a.performed_on)));
     const last = completed.find((row) => days.some((day) => day.id === row.routine_id));
     if (!last) return days[0];
@@ -395,9 +396,13 @@
       .sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')));
   }
 
+  function isRecordedSession(session) {
+    return Boolean(session && session.status === 'completed');
+  }
+
   function historySessions(sessions) {
     return [...(sessions || [])]
-      .filter((row) => row.status === 'completed')
+      .filter((row) => isRecordedSession(row))
       .sort((a, b) => String(b.performed_on || '').localeCompare(String(a.performed_on || ''))
         || String(b.started_at || '').localeCompare(String(a.started_at || '')));
   }
@@ -420,7 +425,7 @@
 
   function lastWorkingSets(bundle, exerciseId, excludeSessionId) {
     const sessions = new Map((bundle.sessions || [])
-      .filter((row) => row.status === 'completed' && row.id !== excludeSessionId)
+      .filter((row) => isRecordedSession(row) && row.id !== excludeSessionId)
       .map((row) => [row.id, row]));
     let best = null;
     for (const entry of bundle.sessionExercises || []) {
@@ -594,7 +599,7 @@
 
   function volumeByMuscle(bundle, from, to) {
     const sessions = new Set((bundle.sessions || [])
-      .filter((row) => row.status === 'completed' && row.performed_on >= from && row.performed_on <= to)
+      .filter((row) => isRecordedSession(row) && row.performed_on >= from && row.performed_on <= to)
       .map((row) => row.id));
     const entries = (bundle.sessionExercises || []).filter((row) => sessions.has(row.session_id));
     const entryById = new Map(entries.map((row) => [row.id, row]));
@@ -620,7 +625,7 @@
 
   function exerciseSeries(bundle, exerciseId) {
     const sessions = [...(bundle.sessions || [])]
-      .filter((row) => row.status === 'completed')
+      .filter((row) => isRecordedSession(row))
       .sort((a, b) => String(a.performed_on || '').localeCompare(String(b.performed_on || ''))
         || String(a.started_at || '').localeCompare(String(b.started_at || '')));
     const points = [];
@@ -674,7 +679,7 @@
       if (!ids.has(set.id)) continue;
       const entry = entries.get(set.session_exercise_id);
       const session = entry ? sessions.get(entry.session_id) : null;
-      if (!entry || !session) continue;
+      if (!entry || !session || !isRecordedSession(session)) continue;
       rows.push({
         set,
         exerciseId: entry.exercise_id,
@@ -736,7 +741,7 @@
       const day = addDays(start, index);
       return {
         day,
-        hit: (sessions || []).some((row) => row.status === 'completed' && row.performed_on === day),
+        hit: (sessions || []).some((row) => isRecordedSession(row) && row.performed_on === day),
         active: (sessions || []).some((row) => row.status === 'active' && row.performed_on === day),
         isToday: day === today
       };
@@ -764,7 +769,7 @@
   }
 
   function weekSnapshot(bundle, from, to) {
-    const sessions = (bundle.sessions || []).filter((row) => row.status === 'completed' && row.performed_on >= from && row.performed_on <= to);
+    const sessions = (bundle.sessions || []).filter((row) => isRecordedSession(row) && row.performed_on >= from && row.performed_on <= to);
     const inProgress = (bundle.sessions || []).filter((row) => row.status === 'active' && row.performed_on >= from && row.performed_on <= to);
     const ids = new Set(sessions.map((row) => row.id));
     const entryIds = new Set((bundle.sessionExercises || []).filter((row) => ids.has(row.session_id)).map((row) => row.id));
@@ -1114,6 +1119,7 @@
     const sessions = [...(bundle.sessions || [])].sort((a, b) => String(a.performed_on || '').localeCompare(String(b.performed_on || ''))
       || String(a.started_at || '').localeCompare(String(b.started_at || '')));
     for (const session of sessions) {
+      if (!isRecordedSession(session)) continue;
       for (const entry of sessionExercisesFor(bundle, session.id)) {
         const exercise = exercises.get(entry.exercise_id);
         setsFor(bundle, entry.id).forEach((set, index) => {
@@ -1246,6 +1252,24 @@
     'trap-bar-deadlift': ['conventional-deadlift', 'romanian-deadlift', 'dumbbell-rdl', 'leg-press-45', 'back-extension'],
     'triceps-pushdown': ['rope-overhead-extension', 'overhead-cable-extension', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip']
   };
+
+  function swapPlanItemOps({ item, nextExercise, now }) {
+    if (!item || !nextExercise || nextExercise.id === item.exercise_id) return [];
+    const atDate = now instanceof Date ? now : new Date(now || Date.now());
+    const at = atDate.toISOString();
+    return [{
+      kind: 'upsert',
+      table: 'workout_routine_items',
+      rowId: item.id,
+      row: {
+        ...item,
+        exercise_id: nextExercise.id,
+        cue_en: nextExercise.cue_en || '',
+        cue_pt: nextExercise.cue_pt || ''
+      },
+      at
+    }];
+  }
 
   function swapAllowed(exercise) {
     if (!exercise || exercise.is_archived) return false;
@@ -1559,6 +1583,7 @@
     finisherForDate,
     nextPlanRoutine,
     activeSessions,
+    isRecordedSession,
     historySessions,
     setsFor,
     sessionExercisesFor,
@@ -1610,6 +1635,7 @@
     copyHasDash,
     exerciseImage,
     swapAlternates,
+    swapPlanItemOps,
     swapSessionOps,
     isPlateLoaded,
     defaultBarKg,

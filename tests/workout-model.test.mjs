@@ -505,3 +505,74 @@ test('coach copy and the migration omit personal stats and em dashes', () => {
   assert.match(sql, /push-a/);
   assert.match(sql, /core-anti/);
 });
+
+test('a clock reads as minutes and seconds until it passes an hour', () => {
+  assert.equal(model.formatDuration(0), '00:00');
+  assert.equal(model.formatDuration(65), '01:05');
+  assert.equal(model.formatDuration(3661), '1:01:01');
+});
+
+test('an open workout is not recorded until it is ended', () => {
+  const bundle = demoBundle();
+  bundle.sessions.push({
+    id: 'live',
+    status: 'active',
+    routine_id: 'push',
+    title: 'Push A',
+    performed_on: '2026-12-15',
+    started_at: '2026-12-15T18:00:00Z',
+    ended_at: null,
+    paused_at: '2026-12-15T18:10:00Z',
+    paused_seconds: 0
+  });
+  bundle.sessionExercises.push({ id: 'live-e', session_id: 'live', exercise_id: 'bench', sort_order: 0 });
+  bundle.sets.push({
+    id: 'live-set',
+    session_exercise_id: 'live-e',
+    set_index: 0,
+    weight_kg: 100,
+    reps: 5,
+    is_done: true,
+    is_warmup: false,
+    completed_at: '2026-12-15T18:05:00Z'
+  });
+  const open = model.prepareBundle(bundle);
+  assert.equal(model.isRecordedSession(open.sessions.find((row) => row.id === 'live')), false);
+  assert.equal(model.historySessions(open.sessions).some((row) => row.id === 'live'), false);
+  assert.equal(model.weekSnapshot(open, '2026-12-14', '2026-12-20').sessions, 0);
+  assert.equal(model.weekSnapshot(open, '2026-12-14', '2026-12-20').volumeKg, 0);
+  assert.equal(model.recentPrs(open, 5).some((row) => row.set.id === 'live-set'), false);
+  assert.equal(model.nextPlanRoutine(open).slug, 'push-a');
+  assert.equal(model.weekSnapshot(open, '2026-12-14', '2026-12-20').inProgress, 1);
+  assert.equal(model.workoutsCsv(open, 'en').includes('100.00'), false);
+
+  const saved = model.applyOps(open, model.finishSessionOps(open, open.sessions.find((row) => row.id === 'live'), new Date('2026-12-15T18:20:00Z')));
+  const ended = saved.sessions.find((row) => row.id === 'live');
+  assert.equal(model.isRecordedSession(ended), true);
+  assert.equal(ended.ended_at, '2026-12-15T18:20:00.000Z');
+  assert.equal(model.historySessions(saved.sessions).some((row) => row.id === 'live'), true);
+  assert.equal(model.weekSnapshot(saved, '2026-12-14', '2026-12-20').sessions, 1);
+  assert.equal(model.weekSnapshot(saved, '2026-12-14', '2026-12-20').volumeKg, 500);
+  assert.equal(model.recentPrs(saved, 5).some((row) => row.set.id === 'live-set'), true);
+  assert.equal(model.nextPlanRoutine(saved).slug, 'pull-a');
+  assert.equal(model.workoutsCsv(saved, 'en').includes('100.00'), true);
+});
+
+test('swapping a planned exercise does not start a session', () => {
+  const bundle = demoBundle();
+  const item = bundle.routineItems.find((row) => row.id === 'ri1');
+  const next = bundle.exercises.find((row) => row.id === 'row');
+  const ops = model.swapPlanItemOps({ item, nextExercise: next, now: new Date('2026-12-15T18:00:00Z') });
+  const updated = model.applyOps(bundle, ops);
+  assert.equal(updated.routineItems.find((row) => row.id === 'ri1').exercise_id, 'row');
+  assert.equal(updated.routineItems.find((row) => row.id === 'ri1').cue_en, '');
+  assert.equal(updated.sessions.length, 0);
+  assert.equal(model.swapPlanItemOps({ item: updated.routineItems.find((row) => row.id === 'ri1'), nextExercise: next }).length, 0);
+});
+
+test('workout screens do not use em dashes', () => {
+  for (const file of ['../workout.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md']) {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.equal(model.copyHasDash(text), false, file);
+  }
+});

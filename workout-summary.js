@@ -4,7 +4,6 @@
 
   const LANG_KEY = 'family-os-plan-lang';
   const COPY = {
-    inProgress: { en: 'In progress', pt: 'Em andamento' },
     latest: { en: 'Latest session', pt: 'Última sessão' },
     none: { en: 'No workouts yet. Open the app to start today\'s plan.', pt: 'Ainda não há treinos. Abra o app para começar o plano de hoje.' },
     streak: { en: 'Session streak', pt: 'Sequência' },
@@ -41,20 +40,17 @@
     const today = model().denverDate(new Date());
     const range = model().weekRange(today);
     const week = model().weekSnapshot(bundle, range.start, range.end);
-    const active = model().activeSessions(bundle.sessions)[0];
     const latest = model().historySessions(bundle.sessions)[0];
-    const streak = model().trainingStreak((bundle.sessions || []).filter((row) => row.status === 'completed').map((row) => row.performed_on), today);
+    const streak = model().trainingStreak(
+      (bundle.sessions || []).filter((row) => model().isRecordedSession(row)).map((row) => row.performed_on),
+      today
+    );
     const records = model().recentPrs(bundle, 3);
     const names = model().exerciseMap(bundle);
     root.replaceChildren();
     const lead = document.createElement('section');
     lead.className = 'card wo-summary-lead';
-    if (active) {
-      const summary = model().sessionSummary(bundle, active, new Date());
-      lead.append(el('p', 'eyebrow', t('inProgress')));
-      lead.append(el('h2', '', active.title || 'Workout'));
-      lead.append(el('p', 'muted', `${model().formatDuration(summary.duration)} · ${summary.setCount} ${summary.setCount === 1 ? t('set') : t('sets')}`));
-    } else if (latest) {
+    if (latest) {
       const summary = model().sessionSummary(bundle, latest, new Date());
       lead.append(el('p', 'eyebrow', t('latest')));
       lead.append(el('h2', '', latest.title || 'Workout'));

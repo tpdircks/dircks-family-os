@@ -1415,6 +1415,66 @@
     return ops;
   }
 
+  /* Verified form demos. oEmbed returned 200 and playableInEmbed for each one. */
+  const FORM_VIDEOS = {
+    'assisted-pull-up': { youtubeId: 'wFj808u2HWU', title: 'How To Use The Assisted Pull Up Machine', channel: 'PureGym', durationSec: 71 },
+    'hammer-chest-supported-row': { youtubeId: 'PS671OHbGWU', title: 'ABC How To: ISO Lateral Hammer Strength Chest Supported Row', channel: 'ABC Sports & Fitness', durationSec: 57 },
+    'neutral-lat-pulldown': { youtubeId: 'aoHXhJ2x2BQ', title: 'Neutral Grip Lat Pulldown: Proper Form for Your Lats', channel: 'Elliott Upton - Elements Online Coaching', durationSec: 53 },
+    'seated-cable-row': { youtubeId: 'UCXxvVItLoM', title: 'Seated Cable Row', channel: 'Renaissance Periodization', durationSec: 17 },
+    'straight-arm-pulldown': { youtubeId: 'G9uNaXGTJ4w', title: 'Straight Arm Pulldown', channel: 'Renaissance Periodization', durationSec: 12 },
+    'smith-machine-squat': { youtubeId: 'QcmonZUuumg', title: 'Smith Machine Back Squat', channel: 'OPEX Fitness', durationSec: 11 },
+    'leg-press-45': { youtubeId: 'q4W4_VJbKW0', title: 'How To Do A 45 Degree Leg Press', channel: 'PureGym', durationSec: 10 },
+    'bulgarian-split-squat': { youtubeId: 'Fmjj7wFJWRE', title: 'Bulgarian Split Squat with Dumbbells', channel: 'The Active Life', durationSec: 20 },
+    'leg-extension': { youtubeId: '4ZDm5EbiFI8', title: 'How To Do A Leg Extension', channel: 'PureGym', durationSec: 14 },
+    'standing-calf-raise': { youtubeId: 'g_E7_q1z2bo', title: 'Hammer Strength Select Standing Calf Raise', channel: 'Hammer Strength', durationSec: 19 },
+    'hammer-shoulder-press': { youtubeId: 'TBZ3m1cd2Vw', title: 'Iso-Lateral Shoulder Press | Hammer Strength', channel: 'Life Fitness / Hammer Strength', durationSec: 36 },
+    'lateral-raise': { youtubeId: 'XPPfnSEATJA', title: 'How to do a Dumbbell Lateral Raise', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 18 },
+    'cable-lateral-raise': { youtubeId: 'Z5FA9aq3L6A', title: 'How To Do Cable Lateral Raises', channel: 'PureGym', durationSec: 15 },
+    'reverse-pec-deck': { youtubeId: '5YK4bgzXDp0', title: 'Machine Reverse Flye', channel: 'Renaissance Periodization', durationSec: 13 },
+    'face-pull': { youtubeId: '0Po47vvj9g4', title: 'How To Do Cable Face Pulls', channel: 'PureGym', durationSec: 15 },
+    'hanging-knee-raise': { youtubeId: 'RD_A-Z15ER4', title: 'Hanging Knee Raise', channel: 'Renaissance Periodization', durationSec: 9 },
+    'ez-bar-curl': { youtubeId: '-gSM-kqNlUw', title: 'EZ Bar Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 13 },
+    'skull-crusher': { youtubeId: 'eluOhtYkm-0', title: 'EZ Bar Skull Crusher - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 12 },
+    'incline-dumbbell-curl': { youtubeId: 'aTYlqC_JacQ', title: 'Incline Dumbbell Curl', channel: 'Renaissance Periodization', durationSec: 16 },
+    'overhead-cable-extension': { youtubeId: '1u18yJELsh0', title: 'Cable Overhead Triceps Extension', channel: 'Renaissance Periodization', durationSec: 12 },
+    'hammer-curl': { youtubeId: 'RIEMoYL_h1Y', title: 'Dumbbell Hammer Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 14 },
+    'triceps-pushdown': { youtubeId: '6Fzep104f0s', title: 'Cable Triceps Pushdown', channel: 'Renaissance Periodization', durationSec: 12 },
+    'romanian-deadlift': { youtubeId: 'xgusDooVfKU', title: 'How to do a Romanian Deadlift (Barbell) | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 19 },
+    'seated-leg-curl': { youtubeId: 'Orxowest56U', title: 'Seated Leg Curl', channel: 'Renaissance Periodization', durationSec: 11 },
+    'hip-thrust': { youtubeId: '5S8SApGU_Lk', title: 'Barbell Hip Thrust', channel: 'John Rusin', durationSec: 16 },
+    'lying-leg-curl': { youtubeId: 'n5WDXD_mpVY', title: 'Lying Leg Curl', channel: 'Renaissance Periodization', durationSec: 13 },
+    'back-extension': { youtubeId: '5_ejbGfdAQE', title: '45 Degree Back Raise', channel: 'Renaissance Periodization', durationSec: 12 },
+    'seated-calf-raise': { youtubeId: '3ZRe_QpvRPg', title: 'How To Do A Seated Calf Raise', channel: 'PureGym', durationSec: 15 },
+    'incline-dumbbell-press': { youtubeId: '5CECBjd7HLQ', title: 'Incline Dumbbell Press', channel: 'Renaissance Periodization', durationSec: 12 },
+    'machine-chest-press': { youtubeId: 'sqNwDkUU_Ps', title: 'How To Use The Chest Press Machine', channel: 'PureGym', durationSec: 60 },
+    'assisted-dip': { youtubeId: 'yZ83t4mrPrI', title: 'Assisted Dip', channel: 'Renaissance Periodization', durationSec: 11 },
+    'pec-deck': { youtubeId: 'FDay9wFe5uE', title: 'Machine Flye', channel: 'Renaissance Periodization', durationSec: 16 },
+    'cable-fly': { youtubeId: 'PRw7ieDBLl4', title: 'STANDING CABLE FLY', channel: 'James Harrison', durationSec: 66 },
+    'cable-crunch': { youtubeId: 'ToJeyhydUxU', title: 'Cable Crunch: Do It Right!', channel: 'Testosterone Nation', durationSec: 26 },
+    'pallof-press': { youtubeId: 'HXrLaqNIkTs', title: 'How To Do A Pallof Press', channel: 'PureGym', durationSec: 11 },
+    'dead-bug': { youtubeId: 'xtTIb6dC-vI', title: 'How to Do a Dead Bug Exercise | 30 Seconds | Physical Therapy | MedBridge', channel: 'Medbridge', durationSec: 37 },
+    'plank': { youtubeId: 'mwlp75MS6Rg', title: 'How to do a Plank | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 14 },
+    'cable-woodchop': { youtubeId: 'Gwcf4TOj1hc', title: 'Cable Woodchop | Proper Form Tutorial for Core Rotation', channel: 'FIT.nl', durationSec: 19 },
+    'side-plank': { youtubeId: '44ND4bOB-T0', title: 'How to do a Side Plank  | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 16 },
+    'bicycle-crunch': { youtubeId: 'wnuLak2onoA', title: 'AB EXERCISE - How to do a bicycle crunch', channel: 'PureGym', durationSec: 20 },
+    'reverse-crunch': { youtubeId: 'XY8KzdDcMFg', title: 'How To Do A Reverse Crunch', channel: 'PureGym', durationSec: 20 }
+  };
+
+  function formVideo(slug) {
+    const row = slug ? FORM_VIDEOS[slug] : null;
+    if (!row || !/^[-A-Za-z0-9_]{11}$/.test(row.youtubeId)) return null;
+    return {
+      youtubeId: row.youtubeId,
+      title: row.title,
+      channel: row.channel,
+      durationSec: row.durationSec
+    };
+  }
+
+  function formVideoSlugs() {
+    return Object.keys(FORM_VIDEOS);
+  }
+
   function exerciseImage(exercise) {
     const muscle = MUSCLE_ORDER.includes(exercise?.muscle_group) ? exercise.muscle_group : 'other';
     const fallback = `assets/exercises/fallback/${muscle}.svg`;
@@ -1634,6 +1694,8 @@
     workoutsCsv,
     copyHasDash,
     exerciseImage,
+    formVideo,
+    formVideoSlugs,
     swapAlternates,
     swapPlanItemOps,
     swapSessionOps,

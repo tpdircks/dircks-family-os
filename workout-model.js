@@ -1489,7 +1489,8 @@
     const steps = [`${base}/0.webp`, `${base}/1.webp`];
     const alt = EOS_ALT[exercise.slug] || '';
     if (alt) {
-      return { kind: 'photo', primary: `${base}/eos.webp`, alt, steps, frames: steps, fallback };
+      // Version query forces phones to fetch the replaced hero photo.
+      return { kind: 'photo', primary: `${base}/eos.webp?v=20261218d`, alt, steps, frames: steps, fallback };
     }
     return { kind: 'photo', primary: steps[0], alt: '', steps, frames: steps, fallback };
   }

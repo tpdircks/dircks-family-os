@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261218d$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,10 +311,10 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218d$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
-    const file = new URL(`../${visual.primary}`, import.meta.url);
+    const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }

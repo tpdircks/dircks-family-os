@@ -6,9 +6,15 @@
   "start_url": "/dircks-family-os/workouts/",
   "scope": "/dircks-family-os/workouts/",
   "display": "standalone",
-  "background_color": "#f6f7f2",
-  "theme_color": "#122c2b",
+  "background_color": "#0B0E11",
+  "theme_color": "#0B0E11",
   "icons": [
+    {
+      "src": "/dircks-family-os/workouts/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/dircks-family-os/workouts/icons/icon-192.png",
       "sizes": "192x192",

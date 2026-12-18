@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="en" data-asset-root="../">
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#122c2b">
+  <meta name="theme-color" content="#0B0E11">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="Log today's workout. Sets stay in your Life OS account.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,12 +15,13 @@
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="../styles.css?v=20261216g">
+  <script src="../theme.js?v=20261218a"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261218a">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="../config.js" defer></script>
-  <script src="../workout-model.js?v=20261216g" defer></script>
-  <script src="../workout.js?v=20261216g" defer></script>
-  <script src="./boot.js?v=20261216g" defer></script>
+  <script src="../workout-model.js?v=20261218a" defer></script>
+  <script src="../workout.js?v=20261218a" defer></script>
+  <script src="./boot.js?v=20261218a" defer></script>
 </head>
 <body>
   <main id="wo-login" class="login-shell">
@@ -40,6 +42,9 @@
   </main>
 
   <div id="wo-app" class="app-shell is-hidden">
+    <div id="workout-progress" class="wo-progress is-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-label="Sets completed">
+      <div id="workout-progress-fill"></div>
+    </div>
     <header class="topbar">
       <div class="topbar-brand">
         <div class="small-mark" aria-hidden="true">W</div>
@@ -93,7 +98,13 @@
             <span id="workout-rest-label">Rest</span>
             <button id="workout-rest-mute" type="button">Mute</button>
           </div>
-          <strong id="workout-rest-clock">0:00</strong>
+          <div class="wo-rest-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="wo-ring-track" cx="60" cy="60" r="52"></circle>
+              <circle id="workout-rest-ring" class="wo-ring-value" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <strong id="workout-rest-clock">0:00</strong>
+          </div>
           <div class="wo-rest-actions">
             <button id="workout-rest-minus" type="button">-15s</button>
             <button id="workout-rest-skip" type="button">Skip</button>

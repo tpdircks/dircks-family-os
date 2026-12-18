@@ -20,13 +20,13 @@
 
   const MISSING = '-';
   const SERIES_COLOR = {
-    weighin: '#143e34',
-    skinfold: '#297c60',
-    bioimpedance: '#b0893e',
-    smart_scale: '#b2694c',
-    clinic: '#297c60'
+    weighin: 'var(--chart-1)',
+    skinfold: 'var(--chart-2)',
+    bioimpedance: 'var(--chart-3)',
+    smart_scale: 'var(--chart-4)',
+    clinic: 'var(--chart-2)'
   };
-  const SITE_COLORS = ['#297c60', '#143e34', '#b0893e', '#b2694c', '#3d6f8f', '#6d5428', '#5d9e77', '#8c6a32', '#4d6b4a'];
+  const SITE_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)', 'var(--chart-7)', 'var(--chart-8)', 'var(--chart-9)'];
 
   function text(value) {
     return String(value == null ? '' : value);
@@ -47,7 +47,7 @@
 
   function kgText(value, digits = 1) {
     const number = model.num(value);
-    if (number == null) return '—';
+    if (number == null) return 'n/a';
     if (lang === 'en') return model.weightText(number, 'en');
     return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(number)} kg`;
   }
@@ -71,13 +71,13 @@
 
   function pctText(value) {
     const number = model.num(value);
-    if (number == null) return '—';
+    if (number == null) return 'n/a';
     return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(number)}%`;
   }
 
   function plainNumber(value, digits) {
     const number = model.num(value);
-    if (number == null) return '—';
+    if (number == null) return 'n/a';
     return new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(number);
   }
 
@@ -149,7 +149,7 @@
     const dashes = ['health-current', 'health-lost', 'health-to-go', 'health-goal', 'health-fat', 'health-countdown'];
     for (const id of dashes) {
       const node = $(id);
-      if (node) node.textContent = '—';
+      if (node) node.textContent = 'n/a';
     }
     const metas = {
       'health-weight-when': '',
@@ -214,12 +214,12 @@
 
   function paintHero(view) {
     const latest = view.weighins.latest;
-    $('health-current').textContent = latest ? kgText(latest.weight_kg) : '—';
+    $('health-current').textContent = latest ? kgText(latest.weight_kg) : 'n/a';
     const when = latest ? [timeLabel(latest.time_of_day), friendlyDate(latest.measured_on)].filter(Boolean).join(' · ') : '';
     $('health-weight-when').textContent = when;
     $('health-current-meta').textContent = latest ? 'Latest weigh-in' : (view.weighins.state === 'ok' ? 'No weigh-ins yet' : 'Weight unavailable');
     const goal = view.weighins.goal;
-    $('health-goal').textContent = goal.kg == null ? '—' : kgText(goal.kg);
+    $('health-goal').textContent = goal.kg == null ? 'n/a' : kgText(goal.kg);
     $('health-goal-meta').textContent = goal.source === 'reference'
       ? 'Ideal weight from the reference assessment'
       : goal.source === 'plan'
@@ -227,7 +227,7 @@
         : 'No goal weight yet';
     const progress = view.weighins.progress;
     if (!latest || progress.lostKg == null) {
-      $('health-lost').textContent = '—';
+      $('health-lost').textContent = 'n/a';
     } else if (progress.direction === 'gained') {
       $('health-lost').textContent = kgText(Math.abs(progress.lostKg));
     } else if (progress.direction === 'same') {
@@ -239,7 +239,7 @@
     if (lostLabel) {
       lostLabel.textContent = progress.direction === 'gained' ? 'Gained since start' : 'Lost since start';
     }
-    if (progress.toGoKg == null) $('health-to-go').textContent = '—';
+    if (progress.toGoKg == null) $('health-to-go').textContent = 'n/a';
     else if (progress.toGoKg <= 0.049) $('health-to-go').textContent = 'Reached';
     else $('health-to-go').textContent = kgText(progress.toGoKg);
     const track = $('health-progress');
@@ -331,7 +331,7 @@
     for (let step = 0; step <= 3; step += 1) {
       const value = min + ((max - min) * step / 3);
       const yy = y(value);
-      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(plainNumber(model.scaleWeight(value, lang), 1))}</text>`;
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(plainNumber(model.scaleWeight(value, lang), 1))}</text>`;
     }
     const line = points.length > 1
       ? `<polyline class="chart-line" points="${points.map((point) => `${x(point.at).toFixed(1)},${y(point.kg).toFixed(1)}`).join(' ')}" />`
@@ -361,7 +361,7 @@
     const first = points[0];
     const last = points[points.length - 1];
     const label = `Weight from ${first.day} to ${last.day}, ${model.weightText(first.kg, lang)} to ${model.weightText(last.kg, lang)}`;
-    return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}"><defs><linearGradient id="weight-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5d9e77" stop-opacity=".27"/><stop offset="100%" stop-color="#5d9e77" stop-opacity="0"/></linearGradient></defs>${grid}${area}${goalLine}${line}${markers}<text x="${left}" y="${height - 8}">${escapeXml(friendlyDate(first.day))}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(friendlyDate(last.day))}</text></svg>`;
+    return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}"><defs><linearGradient id="weight-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10B981" stop-opacity=".27"/><stop offset="100%" stop-color="#10B981" stop-opacity="0"/></linearGradient></defs>${grid}${area}${goalLine}${line}${markers}<text x="${left}" y="${height - 8}">${escapeXml(friendlyDate(first.day))}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(friendlyDate(last.day))}</text></svg>`;
   }
 
   function chartLegend(points, goal) {
@@ -808,7 +808,7 @@
     wrap.append(el('h3', '', label));
     if (current != null) wrap.append(macroBar(current, false, 'Now'));
     if (previous != null) wrap.append(macroBar(previous, true, 'Previous'));
-    if (current == null && previous == null) wrap.append(el('p', 'small muted', '—'));
+    if (current == null && previous == null) wrap.append(el('p', 'small muted', 'n/a'));
     return wrap;
   }
 
@@ -832,7 +832,7 @@
     }
     meals.forEach((meal, index) => {
       const item = el('li', `meal ${meal.phase ? 'is-current' : ''}`);
-      item.append(el('div', 'meal-time', meal.time || '—'));
+      item.append(el('div', 'meal-time', meal.time || 'n/a'));
       const main = el('div', 'meal-main');
       const heading = el('div', 'meal-heading');
       heading.append(el('h3', '', shown(meal.name) || 'Meal'));
@@ -877,7 +877,7 @@
     for (const item of option.items) {
       const row = el('li');
       if (item.amount) row.append(el('span', 'food-amount', shown(item.amount)));
-      row.append(el('span', 'food-name', shown(item.food) || '—'));
+      row.append(el('span', 'food-name', shown(item.food) || 'n/a'));
       if (item.group) row.append(el('span', 'badge', item.group));
       foods.append(row);
     }
@@ -1261,7 +1261,7 @@ function markTableOverflow(body) {
   }
 
   function chartSeriesColor(series, index) {
-    if (series.id === 'hip') return '#b0893e';
+    if (series.id === 'hip') return 'var(--chart-3)';
     if (series.id === 'waist') return SERIES_COLOR.clinic;
     if (String(series.id || '').startsWith('site-')) return SITE_COLORS[index % SITE_COLORS.length];
     return SERIES_COLOR[series.role] || SERIES_COLOR.skinfold;
@@ -1332,7 +1332,7 @@ function markTableOverflow(body) {
     for (let step = 0; step <= 3; step += 1) {
       const value = min + ((max - min) * step / 3);
       const yy = y(value);
-      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(tickLabel(kind, value))}</text>`;
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" /><text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(tickLabel(kind, value))}</text>`;
     }
     const first = points.reduce((best, point) => (point.at < best.at ? point : best));
     const last = points.reduce((best, point) => (point.at > best.at ? point : best));
@@ -1359,9 +1359,9 @@ function markTableOverflow(body) {
         const dateAttr = point.date && item.role !== 'weighin' && item.role !== 'smart_scale' ? ` data-assess-date="${escapeXml(point.date)}"` : '';
         if (point.timeOfDay === 'evening') {
           const size = 6;
-          marks += `<polygon class="trend-evening" fill="#d5ae6b" stroke="#8c6a32" points="${cx},${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)},${cy} ${cx},${(cy + size).toFixed(1)} ${(cx - size).toFixed(1)},${cy}"${dateAttr}><title>${escapeXml(tip)}</title></polygon>`;
+          marks += `<polygon class="trend-evening" fill="var(--gold-bright)" stroke="var(--gold)" points="${cx},${(cy - size).toFixed(1)} ${(cx + size).toFixed(1)},${cy} ${cx},${(cy + size).toFixed(1)} ${(cx - size).toFixed(1)},${cy}"${dateAttr}><title>${escapeXml(tip)}</title></polygon>`;
         } else {
-          marks += `<circle class="trend-point" fill="#fff" stroke="${color}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5"${dateAttr}><title>${escapeXml(tip)}</title></circle>`;
+          marks += `<circle class="trend-point" fill="var(--card)" stroke="${color}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5"${dateAttr}><title>${escapeXml(tip)}</title></circle>`;
         }
         if (dateAttr) {
           marks += `<circle fill="transparent" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="14"${dateAttr}><title>${escapeXml(tip)}</title></circle>`;

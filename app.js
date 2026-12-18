@@ -41,7 +41,7 @@
 
   /* Life OS tabs. Add one entry, one [data-tab-panel] section, and an optional
    * load/clear hook. See README.md. localStorage stores the tab id only. */
-  const ASSET_VERSION = '20261216g';
+  const ASSET_VERSION = '20261218a';
   const TAB_STORAGE_KEY = 'family-os-tab';
   const TABS = [
     { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
@@ -605,16 +605,16 @@
     for (let i = 0; i <= 3; i++) {
       const v = min + ((max - min) * i / 3);
       const yy = y(v);
-      grid += `<line x1="${left}" x2="${width - right}" y1="${yy}" y2="${yy}" stroke="#e4eae1" stroke-width="1" /><text x="${left - 10}" y="${yy + 4}" text-anchor="end">${escapeXml(money(v, 0))}</text>`;
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy}" y2="${yy}" stroke="var(--chart-grid)" stroke-width="1" /><text x="${left - 10}" y="${yy + 4}" text-anchor="end">${escapeXml(money(v, 0))}</text>`;
     }
     const years = [];
     for (let yr = new Date(t0).getFullYear() + 1; yr <= new Date(t1).getFullYear(); yr++) years.push(yr);
     const yearLabel = (xx, yr) => `<text class="chart-year" x="${xx.toFixed(1)}" y="${height - 24}" text-anchor="start">${yr}</text>`;
-    const ticks = yearLabel(left, new Date(t0).getFullYear()) + years.map((yr) => { const xx = x(`${yr}-01-01`); return `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${top}" y2="${height - bottom}" stroke="#e4eae1" stroke-width="1" />${yearLabel(xx + 3, yr)}`; }).join('');
+    const ticks = yearLabel(left, new Date(t0).getFullYear()) + years.map((yr) => { const xx = x(`${yr}-01-01`); return `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${top}" y2="${height - bottom}" stroke="var(--chart-grid)" stroke-width="1" />${yearLabel(xx + 3, yr)}`; }).join('');
     const first = totals[0], last = totals[totals.length - 1];
     const estLine = estRows.length > 1 ? `<polyline class="chart-line" style="stroke-dasharray:6 5;opacity:.75" points="${pts(estRows)}"/>` : '';
     const actLine = actualRows.length > 1 ? `<polyline class="chart-line" points="${pts(actualRows)}"/>` : '';
-    $chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Net worth history from ${escapeXml(first.day)} to ${escapeXml(last.day)}"><defs><linearGradient id="history-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5d9e77" stop-opacity=".27"/><stop offset="100%" stop-color="#5d9e77" stop-opacity="0"/></linearGradient></defs>${grid}${ticks}<polygon class="chart-area" points="${areaPoints}"/>${estLine}${actLine}<circle class="chart-point" cx="${x(last.day)}" cy="${y(last.value)}" r="5"/><text x="${left}" y="${height - 8}">${escapeXml(friendlyDate(first.day))}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(friendlyDate(last.day))}</text></svg>`;
+    $chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Net worth history from ${escapeXml(first.day)} to ${escapeXml(last.day)}"><defs><linearGradient id="history-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10B981" stop-opacity=".32"/><stop offset="100%" stop-color="#10B981" stop-opacity="0"/></linearGradient></defs>${grid}${ticks}<polygon class="chart-area" points="${areaPoints}"/>${estLine}${actLine}<circle class="chart-point" cx="${x(last.day)}" cy="${y(last.value)}" r="5"/><text x="${left}" y="${height - 8}">${escapeXml(friendlyDate(first.day))}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(friendlyDate(last.day))}</text></svg>`;
     const change = last.value - first.value;
     let caption = `Net worth ${change >= 0 ? 'grew' : 'fell'} ${money(Math.abs(change))} from ${money(first.value)} on ${friendlyDate(first.day, true)} to ${money(last.value)} on ${friendlyDate(last.day, true)}.`;
     if (lastEst >= 0) caption += ` Dashed line = estimated history (home value from a local price index; the 2019 to 2021 loan balance is modeled). Before Nov 2025 it counts home equity (plus one vehicle and its loan from May 2025); Nov 2025 to Oct 2026 adds bank, card and vehicle balances; all accounts from Nov 6, 2026.`;

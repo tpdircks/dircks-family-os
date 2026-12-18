@@ -42,14 +42,14 @@
   }
 
   function formatAcos(ratio) {
-    if (ratio == null || !Number.isFinite(Number(ratio))) return '—';
+    if (ratio == null || !Number.isFinite(Number(ratio))) return 'n/a';
     return new Intl.NumberFormat('en-US', {
       style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1
     }).format(ratio);
   }
 
   function formatMaybe(value, formatter) {
-    if (value == null) return '—';
+    if (value == null) return 'n/a';
     return formatter(value);
   }
 
@@ -580,12 +580,12 @@
   }
 
   function formatStatUnits(value) {
-    if (value == null) return '—';
+    if (value == null) return 'n/a';
     return formatUnits(value);
   }
 
   function formatStatMoney(value) {
-    if (value == null) return '—';
+    if (value == null) return 'n/a';
     return formatUsd(value);
   }
 
@@ -616,9 +616,9 @@
       add('Format', book.formatLabel(edition.format));
       add('Language', book.languageLabel(edition.language));
       add('ASIN', edition.asin || 'Not confirmed yet');
-      add('Price', edition.listPrice == null ? '—' : formatUsd(edition.listPrice));
+      add('Price', edition.listPrice == null ? 'n/a' : formatUsd(edition.listPrice));
       add('KU', edition.kuEnrolled ? 'Yes' : 'No');
-      add('Released', book.formatDateOnly(edition.releaseDate) || '—');
+      add('Released', book.formatDateOnly(edition.releaseDate) || 'n/a');
       if (edition.amazonUrl) {
         const link = el('a', 'book-place', 'View');
         link.href = edition.amazonUrl;
@@ -630,11 +630,11 @@
       }
       add('Lifetime', formatStatUnits(stats.lifetimeUnits));
       add('Last 7', formatStatUnits(stats.last7Units));
-      add('KENP', edition.format === 'kindle' ? formatStatUnits(stats.kenpPages) : '—');
+      add('KENP', edition.format === 'kindle' ? formatStatUnits(stats.kenpPages) : 'n/a');
       add('Royalties', formatStatMoney(stats.royaltiesUsd));
       add('Ad spend', formatStatMoney(stats.adSpendUsd));
       add('Orders', formatStatUnits(stats.adOrders));
-      add('ACOS', stats.acos == null ? '—' : formatAcos(stats.acos));
+      add('ACOS', stats.acos == null ? 'n/a' : formatAcos(stats.acos));
       body.append(tr);
     }
   }

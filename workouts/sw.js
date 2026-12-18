@@ -1,5 +1,5 @@
 /* Service worker for the Workouts app only. Scope is /workouts/, so it does not control Life OS. */
-const VERSION = '20261216g';
+const VERSION = '20261218a';
 const CACHE = `workouts-app-${VERSION}`;
 const ASSETS = [
   './',
@@ -9,7 +9,9 @@ const ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './icons/icon.svg',
   `../styles.css?v=${VERSION}`,
+  `../theme.js?v=${VERSION}`,
   `../workout-model.js?v=${VERSION}`,
   `../workout.js?v=${VERSION}`,
   '../config.js',
@@ -47,7 +49,7 @@ self.addEventListener('fetch', (event) => {
   const pinnedLibrary = url.href.includes('supabase-js@2.116.0');
   if (url.origin !== self.location.origin && !pinnedLibrary) return;
   if (url.hostname.endsWith('supabase.co')) return;
-  if (!url.pathname.includes('/workouts/') && !url.pathname.includes('/assets/exercises/') && !pinnedLibrary && !url.pathname.endsWith('/styles.css') && !url.pathname.endsWith('/workout.js') && !url.pathname.endsWith('/workout-model.js') && !url.pathname.endsWith('/config.js')) return;
+  if (!url.pathname.includes('/workouts/') && !url.pathname.includes('/assets/exercises/') && !pinnedLibrary && !url.pathname.endsWith('/styles.css') && !url.pathname.endsWith('/workout.js') && !url.pathname.endsWith('/workout-model.js') && !url.pathname.endsWith('/config.js') && !url.pathname.endsWith('/theme.js')) return;
   event.respondWith((async () => {
     const cached = await caches.match(request);
     try {

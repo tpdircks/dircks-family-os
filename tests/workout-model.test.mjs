@@ -570,6 +570,71 @@ test('swapping a planned exercise does not start a session', () => {
   assert.equal(model.swapPlanItemOps({ item: updated.routineItems.find((row) => row.id === 'ri1'), nextExercise: next }).length, 0);
 });
 
+test('form demo videos match the verified 41 exercise map', () => {
+  const expected = {
+    'assisted-pull-up': 'wFj808u2HWU',
+    'hammer-chest-supported-row': 'PS671OHbGWU',
+    'neutral-lat-pulldown': 'aoHXhJ2x2BQ',
+    'seated-cable-row': 'UCXxvVItLoM',
+    'straight-arm-pulldown': 'G9uNaXGTJ4w',
+    'smith-machine-squat': 'QcmonZUuumg',
+    'leg-press-45': 'q4W4_VJbKW0',
+    'bulgarian-split-squat': 'Fmjj7wFJWRE',
+    'leg-extension': '4ZDm5EbiFI8',
+    'standing-calf-raise': 'g_E7_q1z2bo',
+    'hammer-shoulder-press': 'TBZ3m1cd2Vw',
+    'lateral-raise': 'XPPfnSEATJA',
+    'cable-lateral-raise': 'Z5FA9aq3L6A',
+    'reverse-pec-deck': '5YK4bgzXDp0',
+    'face-pull': '0Po47vvj9g4',
+    'hanging-knee-raise': 'RD_A-Z15ER4',
+    'ez-bar-curl': '-gSM-kqNlUw',
+    'skull-crusher': 'eluOhtYkm-0',
+    'incline-dumbbell-curl': 'aTYlqC_JacQ',
+    'overhead-cable-extension': '1u18yJELsh0',
+    'hammer-curl': 'RIEMoYL_h1Y',
+    'triceps-pushdown': '6Fzep104f0s',
+    'romanian-deadlift': 'xgusDooVfKU',
+    'seated-leg-curl': 'Orxowest56U',
+    'hip-thrust': '5S8SApGU_Lk',
+    'lying-leg-curl': 'n5WDXD_mpVY',
+    'back-extension': '5_ejbGfdAQE',
+    'seated-calf-raise': '3ZRe_QpvRPg',
+    'incline-dumbbell-press': '5CECBjd7HLQ',
+    'machine-chest-press': 'sqNwDkUU_Ps',
+    'assisted-dip': 'yZ83t4mrPrI',
+    'pec-deck': 'FDay9wFe5uE',
+    'cable-fly': 'PRw7ieDBLl4',
+    'cable-crunch': 'ToJeyhydUxU',
+    'pallof-press': 'HXrLaqNIkTs',
+    'dead-bug': 'xtTIb6dC-vI',
+    'plank': 'mwlp75MS6Rg',
+    'cable-woodchop': 'Gwcf4TOj1hc',
+    'side-plank': '44ND4bOB-T0',
+    'bicycle-crunch': 'wnuLak2onoA',
+    'reverse-crunch': 'XY8KzdDcMFg'
+  };
+  const slugs = Object.keys(expected);
+  assert.equal(slugs.length, 41);
+  assert.deepEqual(model.formVideoSlugs().slice().sort(), slugs.slice().sort());
+  for (const slug of slugs) {
+    const video = model.formVideo(slug);
+    assert.equal(video.youtubeId, expected[slug], slug);
+    assert.equal(video.youtubeId.length, 11, slug);
+    assert.equal(typeof video.title, 'string');
+    assert.equal(video.title.length > 0, true, slug);
+    assert.equal(typeof video.channel, 'string');
+    assert.equal(Number.isInteger(video.durationSec), true, slug);
+    assert.equal(video.durationSec > 0, true, slug);
+    assert.equal(model.copyHasDash(`${video.title} ${video.channel}`), false, slug);
+    assert.equal(existsSync(new URL(`../assets/exercises/${slug}/0.webp`, import.meta.url)), true, slug);
+  }
+  assert.equal(model.formVideo('barbell-bench-press'), null);
+  assert.equal(model.formVideo(''), null);
+  assert.equal(model.formVideo(null), null);
+  assert.equal(model.formVideo('romanian-deadlift').title.includes('Romanian Deadlift'), true);
+});
+
 test('workout screens do not use em dashes', () => {
   for (const file of ['../workout.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');

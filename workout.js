@@ -155,6 +155,9 @@
     poseEnd: { en: 'End', pt: 'Fim' },
     poseBoth: { en: 'Both', pt: 'As duas' },
     formSteps: { en: 'Form steps', pt: 'Passos' },
+    playVideo: { en: 'Play form demo', pt: 'Ver demonstração' },
+    closeVideo: { en: 'Close video', pt: 'Fechar vídeo' },
+    backToPhoto: { en: 'Back to photo', pt: 'Voltar à foto' },
     thisWeek: { en: 'This week', pt: 'Esta semana' },
     eightWeeks: { en: 'Last 8 weeks', pt: 'Últimas 8 semanas' }
   };
@@ -858,7 +861,7 @@
       const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, lazy);
       box.append(img);
       attachCustomPhoto(visual.path, img);
-      return box;
+      return mode === 'hero' ? withFormVideo(box, exercise) : box;
     }
     if (mode !== 'hero') {
       const box = el('span', 'wo-thumb');
@@ -871,9 +874,9 @@
       if (!steps) {
         const box = el('div', 'wo-photo');
         box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false));
-        return box;
+        return withFormVideo(box, exercise);
       }
-      return stepPlayer(visual, visual.steps);
+      return withFormVideo(stepPlayer(visual, visual.steps), exercise);
     }
     const wrap = el('div', 'wo-photo-wrap');
     const main = el('div', 'wo-photo wo-main');
@@ -888,7 +891,88 @@
       form.setAttribute('aria-pressed', 'false');
       wrap.append(form);
     }
-    return wrap;
+    return withFormVideo(wrap, exercise);
+  }
+
+  function playGlyph() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M9 7.1v9.8l8.2-4.9L9 7.1z');
+    path.setAttribute('fill', 'currentColor');
+    svg.append(path);
+    return svg;
+  }
+
+  function withFormVideo(block, exercise) {
+    const video = model().formVideo(exercise?.slug);
+    if (!video || !block) return block;
+    const photo = block.classList.contains('wo-photo') ? block : block.querySelector('.wo-photo');
+    if (!photo || photo.querySelector('.wo-play-hit')) return block;
+    block.dataset.formVideo = video.youtubeId;
+    block.dataset.formTitle = video.title;
+    block.classList.add('wo-has-video');
+    const seconds = Number(video.durationSec) || 0;
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const hit = actionButton('wo-play-hit', '', 'play-video');
+    hit.setAttribute('aria-label', `${t('playVideo')}: ${model().nameOf(exercise, lang)} (${clock})`);
+    const mark = el('span', 'wo-play-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.append(playGlyph());
+    photo.append(hit, mark);
+    return block;
+  }
+
+  function videoHost(node) {
+    if (!node) return null;
+    if (node.dataset?.formVideo) return node;
+    return node.closest?.('[data-form-video]') || null;
+  }
+
+  function closeFormVideos() {
+    document.querySelectorAll('.wo-video-player').forEach((player) => {
+      const frame = player.querySelector('iframe');
+      if (frame) {
+        frame.src = 'about:blank';
+        frame.remove();
+      }
+      const photo = player.previousElementSibling;
+      if (photo?.dataset?.videoHidden === '1') {
+        delete photo.dataset.videoHidden;
+        photo.classList.remove('is-hidden');
+      }
+      player.remove();
+    });
+  }
+
+  function openFormVideo(host) {
+    if (!host) return;
+    const id = host.dataset.formVideo || '';
+    if (!/^[-A-Za-z0-9_]{11}$/.test(id)) return;
+    closeFormVideos();
+    const photo = host.classList.contains('wo-photo') ? host : (host.querySelector('.wo-main') || host.querySelector('.wo-photo'));
+    if (!photo) return;
+    const steps = host.querySelector('[data-form-steps]');
+    if (steps && !steps.classList.contains('is-hidden')) {
+      steps.classList.add('is-hidden');
+      const form = host.querySelector('[data-act="form-steps"]');
+      if (form) form.setAttribute('aria-pressed', 'false');
+    }
+    photo.classList.add('is-hidden');
+    photo.dataset.videoHidden = '1';
+    const player = el('div', 'wo-video-player');
+    const frame = document.createElement('iframe');
+    frame.className = 'wo-video-frame';
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
+    frame.title = host.dataset.formTitle || t('playVideo');
+    frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+    frame.setAttribute('allowfullscreen', '');
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    const close = actionButton('wo-video-close', t('closeVideo'), 'close-video');
+    close.setAttribute('aria-label', `${t('closeVideo')}. ${t('backToPhoto')}`);
+    player.append(frame, close);
+    photo.insertAdjacentElement('afterend', player);
   }
 
   function stepPlayer(visual, steps) {
@@ -1656,6 +1740,7 @@
   }
 
   function paint() {
+    closeFormVideos();
     if (!bundle) bundle = model().emptyBundle();
     const y = window.scrollY;
     paintChrome();
@@ -2101,7 +2186,13 @@
 
   function onClick(event) {
     const livePhoto = event.target.closest('.wo-card.is-live .wo-photo, .wo-card.is-live .wo-photo-wrap');
-    if (livePhoto && !event.target.closest('button, a, input, textarea, select, .wo-sheet')) {
+    if (livePhoto && !event.target.closest('button, a, input, textarea, select, .wo-sheet, .wo-video-player')) {
+      const host = videoHost(livePhoto);
+      if (host) {
+        primeAudio();
+        openFormVideo(host);
+        return;
+      }
       const card = livePhoto.closest('[data-entry]');
       if (card?.dataset.entry) {
         primeAudio();
@@ -2121,7 +2212,16 @@
       paint();
       return;
     }
+    if (act === 'play-video') {
+      openFormVideo(videoHost(button));
+      return;
+    }
+    if (act === 'close-video') {
+      closeFormVideos();
+      return;
+    }
     if (act === 'form-steps') {
+      closeFormVideos();
       const wrap = button.closest('.wo-photo-wrap');
       const steps = wrap?.querySelector('[data-form-steps]');
       const main = wrap?.querySelector('.wo-main');

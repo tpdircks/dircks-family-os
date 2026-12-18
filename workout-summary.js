@@ -65,7 +65,7 @@
     root.append(lead);
     const tiles = document.createElement('div');
     tiles.className = 'wo-tiles';
-    tiles.append(tile(t('streak'), String(streak.sessions)));
+    tiles.append(tile(t('streak'), String(streak.sessions), Number(streak.sessions) > 0 ? ' is-streak' : ''));
     tiles.append(tile(t('week'), `${week.sessions}`));
     tiles.append(tile(t('volume'), model().formatVolume(week.volumeKg, lang)));
     root.append(tiles);
@@ -100,9 +100,9 @@
     return node;
   }
 
-  function tile(label, value) {
+  function tile(label, value, extra) {
     const node = document.createElement('div');
-    node.className = 'metric-tile';
+    node.className = `metric-tile${extra || ''}`;
     node.append(el('span', '', label), el('strong', '', value));
     return node;
   }

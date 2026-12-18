@@ -185,9 +185,9 @@
   }
 
   function countdown(iso, now) {
-    if (!iso) return { label: '—', detail: 'No assessment scheduled' };
+    if (!iso) return { label: 'n/a', detail: 'No assessment scheduled' };
     const target = new Date(iso);
-    if (Number.isNaN(target.getTime())) return { label: '—', detail: 'Date not set' };
+    if (Number.isNaN(target.getTime())) return { label: 'n/a', detail: 'Date not set' };
     const moment = now instanceof Date ? now : new Date();
     const ms = target.getTime() - moment.getTime();
     const detail = new Intl.DateTimeFormat('en-US', {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Cache-Control" content="no-store">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
-  <meta name="theme-color" content="#122c2b">
+  <meta name="theme-color" content="#0B0E11">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="A private operating system for Troy Dircks and his family. Finances, the calendar, both books, training, and the gym.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,10 +17,11 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=20261216g">
+  <script src="theme.js?v=20261218a"></script>
+  <link rel="stylesheet" href="styles.css?v=20261218a">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js?v=20261216g" defer></script>
+  <script src="app.js?v=20261218a" defer></script>
 </head>
 <body>
   <noscript><div class="noscript">Troy Dircks OS needs JavaScript for secure sign-in.</div></noscript>
@@ -72,7 +74,7 @@
   <div id="app-shell" class="app-shell is-hidden">
     <header class="topbar">
       <div class="topbar-brand"><div class="small-mark" aria-hidden="true">D</div><div><div class="app-name">Troy Dircks <span>OS</span></div><div class="app-caption">Private life OS</div></div></div>
-      <div class="session-controls"><span class="secure-badge"><span></span>Private session</span><button id="sign-out" class="button secondary" type="button">Sign out</button></div>
+      <div class="session-controls"><span class="secure-badge"><span></span>Private session</span><button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-pressed="false" aria-label="Switch to light mode"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M4.8 4.8l1.6 1.6M17.6 17.6l1.6 1.6M19.2 4.8l-1.6 1.6M6.4 17.6l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.5 13.2A6.2 6.2 0 0 1 10.8 4 7 7 0 1 0 20 14.7a6.2 6.2 0 0 1-3.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button id="sign-out" class="button secondary" type="button">Sign out</button></div>
     </header>
     <nav class="tabbar" aria-label="Life OS sections">
       <div class="tablist" role="tablist" data-tablist aria-label="Sections"></div>
@@ -329,21 +331,21 @@
         <section class="hero-grid" aria-label="Weight progress">
           <div class="net-worth-card health-hero-card">
             <div class="hero-topline"><span>CURRENT WEIGHT</span><span id="health-weight-when"></span></div>
-            <div id="health-current" class="hero-number">—</div>
+            <div id="health-current" class="hero-number">n/a</div>
             <p id="health-current-meta" class="hero-note">Your latest weigh-in</p>
             <div id="health-progress" class="progress-track" hidden><div id="health-progress-fill"></div></div>
             <p id="health-progress-label" class="progress-label"></p>
             <div class="hero-split">
-              <div><span id="health-lost-label">Lost since start</span><strong id="health-lost">—</strong></div>
-              <div><span>To goal</span><strong id="health-to-go">—</strong></div>
+              <div><span id="health-lost-label">Lost since start</span><strong id="health-lost">n/a</strong></div>
+              <div><span>To goal</span><strong id="health-to-go">n/a</strong></div>
             </div>
           </div>
           <div class="balance-card health-side">
             <div class="section-heading"><h2>Goal and reference</h2><span class="pill">Private</span></div>
             <div class="health-metrics">
-              <div class="metric-tile"><span>Goal weight</span><strong id="health-goal">—</strong><small id="health-goal-meta">From your reference assessment</small></div>
-              <div class="metric-tile metric-tile-highlight"><span>Reference body fat</span><strong id="health-fat">—</strong><small id="health-fat-meta">Reference assessment</small></div>
-              <div class="metric-tile"><span>Next assessment</span><strong id="health-countdown">—</strong><small id="health-countdown-meta">From your active plan</small></div>
+              <div class="metric-tile"><span>Goal weight</span><strong id="health-goal">n/a</strong><small id="health-goal-meta">From your reference assessment</small></div>
+              <div class="metric-tile metric-tile-highlight"><span>Reference body fat</span><strong id="health-fat">n/a</strong><small id="health-fat-meta">Reference assessment</small></div>
+              <div class="metric-tile"><span>Next assessment</span><strong id="health-countdown">n/a</strong><small id="health-countdown-meta">From your active plan</small></div>
             </div>
           </div>
         </section>
@@ -418,6 +420,28 @@
         <footer><span>Troy Dircks OS</span><span>Workout logs stay in your private account. This page does not copy them.</span></footer>
       </section>
     </main>
+    <nav class="dock" aria-label="Life OS sections">
+      <button type="button" data-open-tab="finances">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="6" width="18" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h18" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="14.5" r="1" fill="currentColor"/></svg>
+        <span>Money</span>
+      </button>
+      <button type="button" data-open-tab="calendar">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Calendar</span>
+      </button>
+      <button type="button" data-open-tab="book">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h9.5A3.5 3.5 0 0 1 18 8v11.5H8.2A3.2 3.2 0 0 0 5 22.5V4.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 4.5v14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span>Books</span>
+      </button>
+      <button type="button" data-open-tab="physical">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h3l2-4 3 8 2-4h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Body</span>
+      </button>
+      <button type="button" data-open-tab="workouts">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 10v4M7 8v8M17 8v8M20 10v4M7 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Gym</span>
+      </button>
+    </nav>
   </div>
   <div id="loading" class="loading is-hidden" role="status" aria-live="polite"><div class="spinner"></div><p>Opening your private OS...</p></div>
 </body>

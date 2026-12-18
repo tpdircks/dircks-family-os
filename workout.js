@@ -503,6 +503,16 @@
     rest = { deadline: Date.now() + rest.frozen * 1000 };
   }
 
+  function paintRing(remain) {
+    const ring = $('workout-rest-ring');
+    if (!ring) return;
+    const length = 2 * Math.PI * 52;
+    const total = Math.max(1, Number(rest?.total) || remain || 1);
+    const ratio = Math.max(0, Math.min(1, remain / total));
+    ring.style.strokeDasharray = String(length);
+    ring.style.strokeDashoffset = String(length * (1 - ratio));
+  }
+
   function paintRest() {
     const box = $('workout-rest');
     if (!box) return;
@@ -511,19 +521,19 @@
       return;
     }
     box.classList.remove('is-hidden');
+    const clock = $('workout-rest-clock');
+    const label = $('workout-rest-label');
     if (rest.frozen != null) {
-      const clock = $('workout-rest-clock');
-      const label = $('workout-rest-label');
       if (clock) clock.textContent = model().formatRest(rest.frozen);
       if (label) label.textContent = t('rest');
+      paintRing(rest.frozen);
       return;
     }
     const remain = Math.ceil((rest.deadline - Date.now()) / 1000);
-    const clock = $('workout-rest-clock');
-    const label = $('workout-rest-label');
     if (remain <= 0) {
       if (clock) clock.textContent = '0:00';
       if (label) label.textContent = t('restDone');
+      paintRing(0);
       if (!rest.fired) {
         rest.fired = true;
         beep();
@@ -531,6 +541,7 @@
     } else {
       if (clock) clock.textContent = model().formatRest(remain);
       if (label) label.textContent = rest.label ? `${t('rest')} · ${rest.label}` : t('rest');
+      paintRing(remain);
     }
   }
 
@@ -538,13 +549,42 @@
     if (!rest) return;
     if (rest.frozen != null) {
       rest.frozen = Math.max(0, rest.frozen + delta);
+      rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
       rest.fired = false;
       paintRest();
       return;
     }
     rest.deadline = Math.max(Date.now(), rest.deadline + delta * 1000);
+    const remain = Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000));
+    rest.total = Math.max(Number(rest.total) || 0, remain);
     rest.fired = false;
     paintRest();
+  }
+
+  function paintSetProgress(session) {
+    const bar = $('workout-progress');
+    if (!bar) return;
+    if (!session) {
+      bar.classList.add('is-hidden');
+      bar.setAttribute('aria-valuenow', '0');
+      return;
+    }
+    let total = 0;
+    let done = 0;
+    for (const entry of model().sessionExercisesFor(bundle, session.id)) {
+      for (const set of model().setsFor(bundle, entry.id)) {
+        total += 1;
+        if (set.is_done) done += 1;
+      }
+    }
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    bar.classList.toggle('is-hidden', !total);
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(total || 0));
+    bar.setAttribute('aria-valuenow', String(done));
+    bar.setAttribute('aria-valuetext', `${done} of ${total} sets`);
+    const fill = $('workout-progress-fill');
+    if (fill) fill.style.width = `${pct}%`;
   }
 
   function armRest(entry) {
@@ -602,7 +642,7 @@
     for (let step = 0; step <= 3; step += 1) {
       const value = min + ((max - min) * step / 3);
       const yy = y(value);
-      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#e4eae1" stroke-width="1" />`;
+      grid += `<line x1="${left}" x2="${width - right}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />`;
       grid += `<text x="${left - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end">${escapeXml(format(value))}</text>`;
     }
     const coords = usable.map((point, index) => `${x(index).toFixed(1)},${y(read(point)).toFixed(1)}`);
@@ -633,12 +673,43 @@
     return row;
   }
 
+  function beatsLastSession(set, last) {
+    if (!set?.is_done || set.is_warmup) return false;
+    const previous = last || [];
+    if (!previous.length) return false;
+    const weight = Number(set.weight_kg) || 0;
+    const reps = Number(set.reps) || 0;
+    const bestWeight = Math.max(...previous.map((row) => Number(row.weight_kg) || 0));
+    const bestReps = Math.max(...previous.map((row) => Number(row.reps) || 0));
+    if (weight > bestWeight + 0.05 && reps >= bestReps) return true;
+    if (reps > bestReps && weight + 0.05 >= bestWeight) return true;
+    return false;
+  }
+
   function exerciseBlocks(session, live) {
     const entries = model().sessionExercisesFor(bundle, session.id);
     const prs = model().prSetIds(bundle);
     const wrap = el('div', 'wo-blocks');
     if (!entries.length) wrap.append(el('p', 'small muted', t('emptySession')));
-    for (const entry of entries) wrap.append(exerciseCard(session, entry, prs, live));
+    let groupKey = '';
+    let groupBox = null;
+    for (const entry of entries) {
+      const key = model().supersetKey(entry) || '';
+      const card = exerciseCard(session, entry, prs, live);
+      if (live && key) {
+        if (key !== groupKey) {
+          groupBox = el('div', 'wo-superset-group');
+          groupBox.append(el('p', 'wo-ss wo-ss-label', t('superset')));
+          wrap.append(groupBox);
+          groupKey = key;
+        }
+        groupBox.append(card);
+      } else {
+        groupKey = '';
+        groupBox = null;
+        wrap.append(card);
+      }
+    }
     return wrap;
   }
 
@@ -655,50 +726,74 @@
       equipment: exercise?.equipment || 'other',
       lang
     });
-    const card = el('article', 'card wo-card');
+    const card = el('article', `card wo-card${live ? ' is-live' : ''}`);
     card.dataset.entry = entry.id;
     const group = model().supersetKey(entry)
       ? model().sessionExercisesFor(bundle, session.id).filter((row) => model().supersetKey(row) === model().supersetKey(entry))
       : [];
     if (group.length > 1) card.classList.add('is-superset');
-    if (live && exercise) card.append(photoBlock(exercise, 'hero'));
-    const head = el('div', 'wo-card-head');
-    if (!live && exercise) head.append(photoBlock(exercise, 'thumb'));
-    const titles = el('div', 'wo-card-titles');
-    titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
-    titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
-    head.append(titles);
-    if (live) {
+    const place = group.findIndex((row) => row.id === entry.id) + 1;
+    if (live && exercise) card.append(heroMedia(exercise, entry, planned, group, place));
+    const bucket = live ? el('div', 'wo-body') : card;
+    if (!live) {
+      const head = el('div', 'wo-card-head');
+      if (exercise) head.append(photoBlock(exercise, 'thumb'));
+      const titles = el('div', 'wo-card-titles');
+      titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
+      titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+      head.append(titles);
+      card.append(head);
+    } else {
+      bucket.append(el('h3', 'wo-fallback-title', exercise ? model().nameOf(exercise, lang) : t('name')));
       const tools = el('div', 'wo-card-tools');
-      tools.append(actionButton('button secondary wo-swap', t('swap'), 'open-swap', { id: entry.id }));
       const ordered = model().sessionExercisesFor(bundle, session.id);
       const index = ordered.findIndex((row) => row.id === entry.id);
       const next = ordered[index + 1];
       if (model().supersetKey(entry)) tools.append(actionButton('button secondary wo-swap', t('ungroup'), 'unlink-session', { id: entry.id }));
       else if (next) tools.append(actionButton('button secondary wo-swap', t('supersetNext'), 'link-session', { id: entry.id }));
       if (exercise?.is_custom) tools.append(actionButton('button secondary wo-swap', t('editExercise'), 'edit-exercise', { id: exercise.id }));
-      head.append(tools);
+      if (tools.childElementCount) bucket.append(tools);
     }
-    card.append(head);
     const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt') || (exercise ? model().textOf(exercise, lang, 'cue_en', 'cue_pt') : '');
-    if (cue) card.append(el('p', 'small muted', cue));
-    if (exercise?.setup_note) card.append(el('p', 'small muted', `${t('setup')}: ${exercise.setup_note}`));
-    if (group.length > 1) {
-      const place = group.findIndex((row) => row.id === entry.id) + 1;
-      card.append(el('p', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
-    }
-    card.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit)));
-    if (live) card.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit)));
-    sets.forEach((set, index) => card.append(setRow(set, entry, exercise, index, prs.has(set.id))));
-    card.append(actionButton('button secondary wo-add', t('addSet'), 'add-set', { id: entry.id }));
+    if (cue) bucket.append(el('p', 'small muted', cue));
+    if (exercise?.setup_note) bucket.append(el('p', 'small muted', `${t('setup')}: ${exercise.setup_note}`));
+    if (!live && group.length > 1) bucket.append(el('p', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
+    bucket.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit)));
+    if (live) bucket.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit)));
+    sets.forEach((set, index) => bucket.append(setRow(set, entry, exercise, index, prs.has(set.id) || beatsLastSession(set, last))));
+    bucket.append(actionButton('button secondary wo-add', t('addSet'), 'add-set', { id: entry.id }));
     const note = el('textarea', 'wo-note');
     note.rows = 2;
     note.placeholder = t('notes');
     note.value = entry.notes || '';
     note.dataset.field = 'entry-note';
     note.dataset.id = entry.id;
-    card.append(note);
+    bucket.append(note);
+    if (live) card.append(bucket);
     return card;
+  }
+
+  function heroMedia(exercise, entry, planned, group, place) {
+    const media = photoBlock(exercise, 'hero');
+    const shade = el('div', 'wo-hero-shade');
+    const badges = el('div', 'wo-hero-badges');
+    if (exercise?.muscle_group) badges.append(el('span', 'wo-muscle', model().muscleLabel(exercise.muscle_group, lang)));
+    if (group.length > 1) badges.append(el('span', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
+    const row = el('div', 'wo-hero-row');
+    const copy = el('div', 'wo-hero-copy');
+    copy.append(el('h3', '', model().nameOf(exercise, lang)));
+    copy.append(el('p', 'wo-target', planned ? model().formatPrescription(planned, lang) : setTargetFallback(entry)));
+    row.append(copy, actionButton('button wo-swap wo-swap-hero', t('swap'), 'open-swap', { id: entry.id }));
+    shade.append(badges, row);
+    const photo = media.classList?.contains('wo-photo') ? media : media.querySelector('.wo-main, .wo-photo');
+    if (photo) photo.append(shade);
+    else media.append(shade);
+    return media;
+  }
+
+  function setTargetFallback(entry) {
+    const unit = entry.count_unit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
+    return lang === 'pt' ? `Séries de ${unit}` : `Sets of ${unit}`;
   }
 
   function attachCustomPhoto(path, img) {
@@ -903,6 +998,7 @@
     rpe.dataset.field = 'rpe';
     rpe.dataset.id = set.id;
     rpe.setAttribute('aria-label', t('rpe'));
+    if (isPr) done.classList.add('is-pr');
     meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
     if (model().isPlateLoaded(exercise)) meta.append(actionButton('button secondary wo-plates-open', t('plates'), 'open-plates', { id: set.id }));
     if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
@@ -992,10 +1088,20 @@
     const card = el('article', `card wo-day${featured ? ' is-next' : ''}`);
     if (featured) card.append(el('p', 'eyebrow', t('nextUp')));
     card.append(el('h2', '', model().nameOf(routine, lang)));
+    const items = model().itemsFor(bundle, routine.id);
+    const seen = new Set();
+    const pills = el('div', 'wo-muscle-row');
+    for (const item of items) {
+      const muscle = model().exerciseMap(bundle).get(item.exercise_id)?.muscle_group;
+      if (!muscle || seen.has(muscle)) continue;
+      seen.add(muscle);
+      pills.append(el('span', 'wo-muscle', model().muscleLabel(muscle, lang)));
+    }
+    if (pills.childElementCount) card.append(pills);
     const notes = model().textOf(routine, lang, 'notes_en', 'notes_pt');
     if (notes) card.append(el('p', 'muted wo-copy', notes));
     const list = el('ol', 'wo-plan-list');
-    for (const item of model().itemsFor(bundle, routine.id)) {
+    for (const item of items) {
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
       const detail = model().formatPrescription(item, lang);
       const cue = model().textOf(item, lang, 'cue_en', 'cue_pt');
@@ -1471,6 +1577,7 @@
       button.setAttribute('aria-selected', on ? 'true' : 'false');
       button.textContent = t(button.dataset.workoutView);
     });
+    paintSetProgress(session);
     paintRest();
     const sync = $('workout-sync');
     if (sync && !sync.textContent) sync.textContent = syncLabel;
@@ -2320,6 +2427,7 @@
     setSync('');
     $('workout-livebar')?.classList.add('is-hidden');
     $('workout-rest')?.classList.add('is-hidden');
+    $('workout-progress')?.classList.add('is-hidden');
     document.body.classList.remove('wo-typing');
     document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging');
   }

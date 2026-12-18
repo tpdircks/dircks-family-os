@@ -1,6 +1,6 @@
 /* Caches the app shell so a gym with a dropped signal can still open the page.
  * Workout rows are not stored here. The signed-in tab keeps its own outbox. */
-const VERSION = '20261216g';
+const VERSION = '20261218a';
 const CACHE = `family-os-${VERSION}`;
 const ASSETS = [
   './',
@@ -9,11 +9,13 @@ const ASSETS = [
   `./app.js?v=${VERSION}`,
   './config.js',
   './favicon.svg',
+  `./theme.js?v=${VERSION}`,
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './icons/icon.svg',
   `./health-model.js?v=${VERSION}`,
   `./physical.js?v=${VERSION}`,
   `./calendar-model.js?v=${VERSION}`,

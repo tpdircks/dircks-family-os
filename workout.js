@@ -14,7 +14,7 @@
     week: { en: 'Week', pt: 'Semana' },
     history: { en: 'History', pt: 'Histórico' },
     progress: { en: 'Progress', pt: 'Progresso' },
-    finish: { en: 'Finish', pt: 'Concluir' },
+    end: { en: 'End workout', pt: 'Encerrar treino' },
     inProgress: { en: 'In progress', pt: 'Em andamento' },
     rest: { en: 'Rest', pt: 'Descanso' },
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
@@ -37,7 +37,7 @@
     addExercise: { en: 'Add exercise', pt: 'Adicionar exercício' },
     addSet: { en: 'Add set', pt: 'Adicionar série' },
     addFinisher: { en: 'Add today\'s core', pt: 'Adicionar o core de hoje' },
-    start: { en: 'Start this workout', pt: 'Começar este treino' },
+    start: { en: 'Start workout', pt: 'Começar treino' },
     startEmpty: { en: 'Start an empty workout', pt: 'Começar um treino vazio' },
     emptyTitle: { en: 'Workout', pt: 'Treino' },
     warmup: { en: 'Warmup', pt: 'Aquecimento' },
@@ -129,6 +129,20 @@
     paused: { en: 'Paused', pt: 'Pausado' },
     leave: { en: 'Leave', pt: 'Sair' },
     backToWorkout: { en: 'Back to workout', pt: 'Voltar ao treino' },
+    elapsed: { en: 'Elapsed', pt: 'Tempo' },
+    details: { en: 'Details', pt: 'Detalhes' },
+    close: { en: 'Close', pt: 'Fechar' },
+    tapExercise: { en: 'Tap an exercise to see the photo, form, and swaps.', pt: 'Toque em um exercício para ver a foto, a execução e as trocas.' },
+    swapOptions: { en: 'Swap options', pt: 'Opções de troca' },
+    swapPlan: { en: 'Update the plan', pt: 'Atualizar o plano' },
+    savedKicker: { en: 'Workout saved', pt: 'Treino salvo' },
+    notSavedTitle: { en: 'Workout closed', pt: 'Treino encerrado' },
+    notSavedBody: { en: 'No sets were logged, so this workout was not recorded.', pt: 'Nenhuma série foi registrada, então este treino não foi salvo.' },
+    done: { en: 'Done', pt: 'Pronto' },
+    setDone: { en: 'set done', pt: 'série feita' },
+    setsDone: { en: 'sets done', pt: 'séries feitas' },
+    endFirst: { en: 'End or discard the workout in progress before starting another.', pt: 'Encerre ou descarte o treino em andamento antes de começar outro.' },
+    target: { en: 'Target', pt: 'Meta' },
     inProgressBanner: { en: 'Workout in progress', pt: 'Treino em andamento' },
     cancelWorkout: { en: 'Cancel workout', pt: 'Cancelar treino' },
     discardAsk: { en: 'Discard this workout and the sets you logged?', pt: 'Descartar este treino e as séries registradas?' },
@@ -173,6 +187,8 @@
   let wakeLock = null;
   let plateSetId = null;
   let prFlash = '';
+  let inspect = null;
+  let recap = null;
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -416,12 +432,21 @@
     mutate([upsertOp(table, next)], { paintNow: false });
   }
 
+  function paintElapsed(session) {
+    const label = session
+      ? model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session))
+      : '00:00';
+    for (const id of ['workout-elapsed', 'workout-elapsed-live']) {
+      const node = $(id);
+      if (node) node.textContent = label;
+    }
+  }
+
   function ensureTicks() {
     if (tickTimer) return;
     tickTimer = setInterval(() => {
       const session = active();
-      const clock = $('workout-elapsed');
-      if (clock && session) clock.textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session));
+      paintElapsed(session);
       paintRest();
     }, 250);
   }
@@ -737,11 +762,15 @@
     const bucket = live ? el('div', 'wo-body') : card;
     if (!live) {
       const head = el('div', 'wo-card-head');
-      if (exercise) head.append(photoBlock(exercise, 'thumb'));
+      const open = actionButton('wo-card-open', '', 'inspect', { kind: 'session', id: entry.id });
+      if (exercise) open.append(photoBlock(exercise, 'thumb'));
       const titles = el('div', 'wo-card-titles');
+      const exerciseName = exercise ? model().nameOf(exercise, lang) : t('name');
       titles.append(el('p', 'eyebrow', exercise ? model().muscleLabel(exercise.muscle_group, lang) : ''));
-      titles.append(el('h3', '', exercise ? model().nameOf(exercise, lang) : t('name')));
-      head.append(titles);
+      titles.append(el('h3', '', exerciseName));
+      open.append(titles, el('span', 'wo-chevron'));
+      open.setAttribute('aria-label', `${t('details')}: ${exerciseName}`);
+      head.append(open);
       card.append(head);
     } else {
       bucket.append(el('h3', 'wo-fallback-title', exercise ? model().nameOf(exercise, lang) : t('name')));
@@ -779,12 +808,18 @@
     const badges = el('div', 'wo-hero-badges');
     if (exercise?.muscle_group) badges.append(el('span', 'wo-muscle', model().muscleLabel(exercise.muscle_group, lang)));
     if (group.length > 1) badges.append(el('span', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
-    const row = el('div', 'wo-hero-row');
+    const open = actionButton('wo-hero-open', '', 'inspect', { kind: 'session', id: entry.id });
+    const exerciseName = model().nameOf(exercise, lang);
+    open.setAttribute('aria-label', `${t('details')}: ${exerciseName}`);
+    const titleRow = el('div', 'wo-hero-open-row');
     const copy = el('div', 'wo-hero-copy');
-    copy.append(el('h3', '', model().nameOf(exercise, lang)));
+    copy.append(el('h3', '', exerciseName));
     copy.append(el('p', 'wo-target', planned ? model().formatPrescription(planned, lang) : setTargetFallback(entry)));
-    row.append(copy, actionButton('button wo-swap wo-swap-hero', t('swap'), 'open-swap', { id: entry.id }));
-    shade.append(badges, row);
+    titleRow.append(copy, el('span', 'wo-chevron'));
+    open.append(badges, titleRow);
+    const row = el('div', 'wo-hero-row');
+    row.append(open, actionButton('button wo-swap wo-swap-hero', t('swap'), 'open-swap', { id: entry.id }));
+    shade.append(row);
     const photo = media.classList?.contains('wo-photo') ? media : media.querySelector('.wo-main, .wo-photo');
     if (photo) photo.append(shade);
     else media.append(shade);
@@ -897,12 +932,17 @@
   function planLine(exercise, detail, item) {
     const line = el('li');
     if (item?.superset_key) line.classList.add('is-superset');
-    if (exercise) line.append(photoBlock(exercise, 'thumb'));
+    const open = actionButton('wo-plan-open', '', 'inspect', { kind: item ? 'plan' : 'exercise', id: item ? item.id : (exercise?.id || '') });
+    if (exercise) open.append(photoBlock(exercise, 'thumb'));
+    else open.append(el('span', 'wo-thumb'));
     const copy = el('div', 'wo-plan-copy');
-    copy.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : ''));
+    const exerciseName = exercise ? model().nameOf(exercise, lang) : '';
+    copy.append(el('strong', '', exerciseName));
     if (detail) copy.append(el('span', '', detail));
     if (item?.superset_key) copy.append(el('span', 'wo-ss', t('superset')));
-    line.append(copy);
+    open.append(copy, el('span', 'wo-chevron'));
+    open.setAttribute('aria-label', exerciseName ? `${t('details')}: ${exerciseName}` : t('details'));
+    line.append(open);
     if (item) {
       const items = model().itemsFor(bundle, item.routine_id);
       const index = items.findIndex((row) => row.id === item.id);
@@ -1019,10 +1059,40 @@
     return wrap;
   }
 
+  function timerBlock(session) {
+    const box = el('div', `wo-timer${session?.paused_at ? ' is-paused' : ''}`);
+    box.append(el('span', '', session?.paused_at ? t('paused') : t('elapsed')));
+    const clock = el('strong', '', session
+      ? model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session))
+      : '00:00');
+    clock.id = 'workout-elapsed-live';
+    box.append(clock);
+    return box;
+  }
+
+  function recapCard() {
+    const card = el('section', 'card wo-recap');
+    if (!recap.saved) {
+      card.append(el('h2', '', t('notSavedTitle')));
+      card.append(el('p', 'wo-recap-time', model().formatDuration(recap.duration)));
+      card.append(el('p', 'muted', t('notSavedBody')));
+    } else {
+      card.append(el('p', 'eyebrow', t('savedKicker')));
+      card.append(el('h2', '', recap.title || t('emptyTitle')));
+      card.append(el('p', 'wo-recap-time', model().formatDuration(recap.duration)));
+      const setWord = recap.sets === 1 ? t('setDone') : t('setsDone');
+      card.append(el('p', 'muted', `${recap.sets} ${setWord} · ${model().formatVolume(recap.volumeKg, lang)}`));
+      if (recap.nextName) card.append(el('p', '', `${t('nextUp')}: ${recap.nextName}`));
+    }
+    card.append(actionButton('button primary wo-go', t('done'), 'close-recap'));
+    return card;
+  }
+
   function paintTrain() {
     const root = el('div', 'wo-stack');
     const session = active();
     if (!session) {
+      if (recap) root.append(recapCard());
       root.append(weekDots());
       root.append(absCard(null));
       const next = model().nextPlanRoutine(bundle);
@@ -1040,6 +1110,7 @@
     const check = (bundle.absChecks || []).find((row) => row.checked_on === day);
     const plates = paintPlates();
     if (plates) root.append(plates);
+    root.append(timerBlock(session));
     root.append(actionButton(`wo-abs-button${check?.done ? ' is-on' : ''}`, check?.done ? t('absOn') : t('absOff'), 'abs'));
     root.append(exerciseBlocks(session, true));
     root.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
@@ -1053,6 +1124,7 @@
     note.dataset.id = session.id;
     root.append(note);
     root.append(weekDots());
+    root.append(actionButton('button primary wo-go wo-end', t('end'), 'end-workout'));
     return root;
   }
 
@@ -1070,7 +1142,7 @@
       const list = el('ul', 'wo-plan-list');
       for (const item of model().itemsFor(bundle, finisher.id)) {
         const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-        list.append(planLine(exercise, model().formatPrescription(item, lang)));
+        list.append(planLine(exercise, model().formatPrescription(item, lang), item));
       }
       card.append(list);
       if (session) card.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
@@ -1100,6 +1172,7 @@
     if (pills.childElementCount) card.append(pills);
     const notes = model().textOf(routine, lang, 'notes_en', 'notes_pt');
     if (notes) card.append(el('p', 'muted wo-copy', notes));
+    if (featured) card.append(actionButton('button primary wo-go wo-start wo-start-sticky', t('start'), 'start', { id: routine.id }));
     const list = el('ol', 'wo-plan-list');
     for (const item of items) {
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
@@ -1108,7 +1181,8 @@
       list.append(planLine(exercise, cue ? `${detail}. ${cue}` : detail, item));
     }
     card.append(list);
-    card.append(actionButton('button primary wo-go', t('start'), 'start', { id: routine.id }));
+    if (featured) card.append(el('p', 'small muted wo-tap-hint', t('tapExercise')));
+    card.append(actionButton('button primary wo-go wo-start', t('start'), 'start', { id: routine.id }));
     return card;
   }
 
@@ -1182,7 +1256,7 @@
     const range = model().weekRange(today());
     const week = model().weekSnapshot(bundle, range.start, range.end);
     const streak = model().trainingStreak(
-      (bundle.sessions || []).filter((row) => row.status === 'completed').map((row) => row.performed_on),
+      (bundle.sessions || []).filter((row) => model().isRecordedSession(row)).map((row) => row.performed_on),
       today()
     );
     const hero = el('section', 'net-worth-card wo-hero');
@@ -1525,7 +1599,7 @@
     if ($('workout-title')) $('workout-title').textContent = t('title');
     if ($('workout-lead')) $('workout-lead').textContent = t('lead');
     if ($('workout-refresh')) $('workout-refresh').textContent = t('refresh');
-    if ($('workout-finish')) $('workout-finish').textContent = t('finish');
+    if ($('workout-finish')) $('workout-finish').textContent = t('end');
     if ($('workout-leave')) $('workout-leave').textContent = t('leave');
     if ($('workout-open')) $('workout-open').textContent = t('backToWorkout');
     if ($('workout-rest-skip')) $('workout-rest-skip').textContent = t('skip');
@@ -1553,9 +1627,7 @@
         $('workout-live-kicker').textContent = paused ? t('paused') : (onLogger ? t('inProgress') : t('inProgressBanner'));
       }
       if ($('workout-live-title')) $('workout-live-title').textContent = session ? (session.title || t('emptyTitle')) : '';
-      if ($('workout-elapsed') && session) {
-        $('workout-elapsed').textContent = model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session));
-      }
+      paintElapsed(session);
       if ($('workout-pause')) {
         $('workout-pause').textContent = paused ? t('resume') : t('pause');
         $('workout-pause').classList.toggle('is-hidden', !onLogger);
@@ -1590,13 +1662,17 @@
     const root = $('workout-view');
     if (!root) return;
     const focused = document.activeElement?.dataset?.field;
-    root.replaceChildren(picker ? paintPicker() : (swap ? paintSwap() : {
+    const view = picker ? paintPicker() : (swap ? paintSwap() : {
       plan: paintPlan,
       week: paintWeek,
       history: paintHistory,
       progress: paintProgress,
       train: paintTrain
-    }[viewName]()));
+    }[viewName]());
+    root.replaceChildren(view);
+    if (inspect && !picker && !swap) root.append(paintInspect());
+    document.body.classList.toggle('wo-sheet-open', Boolean(inspect && !picker && !swap));
+    paintElapsed(active());
     if (!focused) window.scrollTo(0, y);
     ensureTicks();
     syncWakeLock();
@@ -1606,6 +1682,7 @@
     viewName = name;
     picker = null;
     swap = null;
+    inspect = null;
     editor = null;
     plateSetId = null;
     if (name !== 'history') historyId = null;
@@ -1615,25 +1692,42 @@
     window.scrollTo(0, 0);
   }
 
-  function closeOtherActives() {
-    const now = new Date();
-    const at = now.toISOString();
-    for (const session of model().activeSessions(bundle.sessions)) {
-      const ops = model().finishSessionOps(bundle, session, now);
-      if (ops.length === 1 && ops[0].kind === 'delete') {
-        outbox = model().queueSessionDelete(outbox, bundle, session.id, at);
-        bundle = model().applyOp(bundle, ops[0]);
-      } else {
-        bundle = model().applyOps(bundle, ops);
-        outbox = model().queueOps(outbox, ops);
-      }
+  function discardEmptyActives() {
+    const at = nowIso();
+    let changed = false;
+    for (const session of [...model().activeSessions(bundle.sessions)]) {
+      if (model().loggedSets(bundle, session.id).length) continue;
+      outbox = model().queueSessionDelete(outbox, bundle, session.id, at);
+      bundle = model().applyOp(bundle, { kind: 'delete', table: 'workout_sessions', rowId: session.id, at });
+      changed = true;
     }
+    if (!changed) return;
+    rest = null;
+    pendingDelete = null;
+    persist();
+    scheduleFlush();
+  }
+
+  function loggingBlocksStart(routineId) {
+    discardEmptyActives();
+    const current = active();
+    if (!current) return false;
+    viewName = 'train';
+    picker = null;
+    swap = null;
+    inspect = null;
+    if (routineId && current.routine_id === routineId) recap = null;
+    else setSync(t('endFirst'));
+    paint();
+    window.scrollTo(0, 0);
+    return true;
   }
 
   function startRoutine(routineId) {
     const routine = (bundle.routines || []).find((row) => row.id === routineId);
     if (!routine) return;
-    closeOtherActives();
+    if (loggingBlocksStart(routineId)) return;
+    recap = null;
     const built = model().buildSessionFromRoutine({
       routine,
       bundle,
@@ -1644,12 +1738,15 @@
     });
     viewName = 'train';
     picker = null;
+    swap = null;
+    inspect = null;
     mutate(model().sessionToOps(built, nowIso()));
     window.scrollTo(0, 0);
   }
 
   function startEmpty() {
-    closeOtherActives();
+    if (loggingBlocksStart(null)) return;
+    recap = null;
     const now = nowIso();
     const session = {
       id: newId(),
@@ -1666,6 +1763,9 @@
       updated_at: now
     };
     viewName = 'train';
+    picker = null;
+    swap = null;
+    inspect = null;
     mutate([upsertOp('workout_sessions', session)]);
   }
 
@@ -1962,12 +2062,31 @@
     if (!session) return;
     rest = null;
     pendingDelete = null;
+    inspect = null;
+    swap = null;
+    picker = null;
+    const summary = model().sessionSummary(bundle, session, new Date());
+    const title = session.title || t('emptyTitle');
     const ops = model().finishSessionOps(bundle, session, new Date());
+    viewName = 'train';
     if (ops.length === 1 && ops[0].kind === 'delete') {
+      recap = { saved: false, title, duration: summary.duration, sets: 0, volumeKg: 0, nextName: '' };
       removeRow('session', session.id);
+      window.scrollTo(0, 0);
       return;
     }
     mutate(ops);
+    const next = model().nextPlanRoutine(bundle);
+    recap = {
+      saved: true,
+      title,
+      duration: summary.duration,
+      sets: summary.setCount,
+      volumeKg: summary.volumeKg,
+      nextName: next ? model().nameOf(next, lang) : ''
+    };
+    paint();
+    window.scrollTo(0, 0);
   }
 
   function togglePause() {
@@ -1981,11 +2100,27 @@
   }
 
   function onClick(event) {
+    const livePhoto = event.target.closest('.wo-card.is-live .wo-photo, .wo-card.is-live .wo-photo-wrap');
+    if (livePhoto && !event.target.closest('button, a, input, textarea, select, .wo-sheet')) {
+      const card = livePhoto.closest('[data-entry]');
+      if (card?.dataset.entry) {
+        primeAudio();
+        inspect = { kind: 'session', id: card.dataset.entry, swapId: null };
+        paint();
+        return;
+      }
+    }
     const button = event.target.closest('[data-act]');
     if (!button || !button.closest('#workout-view, #workout-livebar')) return;
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
+    if (act === 'close-inspect') {
+      if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
+      inspect = null;
+      paint();
+      return;
+    }
     if (act === 'form-steps') {
       const wrap = button.closest('.wo-photo-wrap');
       const steps = wrap?.querySelector('[data-form-steps]');
@@ -2041,7 +2176,10 @@
     } else if (act === 'open-picker') {
       picker = { mode: button.dataset.mode || 'add' };
       pickerQuery = '';
-      if (picker.mode !== 'swap') {
+      if (picker.mode === 'swap') {
+        const entryId = inspect?.kind === 'session' ? inspect.id : swap?.entryId;
+        if (entryId) swap = { entryId, nextId: null };
+      } else {
         swap = null;
         editor = null;
       }
@@ -2049,8 +2187,25 @@
     } else if (act === 'close-picker') {
       picker = null;
       editor = null;
+      if (inspect) swap = null;
+      paint();
+    } else if (act === 'inspect') {
+      inspect = { kind: button.dataset.kind || 'exercise', id, swapId: null };
+      paint();
+    } else if (act === 'inspect-back') {
+      if (inspect) inspect = { ...inspect, swapId: null };
+      paint();
+    } else if (act === 'inspect-pick') {
+      if (inspect) inspect = { ...inspect, swapId: id };
+      paint();
+    } else if (act === 'plan-swap-apply') {
+      applyPlanSwap(inspect?.id, inspect?.swapId);
+    } else if (act === 'end-workout') finishWorkout();
+    else if (act === 'close-recap') {
+      recap = null;
       paint();
     } else if (act === 'open-swap') {
+      inspect = null;
       swap = { entryId: id, nextId: null };
       picker = null;
       editor = null;
@@ -2064,6 +2219,7 @@
       swap = { entryId: swap?.entryId, nextId: id };
       paint();
     } else if (act === 'swap-apply') {
+      if (inspect?.kind === 'session' && inspect.swapId) swap = { entryId: inspect.id, nextId: inspect.swapId };
       applySwap(button.dataset.plan === '1');
     } else if (act === 'edit-exercise') {
       editor = id;
@@ -2083,8 +2239,16 @@
         composer.exerciseIds.push(id);
         picker = null;
         paint();
-      } else if (picker?.mode === 'swap' && swap) {
-        swap = { entryId: swap.entryId, nextId: id };
+      } else if (picker?.mode === 'swap' && (swap || inspect?.kind === 'session')) {
+        const entryId = swap?.entryId || inspect.id;
+        picker = null;
+        if (inspect?.kind === 'session') {
+          inspect = { ...inspect, swapId: id };
+          swap = null;
+        } else swap = { entryId, nextId: id };
+        paint();
+      } else if (picker?.mode === 'plan-swap' && inspect?.kind === 'plan') {
+        inspect = { ...inspect, swapId: id };
         picker = null;
         paint();
       } else if (picker?.mode === 'select' || picker?.mode === 'library') {
@@ -2218,9 +2382,151 @@
       idFactory: newId,
       lang
     });
+    const created = ops.find((op) => op.table === 'workout_session_exercises' && op.row?.exercise_id === next.id && op.rowId !== entry.id);
+    if (inspect?.kind === 'session') inspect = { kind: 'session', id: created?.rowId || entry.id, swapId: null };
     swap = null;
     picker = null;
     mutate(ops);
+  }
+
+  function applyPlanSwap(itemId, exerciseId) {
+    const item = (bundle.routineItems || []).find((row) => row.id === itemId);
+    const next = exerciseId ? model().exerciseMap(bundle).get(exerciseId) : null;
+    const ops = model().swapPlanItemOps({ item, nextExercise: next, now: new Date() });
+    if (!ops.length) return;
+    inspect = { kind: 'plan', id: itemId, swapId: null };
+    mutate(ops);
+  }
+
+  function inspectContext() {
+    if (!inspect) return null;
+    if (inspect.kind === 'plan') {
+      const item = (bundle.routineItems || []).find((row) => row.id === inspect.id);
+      if (!item) return null;
+      const exercise = model().exerciseMap(bundle).get(item.exercise_id);
+      const cue = model().textOf(item, lang, 'cue_en', 'cue_pt') || (exercise ? model().textOf(exercise, lang, 'cue_en', 'cue_pt') : '');
+      return {
+        exercise,
+        item,
+        entry: null,
+        session: null,
+        prescription: model().formatPrescription(item, lang),
+        rest: item.rest_seconds,
+        cue,
+        canSwap: Boolean(exercise)
+      };
+    }
+    if (inspect.kind === 'session') {
+      const entry = (bundle.sessionExercises || []).find((row) => row.id === inspect.id);
+      if (!entry) return null;
+      const session = (bundle.sessions || []).find((row) => row.id === entry.session_id);
+      const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
+      const routine = session ? (bundle.routines || []).find((row) => row.id === session.routine_id) : null;
+      const planned = routine ? model().itemsFor(bundle, routine.id).find((item) => item.exercise_id === entry.exercise_id) : null;
+      const cue = model().textOf(entry, lang, 'cue_en', 'cue_pt')
+        || (planned ? model().textOf(planned, lang, 'cue_en', 'cue_pt') : '')
+        || (exercise ? model().textOf(exercise, lang, 'cue_en', 'cue_pt') : '');
+      return {
+        exercise,
+        item: planned,
+        entry,
+        session,
+        prescription: planned ? model().formatPrescription(planned, lang) : setTargetFallback(entry),
+        rest: entry.rest_seconds,
+        cue,
+        canSwap: Boolean(exercise && session?.status === 'active')
+      };
+    }
+    const exercise = model().exerciseMap(bundle).get(inspect.id);
+    if (!exercise) return null;
+    return {
+      exercise,
+      item: null,
+      entry: null,
+      session: null,
+      prescription: '',
+      rest: null,
+      cue: model().textOf(exercise, lang, 'cue_en', 'cue_pt'),
+      canSwap: false
+    };
+  }
+
+  function paintInspect() {
+    const back = el('div', 'wo-sheet-back');
+    back.dataset.act = 'close-inspect';
+    const sheet = el('section', 'wo-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'wo-inspect-title');
+    sheet.append(el('div', 'wo-sheet-grab'));
+    const head = el('div', 'wo-sheet-head');
+    const ctx = inspectContext();
+    const title = el('h2', '', ctx?.exercise ? model().nameOf(ctx.exercise, lang) : t('details'));
+    title.id = 'wo-inspect-title';
+    head.append(title, actionButton('button secondary wo-sheet-close', t('close'), 'close-inspect'));
+    sheet.append(head);
+    if (!ctx?.exercise) {
+      sheet.append(el('p', 'muted', t('noPlan')));
+      back.append(sheet);
+      return back;
+    }
+    if (inspect.swapId && ctx.canSwap) {
+      const next = model().exerciseMap(bundle).get(inspect.swapId);
+      sheet.append(actionButton('text-button', t('back'), 'inspect-back'));
+      if (!next) {
+        back.append(sheet);
+        return back;
+      }
+      const choice = el('section', 'card wo-choice');
+      choice.append(photoBlock(next, 'thumb'));
+      choice.append(el('h3', '', model().nameOf(next, lang)));
+      choice.append(el('p', 'small muted', `${model().muscleLabel(next.muscle_group, lang)} · ${model().equipmentLabel(next.equipment, lang)}`));
+      if (inspect.kind === 'plan') choice.append(actionButton('button primary wo-go', t('swapPlan'), 'plan-swap-apply'));
+      else {
+        const logged = ctx.entry && model().setsFor(bundle, ctx.entry.id).some((row) => row.is_done);
+        if (logged) choice.append(el('p', 'small muted', t('swapHint')));
+        choice.append(actionButton('button primary wo-go', t('justToday'), 'swap-apply', { plan: '0' }));
+        if (ctx.item) choice.append(actionButton('button secondary wo-go', t('todayAndPlan'), 'swap-apply', { plan: '1' }));
+      }
+      sheet.append(choice);
+      back.append(sheet);
+      return back;
+    }
+    sheet.append(photoBlock(ctx.exercise, 'hero'));
+    const meta = el('div', 'wo-meta-row');
+    if (ctx.exercise.muscle_group) meta.append(el('span', 'wo-muscle', model().muscleLabel(ctx.exercise.muscle_group, lang)));
+    if (ctx.exercise.equipment) meta.append(el('span', '', model().equipmentLabel(ctx.exercise.equipment, lang)));
+    if (meta.childElementCount) sheet.append(meta);
+    if (ctx.prescription) {
+      sheet.append(el('p', 'eyebrow', t('target')));
+      sheet.append(el('p', 'wo-copy', ctx.prescription));
+    } else if (ctx.rest != null) sheet.append(el('p', 'wo-copy', `${t('rest')} ${model().formatRest(ctx.rest)}`));
+    if (ctx.cue) {
+      sheet.append(el('p', 'eyebrow', t('cue')));
+      sheet.append(el('p', 'wo-copy', ctx.cue));
+    }
+    if (ctx.exercise.setup_note) {
+      sheet.append(el('p', 'eyebrow', t('setup')));
+      sheet.append(el('p', 'wo-copy', ctx.exercise.setup_note));
+    }
+    if (ctx.canSwap) {
+      sheet.append(el('h3', '', t('swapOptions')));
+      const alternates = model().swapAlternates(bundle.exercises, ctx.exercise);
+      if (!alternates.length) sheet.append(el('p', 'small muted', t('noAlternates')));
+      for (const exercise of alternates) {
+        const button = actionButton('wo-pick', '', 'inspect-pick', { id: exercise.id });
+        button.append(photoBlock(exercise, 'thumb'));
+        const copy = el('div', 'wo-pick-copy');
+        copy.append(el('strong', '', model().nameOf(exercise, lang)));
+        copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+        button.append(copy, el('span', 'wo-chevron'));
+        sheet.append(button);
+      }
+      const mode = inspect.kind === 'session' ? 'swap' : 'plan-swap';
+      sheet.append(actionButton('button secondary wo-go', t('seeAll'), 'open-picker', { mode }));
+    }
+    back.append(sheet);
+    return back;
   }
 
   function chooseLang(next) {
@@ -2284,6 +2590,12 @@
       const next = event.detail === 'pt' ? 'pt' : 'en';
       if (next === lang) return;
       lang = next;
+      paint();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !inspect) return;
+      if (inspect.swapId) inspect = { ...inspect, swapId: null };
+      else inspect = null;
       paint();
     });
     document.addEventListener('visibilitychange', () => {
@@ -2407,6 +2719,8 @@
     progressId = null;
     picker = null;
     swap = null;
+    inspect = null;
+    recap = null;
     editor = null;
     plateSetId = null;
     pendingPhoto = null;
@@ -2428,7 +2742,7 @@
     $('workout-livebar')?.classList.add('is-hidden');
     $('workout-rest')?.classList.add('is-hidden');
     $('workout-progress')?.classList.add('is-hidden');
-    document.body.classList.remove('wo-typing');
+    document.body.classList.remove('wo-typing', 'wo-sheet-open');
     document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging');
   }
 
@@ -2441,6 +2755,8 @@
     progressId = options?.progressId || null;
     rest = options?.rest || null;
     picker = null;
+    inspect = null;
+    recap = null;
     outbox = [];
     missing = false;
     const panel = document.querySelector('[data-tab-panel="workouts"]');

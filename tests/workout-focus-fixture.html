@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focused session fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261219a">
+  <script src="../workout-model.js?v=20261219a"></script>
+  <script src="../workout.js?v=20261219a"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-19';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function click(selector) { document.querySelector(selector)?.click(); }
+
+    function liveBundle() {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+        exercises: [
+          { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
+          { id: 'fly', slug: 'cable-fly', name_en: 'Chest Fly Machine', name_pt: 'Voador', muscle_group: 'chest', equipment: 'machine' },
+          { id: 'chest', slug: 'incline-machine-press', name_en: 'Chest Press', name_pt: 'Supino', muscle_group: 'chest', equipment: 'machine' },
+          { id: 'tri', slug: 'dip', name_en: 'Triceps Press Machine', name_pt: 'Triceps', muscle_group: 'triceps', equipment: 'machine' }
+        ],
+        routines: [
+          { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 0, name_en: 'Day 1: Push', name_pt: 'Dia 1', sort_order: 0 }
+        ],
+        routineItems: [
+          { id: 'ri1', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 4, rep_min: 10, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'ri2', routine_id: 'push', exercise_id: 'fly', sort_order: 1, target_sets: 4, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+          { id: 'ri3', routine_id: 'push', exercise_id: 'chest', sort_order: 2, target_sets: 4, rep_min: 15, rep_max: 20, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+          { id: 'ri4', routine_id: 'push', exercise_id: 'tri', sort_order: 3, target_sets: 3, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps' }
+        ],
+        sessions: [{
+          id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push',
+          performed_on: today, started_at: '2026-12-19T16:00:00Z', paused_seconds: 0
+        }],
+        sessionExercises: [
+          { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'e-fly', session_id: 'live', exercise_id: 'fly', sort_order: 1, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+          { id: 'e-chest', session_id: 'live', exercise_id: 'chest', sort_order: 2, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+          { id: 'e-tri', session_id: 'live', exercise_id: 'tri', sort_order: 3, rest_seconds: 60, count_unit: 'reps' }
+        ],
+        sets: [
+          { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 50, reps: 10, is_done: true, is_warmup: false },
+          { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 50, reps: 10, is_done: false, is_warmup: false },
+          { id: 'f1', session_exercise_id: 'e-fly', set_index: 0, weight_kg: 20, reps: 12, is_done: false, is_warmup: false },
+          { id: 'c1', session_exercise_id: 'e-chest', set_index: 0, weight_kg: 40, reps: 15, is_done: false, is_warmup: false },
+          { id: 't1', session_exercise_id: 'e-tri', set_index: 0, weight_kg: 25, reps: 10, is_done: false, is_warmup: false }
+        ],
+        absChecks: [],
+        weighins: []
+      });
+    }
+
+    function paint(extra) {
+      window.FamilyOSWorkout.preview({
+        bundle: liveBundle(),
+        today,
+        selectedDay: today,
+        lang: 'en',
+        view: 'train',
+        ...(extra || {})
+      });
+    }
+
+    try {
+      paint();
+      assert(document.querySelector('.wo-focus'), 'focused session renders');
+      assert(viewText().includes('Exit'), 'exit pill is present');
+      assert(viewText().includes('Exercise 1/4'), 'exercise counter shows 1/4');
+      assert(document.querySelectorAll('.wo-focus-set').length === 2, 'only the current exercise sets are shown');
+      assert(!viewText().includes('Chest Fly Machine'), 'later exercises stay off the focused screen');
+      assert(viewText().includes('Seated Barbell Overhead Press'), 'current exercise name is shown');
+      assert(viewText().includes('Exercise Warmup'), 'compound warmup card is shown');
+      assert(viewText().includes('Did It'), 'warmup can be dismissed');
+      assert(viewText().includes('Next: 4 sets x 10-12 reps'), 'target line is compact');
+      assert(document.querySelector('.wo-mini-badge svg'), 'muscle badge svg is inline');
+      assert(document.getElementById('workout-focus-reps')?.textContent === '10', 'live reps count completed working reps');
+      assert(/lb/.test(document.getElementById('workout-focus-volume')?.textContent || ''), 'live volume uses the current unit');
+      assert(/^\d:\d{2}:\d{2}$/.test(document.getElementById('workout-focus-time')?.textContent || ''), 'live clock uses h:mm:ss');
+      assert(document.documentElement.classList.contains('wo-focus-session'), 'focus mode hides the long logger chrome');
+
+      click('[data-act="warmup-done"]');
+      assert(!viewText().includes('Exercise Warmup'), 'Did It dismisses the warmup card');
+
+      click('[data-act="focus-next"]');
+      assert(viewText().includes('Exercise 2/4'), 'next moves to the second exercise');
+      assert(viewText().includes('Chest Fly Machine'), 'second exercise is now focused');
+      assert(document.querySelector('.wo-ss-chip'), 'superset partners can be switched');
+      click('[data-act="focus-jump"][data-id="e-chest"]');
+      assert(viewText().includes('Chest Press'), 'superset chip jumps to the paired exercise');
+
+      click('[data-act="open-list"]');
+      assert(viewText().includes('Exercise List'), 'exercise list drawer opens');
+      assert(viewText().includes('Current Exercise'), 'list marks the current exercise');
+      assert(document.querySelector('.wo-list-card.is-superset'), 'list groups supersets in one card');
+      assert(viewText().includes('Superset'), 'superset badge is shown between paired lifts');
+      click('[data-act="focus-jump"][data-id="e-tri"]');
+      assert(viewText().includes('Exercise 4/4'), 'list jump opens the chosen exercise');
+      assert(viewText().includes('Finish Workout'), 'last exercise offers Finish Workout');
+      assert(!document.querySelector('.wo-list-sheet'), 'jumping from the list closes the drawer');
+
+      paint();
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(document.getElementById('workout-focus-reps')?.textContent === '20', 'checking a set updates live reps');
+    } catch (error) {
+      errors.push(String(error && error.message ? error.message : error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

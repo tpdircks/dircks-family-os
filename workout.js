@@ -166,7 +166,23 @@
     closeVideo: { en: 'Close video', pt: 'Fechar vídeo' },
     backToPhoto: { en: 'Back to photo', pt: 'Voltar à foto' },
     thisWeek: { en: 'This week', pt: 'Esta semana' },
-    eightWeeks: { en: 'Last 8 weeks', pt: 'Últimas 8 semanas' }
+    eightWeeks: { en: 'Last 8 weeks', pt: 'Últimas 8 semanas' },
+    exit: { en: 'Exit', pt: 'Sair' },
+    exerciseOf: { en: 'Exercise', pt: 'Exercício' },
+    time: { en: 'Time', pt: 'Tempo' },
+    exerciseList: { en: 'Exercise List', pt: 'Lista de exercícios' },
+    currentExercise: { en: 'Current Exercise', pt: 'Exercício atual' },
+    nextExercises: { en: 'Next Exercises', pt: 'Próximos exercícios' },
+    earlierExercises: { en: 'Earlier', pt: 'Anteriores' },
+    didIt: { en: 'Did It', pt: 'Feito' },
+    exerciseWarmup: { en: 'Exercise Warmup', pt: 'Aquecimento' },
+    nextTarget: { en: 'Next', pt: 'Próximo' },
+    previousExercise: { en: 'Previous', pt: 'Anterior' },
+    nextExercise: { en: 'Next Exercise', pt: 'Próximo exercício' },
+    finishWorkout: { en: 'Finish Workout', pt: 'Encerrar treino' },
+    suggested: { en: 'Suggested', pt: 'Sugerido' },
+    sessionTools: { en: 'Session', pt: 'Sessão' },
+    hideWarmup: { en: 'Hide warmup', pt: 'Ocultar aquecimento' }
   };
 
   let client = null;
@@ -203,6 +219,11 @@
   let previewNext = false;
   let historyReturn = 'history';
   let clockToday = null;
+  let focusId = null;
+  let listOpen = false;
+  let exitOpen = false;
+  let toolsOpen = false;
+  let warmupHidden = {};
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -295,7 +316,7 @@
         version: 1,
         savedAt: nowIso(),
         bundle,
-        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle) }
+        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle), focusId, warmupHidden }
       }));
     } catch (error) {
       setSync(t('phone'));
@@ -311,6 +332,8 @@
       viewName = mirror.ui?.view || 'train';
       historyId = mirror.ui?.historyId || null;
       progressId = mirror.ui?.progressId || null;
+      focusId = mirror.ui?.focusId || null;
+      warmupHidden = mirror.ui?.warmupHidden && typeof mirror.ui.warmupHidden === 'object' ? mirror.ui.warmupHidden : {};
     } else {
       bundle = model().emptyBundle();
     }
@@ -460,6 +483,20 @@
       const node = $(id);
       if (node) node.textContent = label;
     }
+    const focusClock = $('workout-focus-time');
+    if (focusClock && session) {
+      focusClock.textContent = model().formatSessionClock(model().durationSeconds(session.started_at, null, new Date(), session));
+    }
+    if (session) paintFocusStats(session);
+  }
+
+  function paintFocusStats(session) {
+    if (!session) return;
+    const stats = model().sessionLiveStats(bundle, session, new Date());
+    const volume = $('workout-focus-volume');
+    const reps = $('workout-focus-reps');
+    if (volume) volume.textContent = model().formatVolume(stats.volumeKg, lang);
+    if (reps) reps.textContent = String(stats.reps);
   }
 
   function ensureTicks() {
@@ -652,11 +689,28 @@
   }
 
   function focusEntry(id) {
-    const card = document.querySelector(`[data-entry="${id}"]`);
-    if (!card) return;
-    card.classList.add('is-next-up');
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => card.classList.remove('is-next-up'), 1600);
+    if (!id) return;
+    focusId = id;
+    persist();
+    paint();
+    window.scrollTo(0, 0);
+  }
+
+  function sessionEntries(session) {
+    return session ? model().sessionExercisesFor(bundle, session.id) : [];
+  }
+
+  function currentFocus(session) {
+    const entries = sessionEntries(session);
+    if (!entries.length) return null;
+    const found = entries.find((row) => row.id === focusId);
+    return found || entries[0];
+  }
+
+  function plannedItem(session, entry) {
+    const routine = (bundle.routines || []).find((row) => row.id === session?.routine_id);
+    if (!routine || !entry) return null;
+    return model().itemsFor(bundle, routine.id).find((item) => item.exercise_id === entry.exercise_id) || null;
   }
 
   function barName(exercise) {
@@ -1205,6 +1259,331 @@
     return card;
   }
 
+  function muscleBadgeNode(muscle) {
+    const spec = model().muscleBadge(muscle);
+    const node = el('span', `wo-mini-badge is-${spec.region} is-${spec.view}`);
+    node.setAttribute('aria-hidden', 'true');
+    const body = spec.view === 'back'
+      ? '<circle cx="20" cy="8.2" r="3.1" fill="#94a3b8"/><path d="M20 12.2v9.2M20 14.4h-7.2l-2.2 6.4M20 14.4h7.2l2.2 6.4M20 21.4l-4.2 10.2M20 21.4l4.2 10.2" fill="none" stroke="#cbd5e1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
+      : '<circle cx="20" cy="8.2" r="3.1" fill="#94a3b8"/><path d="M20 12.2v9.2M20 14.4h-7.2l-2.2 6.4M20 14.4h7.2l2.2 6.4M20 21.4l-4.2 10.2M20 21.4l4.2 10.2" fill="none" stroke="#cbd5e1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+    const glow = {
+      chest: '<ellipse cx="20" cy="16.2" rx="5.4" ry="2.8" fill="#7dd3fc"/>',
+      back: '<path d="M14.2 14.2h11.6v7.2H14.2z" fill="#7dd3fc"/>',
+      shoulders: '<circle cx="12.4" cy="14.6" r="2.3" fill="#7dd3fc"/><circle cx="27.6" cy="14.6" r="2.3" fill="#7dd3fc"/>',
+      biceps: '<ellipse cx="11.6" cy="18.4" rx="1.8" ry="3.1" fill="#7dd3fc"/><ellipse cx="28.4" cy="18.4" rx="1.8" ry="3.1" fill="#7dd3fc"/>',
+      triceps: '<ellipse cx="11.6" cy="18.4" rx="1.8" ry="3.1" fill="#7dd3fc"/><ellipse cx="28.4" cy="18.4" rx="1.8" ry="3.1" fill="#7dd3fc"/>',
+      quads: '<ellipse cx="16.4" cy="26.2" rx="2.2" ry="4.4" fill="#7dd3fc"/><ellipse cx="23.6" cy="26.2" rx="2.2" ry="4.4" fill="#7dd3fc"/>',
+      hamstrings: '<ellipse cx="16.4" cy="25.4" rx="2.3" ry="4.6" fill="#7dd3fc"/><ellipse cx="23.6" cy="25.4" rx="2.3" ry="4.6" fill="#7dd3fc"/>',
+      calves: '<ellipse cx="16.6" cy="31.4" rx="1.7" ry="3.2" fill="#7dd3fc"/><ellipse cx="23.4" cy="31.4" rx="1.7" ry="3.2" fill="#7dd3fc"/>',
+      core: '<rect x="16.6" y="17.4" width="6.8" height="5.4" rx="1.4" fill="#7dd3fc"/>',
+      cardio: '<circle cx="20" cy="18.6" r="3.2" fill="#7dd3fc"/>',
+      other: '<circle cx="20" cy="18.6" r="2.6" fill="#7dd3fc"/>'
+    };
+    node.innerHTML = `<svg viewBox="0 0 40 40" focusable="false"><circle cx="20" cy="20" r="19" fill="#1b2430"/>${body}${glow[spec.region] || glow.other}</svg>`;
+    return node;
+  }
+
+  function listTarget(session, entry) {
+    return model().formatFocusTarget(plannedItem(session, entry), entry, lang);
+  }
+
+  function exerciseListRow(session, entry, current) {
+    const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
+    const button = actionButton(`wo-list-row${current ? ' is-current' : ''}`, '', 'focus-jump', { id: entry.id });
+    button.append(exercise ? photoBlock(exercise, 'card') : el('span', 'wo-thumb'));
+    const copy = el('div', 'wo-list-copy');
+    copy.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    copy.append(el('span', '', listTarget(session, entry)));
+    button.append(copy, muscleBadgeNode(exercise?.muscle_group));
+    return button;
+  }
+
+  function paintExerciseList(session) {
+    const back = el('div', 'wo-sheet-back wo-list-back');
+    back.dataset.act = 'close-list';
+    const sheet = el('section', 'wo-sheet wo-list-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'wo-list-title');
+    const head = el('div', 'wo-list-head');
+    const close = actionButton('wo-list-close', '×', 'close-list');
+    close.setAttribute('aria-label', t('close'));
+    const title = el('h2', '', t('exerciseList'));
+    title.id = 'wo-list-title';
+    head.append(close, title);
+    sheet.append(head);
+    const entries = sessionEntries(session);
+    const current = currentFocus(session);
+    const currentIndex = entries.findIndex((row) => row.id === current?.id);
+    if (current) {
+      sheet.append(el('p', 'wo-list-kicker is-current', t('currentExercise')));
+      const group = model().sessionExerciseGroups(entries).find((row) => row.entries.some((item) => item.id === current.id));
+      sheet.append(listGroupCard(session, group || { entries: [current] }, current.id));
+    }
+    const earlier = entries.slice(0, Math.max(0, currentIndex));
+    const later = entries.slice(currentIndex + 1);
+    if (earlier.length) {
+      sheet.append(el('p', 'wo-list-kicker', t('earlierExercises')));
+      for (const group of model().sessionExerciseGroups(earlier)) {
+        if (group.entries.some((row) => row.id === current?.id)) continue;
+        sheet.append(listGroupCard(session, group, current?.id));
+      }
+    }
+    if (later.length) {
+      sheet.append(el('p', 'wo-list-kicker', t('nextExercises')));
+      for (const group of model().sessionExerciseGroups(later)) {
+        sheet.append(listGroupCard(session, group, current?.id));
+      }
+    }
+    const tools = el('div', 'wo-list-tools');
+    tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
+    if (model().finisherForDate(bundle, today())) tools.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
+    tools.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
+    tools.append(actionButton('button primary wo-go', t('finishWorkout'), 'end-workout'));
+    sheet.append(tools);
+    back.append(sheet);
+    return back;
+  }
+
+  function listGroupCard(session, group, currentId) {
+    const card = el('div', `wo-list-card${group.entries.length > 1 ? ' is-superset' : ''}`);
+    group.entries.forEach((entry, index) => {
+      if (index) {
+        const split = el('div', 'wo-list-split');
+        split.append(el('span', 'wo-list-dash'), el('span', 'wo-ss', t('superset')));
+        card.append(split);
+      }
+      card.append(exerciseListRow(session, entry, entry.id === currentId));
+    });
+    return card;
+  }
+
+  function paintExitSheet(session) {
+    const back = el('div', 'wo-sheet-back');
+    back.dataset.act = 'close-exit';
+    const sheet = el('section', 'wo-sheet wo-exit-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.append(el('h2', '', session.title || t('emptyTitle')));
+    sheet.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
+    sheet.append(actionButton('button secondary wo-go', t('leave'), 'focus-leave'));
+    sheet.append(actionButton('button primary wo-go', t('finishWorkout'), 'end-workout'));
+    const logged = model().loggedSets(bundle, session.id).length;
+    sheet.append(actionButton('button secondary wo-go', logged ? t('discard') : t('cancelWorkout'), 'focus-cancel'));
+    if (pendingDelete?.kind === 'session' && pendingDelete.id === session.id) sheet.append(confirmRow(session.id, 'session'));
+    sheet.append(actionButton('button secondary wo-go', t('close'), 'close-exit'));
+    back.append(sheet);
+    return back;
+  }
+
+  function focusSetRow(set, entry, exercise, index, last, isPr) {
+    const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
+    const prior = model().priorSetAt(last, index);
+    const unit = lang === 'en' ? 'lb' : 'kg';
+    const weightLabel = exercise?.equipment === 'bodyweight' ? t('added') : unit;
+    const main = el('div', 'wo-focus-set-main');
+    const weightWrap = el('label', 'wo-focus-field');
+    weightWrap.append(el('span', 'wo-focus-kicker', set.is_warmup ? t('warmup') : t('suggested')));
+    const weight = el('input');
+    weight.inputMode = 'decimal';
+    weight.enterKeyHint = 'done';
+    weight.autocomplete = 'off';
+    weight.value = weightField(set.weight_kg);
+    weight.dataset.field = 'weight';
+    weight.dataset.id = set.id;
+    weight.setAttribute('aria-label', weightLabel);
+    const weightLine = el('div', 'wo-focus-value');
+    weightLine.append(weight, el('em', '', weightLabel));
+    weightWrap.append(weightLine);
+    if (prior && prior.weight_kg != null) weightWrap.append(el('small', '', `(${weightField(prior.weight_kg)})`));
+    const repsWrap = el('label', 'wo-focus-field');
+    repsWrap.append(el('span', 'wo-focus-kicker', entry.count_unit === 'seconds' ? t('sec') : t('reps')));
+    const reps = el('input');
+    reps.inputMode = 'numeric';
+    reps.enterKeyHint = 'done';
+    reps.autocomplete = 'off';
+    reps.value = set.reps == null ? '' : String(set.reps);
+    reps.dataset.field = 'reps';
+    reps.dataset.id = set.id;
+    reps.setAttribute('aria-label', entry.count_unit === 'seconds' ? t('sec') : t('reps'));
+    const repsLine = el('div', 'wo-focus-value');
+    repsLine.append(reps, el('em', '', entry.count_unit === 'seconds' ? t('sec') : t('reps')));
+    repsWrap.append(repsLine);
+    if (prior && prior.reps != null) repsWrap.append(el('small', '', `(${prior.reps})`));
+    const done = actionButton('wo-focus-check', '', 'set-done', { id: set.id });
+    done.setAttribute('aria-pressed', set.is_done ? 'true' : 'false');
+    done.setAttribute('aria-label', set.is_done ? t('markUndone') : t('markDone'));
+    done.append(el('span', '', set.is_done ? '✓' : '▶'));
+    if (isPr) done.classList.add('is-pr');
+    main.append(weightWrap, repsWrap, done);
+    row.append(main);
+    const steps = el('div', 'wo-focus-steps');
+    steps.append(
+      actionButton('wo-step', '-', 'weight-step', { id: set.id, dir: '-1' }),
+      actionButton('wo-step', '+', 'weight-step', { id: set.id, dir: '1' }),
+      actionButton('wo-step', '-', 'reps-step', { id: set.id, dir: '-1' }),
+      actionButton('wo-step', '+', 'reps-step', { id: set.id, dir: '1' })
+    );
+    row.append(steps);
+    const meta = el('div', 'wo-set-meta');
+    const warm = actionButton(`wo-chip${set.is_warmup ? ' is-on' : ''}`, t('warmup'), 'set-warm', { id: set.id });
+    warm.setAttribute('aria-pressed', set.is_warmup ? 'true' : 'false');
+    const rpe = el('input', 'wo-rpe');
+    rpe.inputMode = 'decimal';
+    rpe.placeholder = t('rpe');
+    rpe.autocomplete = 'off';
+    rpe.value = set.rpe == null ? '' : String(set.rpe);
+    rpe.dataset.field = 'rpe';
+    rpe.dataset.id = set.id;
+    rpe.setAttribute('aria-label', t('rpe'));
+    meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
+    if (model().isPlateLoaded(exercise)) meta.append(actionButton('button secondary wo-plates-open', t('plates'), 'open-plates', { id: set.id }));
+    if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
+    row.append(meta);
+    return row;
+  }
+
+  function paintFocusHero(session, entry, exercise, group, place) {
+    const media = photoBlock(exercise, 'hero');
+    media.classList.add('wo-focus-hero');
+    const photo = media.classList?.contains('wo-photo') ? media : media.querySelector('.wo-main, .wo-photo');
+    const shade = el('div', 'wo-focus-shade');
+    const ident = el('div', 'wo-focus-ident');
+    ident.append(muscleBadgeNode(exercise?.muscle_group));
+    ident.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    if (group.length > 1) ident.append(el('span', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
+    const edit = actionButton('wo-focus-edit', t('editExercise'), 'inspect', { kind: 'session', id: entry.id });
+    shade.append(ident, edit);
+    if (photo) photo.append(shade);
+    else media.append(shade);
+    return media;
+  }
+
+  function paintWarmup(entry, exercise) {
+    if (!model().isWarmupExercise(exercise) || warmupHidden[entry.id]) return null;
+    const card = el('section', 'wo-warmup');
+    const copy = el('div', 'wo-warmup-copy');
+    const head = el('div', 'wo-warmup-head');
+    head.append(el('h2', '', t('exerciseWarmup')));
+    const hide = actionButton('text-button', t('hideWarmup'), 'warmup-hide', { id: entry.id });
+    head.append(hide);
+    copy.append(head);
+    const list = el('ul');
+    for (const step of model().warmupSteps(exercise, lang)) list.append(el('li', '', step));
+    copy.append(list);
+    card.append(copy, actionButton('wo-warmup-done', t('didIt'), 'warmup-done', { id: entry.id }));
+    return card;
+  }
+
+  function paintFocus(session) {
+    const root = el('div', 'wo-focus');
+    const plates = paintPlates();
+    if (plates) root.append(plates);
+    const entries = sessionEntries(session);
+    const entry = currentFocus(session);
+    if (entry) focusId = entry.id;
+    const top = el('div', 'wo-focus-top');
+    top.append(actionButton('wo-focus-pill', t('exit'), 'open-exit'));
+    const count = entries.length ? `${t('exerciseOf')} ${Math.max(1, entries.findIndex((row) => row.id === entry?.id) + 1)}/${entries.length}` : `${t('exerciseOf')} 0/0`;
+    top.append(actionButton('wo-focus-pill', count, 'open-list'));
+    root.append(top);
+    const stats = model().sessionLiveStats(bundle, session, new Date());
+    const bar = el('div', `wo-focus-stats${session.paused_at ? ' is-paused' : ''}`);
+    const time = actionButton('wo-focus-stat', '', 'focus-pause');
+    time.append(el('span', '', session.paused_at ? t('paused') : t('time')));
+    const clock = el('strong', '', model().formatSessionClock(stats.duration));
+    clock.id = 'workout-focus-time';
+    time.append(clock);
+    const volume = el('div', 'wo-focus-stat');
+    volume.append(el('span', '', t('volumeLabel')));
+    const volumeValue = el('strong', '', model().formatVolume(stats.volumeKg, lang));
+    volumeValue.id = 'workout-focus-volume';
+    volume.append(volumeValue);
+    const reps = el('div', 'wo-focus-stat');
+    reps.append(el('span', '', t('reps')));
+    const repsValue = el('strong', '', String(stats.reps));
+    repsValue.id = 'workout-focus-reps';
+    reps.append(repsValue);
+    bar.append(time, volume, reps);
+    root.append(bar);
+    if (!entry) {
+      root.append(el('p', 'small muted', t('emptySession')));
+      root.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
+      if (listOpen) root.append(paintExerciseList(session));
+      if (exitOpen) root.append(paintExitSheet(session));
+      return root;
+    }
+    const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
+    const group = model().supersetKey(entry)
+      ? entries.filter((row) => model().supersetKey(row) === model().supersetKey(entry))
+      : [];
+    const place = group.findIndex((row) => row.id === entry.id) + 1;
+    if (exercise) root.append(paintFocusHero(session, entry, exercise, group, place));
+    if (group.length > 1) {
+      const partners = el('div', 'wo-ss-switch');
+      group.forEach((row, index) => {
+        const other = model().exerciseMap(bundle).get(row.exercise_id);
+        const chip = actionButton(`wo-ss-chip${row.id === entry.id ? ' is-on' : ''}`, `${index + 1}. ${other ? model().nameOf(other, lang) : t('name')}`, 'focus-jump', { id: row.id });
+        partners.append(chip);
+      });
+      root.append(partners);
+    }
+    const warmup = paintWarmup(entry, exercise);
+    if (warmup) root.append(warmup);
+    const planned = plannedItem(session, entry);
+    const sets = model().setsFor(bundle, entry.id);
+    const doneCount = sets.filter((row) => row.is_done).length;
+    const target = model().formatFocusTarget(planned, entry, lang);
+    root.append(el('p', 'wo-focus-next', `${t('nextTarget')}: ${target}${doneCount ? ` · ${doneCount}/${sets.length}` : ''}`));
+    const last = model().lastWorkingSets(bundle, entry.exercise_id, session.id);
+    const prs = model().prSetIds(bundle);
+    sets.forEach((set, index) => root.append(focusSetRow(set, entry, exercise, index, last, prs.has(set.id) || beatsLastSession(set, last))));
+    root.append(actionButton('button secondary wo-go', t('addSet'), 'add-set', { id: entry.id }));
+    const nav = el('div', 'wo-focus-nav');
+    const prev = model().neighborEntry(entries, entry.id, -1);
+    const next = model().neighborEntry(entries, entry.id, 1);
+    const prevBtn = actionButton('button secondary', t('previousExercise'), 'focus-prev');
+    prevBtn.disabled = !prev;
+    nav.append(prevBtn);
+    if (next) nav.append(actionButton('button primary', t('nextExercise'), 'focus-next'));
+    else nav.append(actionButton('button primary', t('finishWorkout'), 'end-workout'));
+    root.append(nav);
+    const toolsToggle = actionButton('text-button wo-tools-toggle', t('sessionTools'), 'toggle-tools');
+    root.append(toolsToggle);
+    if (toolsOpen) {
+      const tools = el('div', 'wo-focus-tools');
+      const day = today();
+      const check = (bundle.absChecks || []).find((row) => row.checked_on === day);
+      tools.append(actionButton(`wo-abs-button${check?.done ? ' is-on' : ''}`, check?.done ? t('absOn') : t('absOff'), 'abs'));
+      tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
+      if (model().finisherForDate(bundle, today())) tools.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
+      tools.append(checkRow(t('cardio'), session.did_cardio, 'cardio', session.id));
+      const note = el('textarea', 'wo-note');
+      note.rows = 2;
+      note.placeholder = t('notes');
+      note.value = session.notes || '';
+      note.dataset.field = 'session-note';
+      note.dataset.id = session.id;
+      tools.append(note);
+      const entryNote = el('textarea', 'wo-note');
+      entryNote.rows = 2;
+      entryNote.placeholder = t('notes');
+      entryNote.value = entry.notes || '';
+      entryNote.dataset.field = 'entry-note';
+      entryNote.dataset.id = entry.id;
+      tools.append(entryNote);
+      if (exercise?.is_custom) tools.append(actionButton('button secondary wo-go', t('editExercise'), 'edit-exercise', { id: exercise.id }));
+      const index = entries.findIndex((row) => row.id === entry.id);
+      const next = entries[index + 1];
+      if (model().supersetKey(entry)) tools.append(actionButton('button secondary wo-go', t('ungroup'), 'unlink-session', { id: entry.id }));
+      else if (next) tools.append(actionButton('button secondary wo-go', t('supersetNext'), 'link-session', { id: entry.id }));
+      root.append(tools);
+    }
+    if (listOpen) root.append(paintExerciseList(session));
+    if (exitOpen) root.append(paintExitSheet(session));
+    return root;
+  }
+
   function paintTrain() {
     const root = el('div', 'wo-stack');
     const session = active();
@@ -1234,26 +1613,7 @@
       }
       return root;
     }
-    const day = today();
-    const check = (bundle.absChecks || []).find((row) => row.checked_on === day);
-    const plates = paintPlates();
-    if (plates) root.append(plates);
-    root.append(timerBlock(session));
-    root.append(actionButton(`wo-abs-button${check?.done ? ' is-on' : ''}`, check?.done ? t('absOn') : t('absOff'), 'abs'));
-    root.append(exerciseBlocks(session, true));
-    root.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
-    if (model().finisherForDate(bundle, today())) root.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
-    root.append(checkRow(t('cardio'), session.did_cardio, 'cardio', session.id));
-    const note = el('textarea', 'wo-note');
-    note.rows = 2;
-    note.placeholder = t('notes');
-    note.value = session.notes || '';
-    note.dataset.field = 'session-note';
-    note.dataset.id = session.id;
-    root.append(note);
-    root.append(weekDots(false));
-    root.append(actionButton('button primary wo-go wo-end', t('end'), 'end-workout'));
-    return root;
+    return paintFocus(session);
   }
 
   function doneCard(card) {
@@ -1809,12 +2169,16 @@
     }
     const session = active();
     const onLogger = Boolean(session && viewName === 'train');
+    const focused = Boolean(onLogger && !picker && !swap);
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(onLogger && !picker));
+    document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-focus', focused);
+    document.body.classList.toggle('wo-focus-session', focused);
+    document.documentElement.classList.toggle('wo-focus-session', focused);
     const bar = $('workout-livebar');
     if (bar) {
       const paused = Boolean(session?.paused_at);
       const logged = session ? model().loggedSets(bundle, session.id).length : 0;
-      bar.classList.toggle('is-hidden', !session);
+      bar.classList.toggle('is-hidden', !session || focused);
       bar.classList.toggle('is-paused', paused);
       bar.classList.toggle('is-banner', Boolean(session) && !onLogger);
       if ($('workout-live-kicker')) {
@@ -1866,7 +2230,7 @@
     }[viewName]());
     root.replaceChildren(view);
     if (inspect && !picker && !swap) root.append(paintInspect());
-    document.body.classList.toggle('wo-sheet-open', Boolean(inspect && !picker && !swap));
+    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen) && !picker && !swap));
     paintElapsed(active());
     if (!focused) window.scrollTo(0, y);
     ensureTicks();
@@ -1880,6 +2244,8 @@
     inspect = null;
     editor = null;
     plateSetId = null;
+    listOpen = false;
+    exitOpen = false;
     if (name !== 'history') historyId = null;
     if (name === 'train') previewNext = false;
     pendingDelete = null;
@@ -1937,6 +2303,8 @@
     swap = null;
     inspect = null;
     mutate(model().sessionToOps(built, nowIso()));
+    focusId = built.sessionExercises[0]?.id || null;
+    persist();
     window.scrollTo(0, 0);
   }
 
@@ -1965,6 +2333,7 @@
     swap = null;
     inspect = null;
     mutate([upsertOp('workout_sessions', session)]);
+    focusId = null;
   }
 
   function addExercise(exerciseId) {
@@ -2007,6 +2376,8 @@
       ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
     }
     picker = null;
+    focusId = entry.id;
+    listOpen = false;
     mutate(ops);
   }
 
@@ -2062,7 +2433,12 @@
         ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
       }
     }
-    if (ops.length) mutate(ops);
+    if (ops.length) {
+      const firstNew = ops.find((op) => op.table === 'workout_session_exercises');
+      if (firstNew && !focusId) focusId = firstNew.rowId;
+      listOpen = false;
+      mutate(ops);
+    }
   }
 
   function stepSet(id, act, dir) {
@@ -2094,8 +2470,8 @@
       else rest = null;
     }
     if (done && navigator.vibrate) navigator.vibrate(12);
+    if (move && !move.rest && move.nextId) focusId = move.nextId;
     mutate([upsertOp('workout_sets', { ...set, is_done: done, completed_at: done ? nowIso() : null })]);
-    if (move && !move.rest && move.nextId) focusEntry(move.nextId);
     if (done && model().prSetIds(bundle).has(id)) {
       prFlash = t('newPr');
       setSync(syncLabel);
@@ -2263,6 +2639,9 @@
     inspect = null;
     swap = null;
     picker = null;
+    listOpen = false;
+    exitOpen = false;
+    focusId = null;
     const summary = model().sessionSummary(bundle, session, new Date());
     const title = session.title || t('emptyTitle');
     const ops = model().finishSessionOps(bundle, session, new Date());
@@ -2298,7 +2677,7 @@
   }
 
   function onClick(event) {
-    const livePhoto = event.target.closest('.wo-card.is-live .wo-photo, .wo-card.is-live .wo-photo-wrap');
+    const livePhoto = event.target.closest('.wo-card.is-live .wo-photo, .wo-card.is-live .wo-photo-wrap, .wo-focus-hero .wo-photo, .wo-focus-hero .wo-photo-wrap');
     if (livePhoto && !event.target.closest('button, a, input, textarea, select, .wo-sheet, .wo-video-player')) {
       const host = videoHost(livePhoto);
       if (host) {
@@ -2307,9 +2686,11 @@
         return;
       }
       const card = livePhoto.closest('[data-entry]');
-      if (card?.dataset.entry) {
+      const session = active();
+      const entry = currentFocus(session);
+      if (card?.dataset.entry || entry) {
         primeAudio();
-        inspect = { kind: 'session', id: card.dataset.entry, swapId: null };
+        inspect = { kind: 'session', id: card?.dataset.entry || entry.id, swapId: null };
         paint();
         return;
       }
@@ -2322,6 +2703,84 @@
     if (act === 'close-inspect') {
       if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
       inspect = null;
+      paint();
+      return;
+    }
+    if (act === 'open-list') {
+      listOpen = true;
+      exitOpen = false;
+      paint();
+      return;
+    }
+    if (act === 'close-list') {
+      if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
+      listOpen = false;
+      paint();
+      return;
+    }
+    if (act === 'open-exit') {
+      exitOpen = true;
+      listOpen = false;
+      paint();
+      return;
+    }
+    if (act === 'close-exit') {
+      if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
+      exitOpen = false;
+      pendingDelete = null;
+      paint();
+      return;
+    }
+    if (act === 'focus-jump') {
+      focusId = id;
+      listOpen = false;
+      persist();
+      paint();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (act === 'focus-prev' || act === 'focus-next') {
+      const session = active();
+      const entry = currentFocus(session);
+      const neighbor = model().neighborEntry(sessionEntries(session), entry?.id, act === 'focus-prev' ? -1 : 1);
+      if (neighbor) {
+        focusId = neighbor.id;
+        persist();
+        paint();
+        window.scrollTo(0, 0);
+      }
+      return;
+    }
+    if (act === 'focus-pause') {
+      togglePause();
+      return;
+    }
+    if (act === 'focus-leave') {
+      exitOpen = false;
+      showView('plan');
+      return;
+    }
+    if (act === 'focus-cancel') {
+      const session = active();
+      if (!session) return;
+      if (!model().loggedSets(bundle, session.id).length) {
+        rest = null;
+        exitOpen = false;
+        removeRow('session', session.id);
+        return;
+      }
+      pendingDelete = { id: session.id, kind: 'session' };
+      paint();
+      return;
+    }
+    if (act === 'warmup-done' || act === 'warmup-hide') {
+      warmupHidden = { ...warmupHidden, [id]: true };
+      persist();
+      paint();
+      return;
+    }
+    if (act === 'toggle-tools') {
+      toolsOpen = !toolsOpen;
       paint();
       return;
     }
@@ -2609,6 +3068,7 @@
     });
     const created = ops.find((op) => op.table === 'workout_session_exercises' && op.row?.exercise_id === next.id && op.rowId !== entry.id);
     if (inspect?.kind === 'session') inspect = { kind: 'session', id: created?.rowId || entry.id, swapId: null };
+    focusId = created?.rowId || entry.id;
     swap = null;
     picker = null;
     mutate(ops);
@@ -2818,10 +3278,19 @@
       paint();
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !inspect) return;
-      if (inspect.swapId) inspect = { ...inspect, swapId: null };
-      else inspect = null;
-      paint();
+      if (event.key !== 'Escape') return;
+      if (inspect) {
+        if (inspect.swapId) inspect = { ...inspect, swapId: null };
+        else inspect = null;
+        paint();
+        return;
+      }
+      if (listOpen || exitOpen) {
+        listOpen = false;
+        exitOpen = false;
+        pendingDelete = null;
+        paint();
+      }
     });
     document.addEventListener('visibilitychange', () => {
       syncWakeLock();
@@ -2956,6 +3425,11 @@
     editor = null;
     plateSetId = null;
     pendingPhoto = null;
+    focusId = null;
+    listOpen = false;
+    exitOpen = false;
+    toolsOpen = false;
+    warmupHidden = {};
     if (wakeLock) {
       wakeLock.release().catch(() => {});
       wakeLock = null;
@@ -2974,8 +3448,9 @@
     $('workout-livebar')?.classList.add('is-hidden');
     $('workout-rest')?.classList.add('is-hidden');
     $('workout-progress')?.classList.add('is-hidden');
-    document.body.classList.remove('wo-typing', 'wo-sheet-open');
-    document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging');
+    document.body.classList.remove('wo-typing', 'wo-sheet-open', 'wo-focus-session');
+    document.documentElement.classList.remove('wo-focus-session');
+    document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging', 'is-focus');
   }
 
   function preview(options) {
@@ -2995,6 +3470,11 @@
     historyReturn = 'history';
     outbox = [];
     missing = false;
+    focusId = options?.focusId || null;
+    listOpen = Boolean(options?.listOpen);
+    exitOpen = Boolean(options?.exitOpen);
+    toolsOpen = Boolean(options?.toolsOpen);
+    warmupHidden = options?.warmupHidden && typeof options.warmupHidden === 'object' ? options.warmupHidden : {};
     const panel = document.querySelector('[data-tab-panel="workouts"]');
     if (panel) {
       panel.hidden = false;

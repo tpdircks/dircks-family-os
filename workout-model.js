@@ -1584,7 +1584,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261218e';
+  const IMAGE_VERSION = '20261219a';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso']);
 
   function photoSlug(exercise) {
@@ -1720,6 +1720,115 @@
     return { rest: false, nextId: group[index + 1].id, position: index + 1, size: group.length };
   }
 
+  function formatSessionClock(seconds) {
+    const total = Math.max(0, Math.floor(num(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const remain = total % 60;
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(remain).padStart(2, '0')}`;
+  }
+
+  function sessionLiveStats(bundle, session, now) {
+    if (!session) return { duration: 0, volumeKg: 0, reps: 0, sets: 0 };
+    const summary = sessionSummary(bundle, session, now);
+    const ids = new Set(sessionExercisesFor(bundle, session.id).map((row) => row.id));
+    let reps = 0;
+    for (const set of bundle.sets || []) {
+      if (!ids.has(set.session_exercise_id) || !flag(set.is_done) || flag(set.is_warmup)) continue;
+      const count = num(set.reps);
+      if (count != null && count > 0) reps += count;
+    }
+    return {
+      duration: summary.duration,
+      volumeKg: summary.volumeKg,
+      reps,
+      sets: summary.setCount
+    };
+  }
+
+  function formatFocusTarget(item, entry, lang) {
+    const sets = num(item?.target_sets);
+    const min = num(item?.rep_min);
+    const max = num(item?.rep_max);
+    const unit = (item?.count_unit || entry?.count_unit) === 'seconds'
+      ? (lang === 'pt' ? 's' : 'sec')
+      : (lang === 'pt' ? 'reps' : 'reps');
+    const range = min != null && max != null && min !== max
+      ? `${formatNumber(min)}-${formatNumber(max)}`
+      : formatNumber(min ?? max);
+    if (sets && range) {
+      if (lang === 'pt') return `${sets} séries x ${range} ${unit}`;
+      const setWord = sets === 1 ? 'set' : 'sets';
+      return `${sets} ${setWord} x ${range} ${unit}`;
+    }
+    if (range) return lang === 'pt' ? `${range} ${unit}` : `${range} ${unit}`;
+    return lang === 'pt' ? 'Séries livres' : 'Open sets';
+  }
+
+  function sessionExerciseGroups(entries) {
+    const list = [...(entries || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const groups = [];
+    for (const entry of list) {
+      const key = supersetKey(entry);
+      const last = groups[groups.length - 1];
+      if (key && last && last.key === key) last.entries.push(entry);
+      else groups.push({ key: key || null, entries: [entry] });
+    }
+    return groups;
+  }
+
+  function neighborEntry(entries, entryId, direction) {
+    const list = [...(entries || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const index = list.findIndex((row) => row.id === entryId);
+    if (index < 0) return list[0] || null;
+    return list[index + (direction < 0 ? -1 : 1)] || null;
+  }
+
+  function muscleBadge(muscle) {
+    const key = String(muscle || '');
+    if (key === 'upper_back' || key === 'lower_back') return { view: 'back', region: 'back', muscle: key };
+    if (key === 'hamstrings' || key === 'glutes') return { view: 'back', region: 'hamstrings', muscle: key };
+    if (key === 'triceps') return { view: 'back', region: 'triceps', muscle: key };
+    if (key === 'calves') return { view: 'back', region: 'calves', muscle: key };
+    if (key === 'chest') return { view: 'front', region: 'chest', muscle: key };
+    if (key === 'shoulders') return { view: 'front', region: 'shoulders', muscle: key };
+    if (key === 'biceps') return { view: 'front', region: 'biceps', muscle: key };
+    if (key === 'quads') return { view: 'front', region: 'quads', muscle: key };
+    if (key === 'core') return { view: 'front', region: 'core', muscle: key };
+    if (key === 'cardio') return { view: 'front', region: 'cardio', muscle: key };
+    return { view: 'front', region: 'other', muscle: key || 'other' };
+  }
+
+  function isWarmupExercise(exercise) {
+    if (!exercise) return false;
+    const muscle = exercise.muscle_group;
+    if (muscle === 'cardio' || muscle === 'core' || muscle === 'biceps' || muscle === 'triceps' || muscle === 'calves') return false;
+    const slug = String(exercise.slug || '');
+    if (/curl|raise|fly|crunch|plank|kickback|pushdown|shrug|extension/.test(slug) && !/leg-press|bench|press|row|squat|deadlift|pulldown|pull-up|dip|hip-thrust/.test(slug)) {
+      return false;
+    }
+    if (exercise.equipment === 'barbell') return true;
+    return /squat|press|row|deadlift|pulldown|pull-up|dip|leg-press|hip-thrust|bench|overhead/.test(slug);
+  }
+
+  function warmupSteps(exercise, lang) {
+    const pt = lang === 'pt';
+    if (exercise?.equipment === 'barbell') {
+      return pt
+        ? ['10 reps - Barra vazia', '5 reps - Carga leve', '3 reps - Carga média', '1 rep - Carga média a pesada']
+        : ['10 reps - Empty bar', '5 reps - Light weight', '3 reps - Medium weight', '1 rep - Medium to heavy weight'];
+    }
+    return pt
+      ? ['10 reps - Carga leve', '5 reps - Carga média', '3 reps - Carga de trabalho']
+      : ['10 reps - Light weight', '5 reps - Medium weight', '3 reps - Working weight'];
+  }
+
+  function priorSetAt(lastSets, index) {
+    const sets = lastSets || [];
+    if (!sets.length) return null;
+    return sets[Math.min(index, sets.length - 1)] || null;
+  }
+
   return {
     KG_TO_LB,
     LB_TO_KG,
@@ -1836,6 +1945,15 @@
     linkSuperset,
     clearSuperset,
     restAfterSet,
-    supersetKey
+    supersetKey,
+    formatSessionClock,
+    sessionLiveStats,
+    formatFocusTarget,
+    sessionExerciseGroups,
+    neighborEntry,
+    muscleBadge,
+    isWarmupExercise,
+    warmupSteps,
+    priorSetAt
   };
 });

@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261218e$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219a$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,7 +311,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218e$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219a$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('form demo videos match the verified 41 exercise map', () => {
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }
@@ -816,16 +816,54 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261218e$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261218e$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219a$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
   assert.equal(model.exerciseImage({ slug: 'matrix-rotary-torso', muscle_group: 'core' }).steps, null);
+});
+
+test('focused session helpers group supersets and total live volume', () => {
+  assert.equal(model.formatSessionClock(88), '0:01:28');
+  assert.equal(model.formatSessionClock(0), '0:00:00');
+  assert.equal(model.formatFocusTarget({ target_sets: 4, rep_min: 10, rep_max: 12, count_unit: 'reps' }, null, 'en'), '4 sets x 10-12 reps');
+  assert.equal(model.formatFocusTarget({ target_sets: 3, rep_min: 8, rep_max: 8, count_unit: 'reps' }, null, 'pt'), '3 séries x 8 reps');
+  assert.deepEqual(model.muscleBadge('upper_back'), { view: 'back', region: 'back', muscle: 'upper_back' });
+  assert.deepEqual(model.muscleBadge('glutes'), { view: 'back', region: 'hamstrings', muscle: 'glutes' });
+  assert.equal(model.muscleBadge('chest').view, 'front');
+  assert.equal(model.isWarmupExercise({ slug: 'barbell-overhead-press', muscle_group: 'shoulders', equipment: 'barbell' }), true);
+  assert.equal(model.isWarmupExercise({ slug: 'cable-fly', muscle_group: 'chest', equipment: 'cable' }), false);
+  assert.equal(model.warmupSteps({ equipment: 'barbell' }, 'en')[0], '10 reps - Empty bar');
+  const groups = model.sessionExerciseGroups([
+    { id: 'a', sort_order: 0 },
+    { id: 'b', sort_order: 1, superset_key: 'ss-1' },
+    { id: 'c', sort_order: 2, superset_key: 'ss-1' },
+    { id: 'd', sort_order: 3 }
+  ]);
+  assert.equal(groups.length, 3);
+  assert.equal(groups[1].entries.length, 2);
+  assert.equal(model.neighborEntry(groups.flatMap((row) => row.entries), 'b', 1).id, 'c');
+  assert.equal(model.priorSetAt([{ weight_kg: 40, reps: 12 }, { weight_kg: 50, reps: 10 }], 1).reps, 10);
+  const bundle = model.prepareBundle({
+    sessions: [{ id: 'live', status: 'active', started_at: '2026-12-19T16:00:00Z', performed_on: '2026-12-19' }],
+    sessionExercises: [{ id: 'e1', session_id: 'live', exercise_id: 'press', sort_order: 0 }],
+    sets: [
+      { id: 's1', session_exercise_id: 'e1', set_index: 0, weight_kg: 50, reps: 10, is_done: true, is_warmup: false },
+      { id: 's2', session_exercise_id: 'e1', set_index: 1, weight_kg: 40, reps: 8, is_done: true, is_warmup: true },
+      { id: 's3', session_exercise_id: 'e1', set_index: 2, weight_kg: 50, reps: 9, is_done: false, is_warmup: false }
+    ]
+  });
+  const stats = model.sessionLiveStats(bundle, bundle.sessions[0], '2026-12-19T16:01:28Z');
+  assert.equal(stats.duration, 88);
+  assert.equal(stats.reps, 10);
+  assert.equal(stats.sets, 1);
+  assert.equal(stats.volumeKg, 500);
+  assert.equal(model.copyHasDash(model.formatFocusTarget({ target_sets: 4, rep_min: 10, rep_max: 12 }, null, 'en')), false);
 });

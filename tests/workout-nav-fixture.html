@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workout navigation fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261219b">
+  <script src="../workout-model.js?v=20261219b"></script>
+  <script src="../workout.js?v=20261219b"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-19';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function click(selector) { document.querySelector(selector)?.click(); }
+    function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+    async function waitFor(check, label) {
+      const started = Date.now();
+      while (!check() && Date.now() - started < 500) await wait(20);
+      assert(check(), label);
+    }
+    function backButton() { return document.querySelector('.wo-back'); }
+    function assertBack(label, message) {
+      const button = [...document.querySelectorAll('.wo-back')].find((node) => node.textContent.includes(label));
+      assert(button, message);
+      if (!button) return;
+      const box = button.getBoundingClientRect();
+      assert(box.height >= 44, `${message} is at least 44px tall`);
+    }
+
+    function liveBundle() {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+        exercises: [
+          { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
+          { id: 'fly', slug: 'cable-fly', name_en: 'Chest Fly Machine', name_pt: 'Voador', muscle_group: 'chest', equipment: 'machine' },
+          { id: 'row', slug: 'barbell-row', name_en: 'Sample Row', name_pt: 'Remada', muscle_group: 'upper_back', equipment: 'barbell' }
+        ],
+        routines: [
+          { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 0, name_en: 'Day 1: Push', name_pt: 'Dia 1', sort_order: 0 },
+          { id: 'core', program_id: 'prog', slug: 'core-anti', kind: 'finisher', rotation_index: 0, name_en: 'Anti-rotation', name_pt: 'Anti', sort_order: 0 }
+        ],
+        routineItems: [
+          { id: 'ri1', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 10, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'ri2', routine_id: 'push', exercise_id: 'fly', sort_order: 1, target_sets: 3, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps' },
+          { id: 'ri3', routine_id: 'core', exercise_id: 'row', sort_order: 0, target_sets: 2, rep_min: 8, rep_max: 10, rest_seconds: 45, count_unit: 'reps' }
+        ],
+        sessions: [
+          {
+            id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push',
+            performed_on: today, started_at: '2026-12-19T16:00:00Z', paused_seconds: 0
+          },
+          {
+            id: 'done', status: 'completed', routine_id: 'push', title: 'Sample Push Day',
+            performed_on: '2026-12-18', started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T16:40:00Z'
+          }
+        ],
+        sessionExercises: [
+          { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'e-fly', session_id: 'live', exercise_id: 'fly', sort_order: 1, rest_seconds: 60, count_unit: 'reps' },
+          { id: 'e-done', session_id: 'done', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' }
+        ],
+        sets: [
+          { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 40, reps: 8, is_done: true, is_warmup: false },
+          { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 40, reps: 8, is_done: false, is_warmup: false },
+          { id: 'f1', session_exercise_id: 'e-fly', set_index: 0, weight_kg: 15, reps: 12, is_done: false, is_warmup: false },
+          { id: 'd1', session_exercise_id: 'e-done', set_index: 0, weight_kg: 40, reps: 8, is_done: true, is_warmup: false }
+        ],
+        absChecks: [],
+        weighins: []
+      });
+    }
+
+    function paint(extra) {
+      window.FamilyOSWorkout.preview({
+        bundle: liveBundle(),
+        today,
+        selectedDay: today,
+        lang: 'en',
+        view: 'train',
+        ...(extra || {})
+      });
+    }
+
+    async function run() {
+      paint();
+      assert(viewText().includes('Back to Today'), 'focused workout shows Back to Today');
+      assertBack('Back to Today', 'focused Back button');
+      assert(viewText().includes('Previous'), 'focused workout keeps Previous');
+      assert(viewText().includes('Exercise 1/2'), 'focused workout keeps the exercise list control');
+
+      click('[data-act="open-list"]');
+      assert(viewText().includes('Exercise List'), 'exercise list opens');
+      assertBack('Back to Workout', 'exercise list Back button');
+      click('.wo-list-sheet .wo-back');
+      assert(!document.querySelector('.wo-list-sheet'), 'Back closes the exercise list');
+      assert(viewText().includes('Seated Barbell Overhead Press'), 'closing the list returns to the active exercise');
+
+      click('[data-act="open-list"]');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert(!document.querySelector('.wo-list-sheet'), 'Escape closes the exercise list');
+
+      click('[data-act="inspect"]');
+      assert(document.querySelector('.wo-sheet .wo-back'), 'exercise detail sheet has a Back button');
+      assertBack('Back to Workout', 'exercise detail Back button');
+      click('.wo-sheet .wo-back');
+      assert(!document.querySelector('.wo-sheet'), 'Back closes exercise detail');
+
+      click('[data-act="focus-leave"]');
+      assert(!document.querySelector('.wo-focus'), 'Back leaves the focused workout');
+      assert(document.getElementById('workout-livebar') && !document.getElementById('workout-livebar').classList.contains('is-hidden'), 'leaving keeps the live session bar');
+      assert(viewText().includes('Day 1: Push') || document.getElementById('workout-live-title')?.textContent.includes('Day 1: Push'), 'active session stays available after Back');
+      click('#workout-open');
+      assert(document.querySelector('.wo-focus'), 'Back to workout reopens the focused session');
+      assert(window.FamilyOSWorkout.navState().lg === 1, 'logger stays open after returning');
+
+      paint({ view: 'history' });
+      click('[data-act="open-history"]');
+      assert(viewText().includes('Sample Push Day'), 'history detail opens');
+      assertBack('Back to History', 'history detail Back button');
+      click('[data-act="history-back"]');
+      assert(!viewText().includes('Back to History'), 'Back leaves history detail');
+      assert(viewText().includes('Sample Push Day'), 'history list is visible again');
+
+      paint({ view: 'plan' });
+      click('[data-act="inspect"]');
+      assert(document.querySelector('.wo-sheet .wo-back'), 'plan exercise detail has a Back button');
+      assertBack('Back to Plan', 'plan detail Back button');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert(!document.querySelector('.wo-sheet'), 'Escape closes plan exercise detail');
+
+      paint({ view: 'progress' });
+      click('[data-act="open-picker"][data-mode="library"]');
+      assert(viewText().includes('Exercise library'), 'library opens');
+      assertBack('Back', 'library Back button');
+      click('.wo-nav .wo-back');
+      assert(!viewText().includes('Search exercises'), 'Back closes the library');
+
+      paint();
+      click('[data-act="open-list"]');
+      const before = history.state?.woKey || '';
+      click('[data-act="open-picker"][data-mode="add"]');
+      assert(viewText().includes('Add exercise'), 'add exercise picker opens from the list');
+      assertBack('Back to Workout', 'add exercise Back button');
+      history.back();
+      await waitFor(() => !window.FamilyOSWorkout.navState().p, 'browser back closes the picker');
+      history.back();
+      await waitFor(() => !window.FamilyOSWorkout.navState().l, 'browser back then closes the exercise list');
+      assert(document.querySelector('.wo-focus'), 'browser back returns to the focused exercise');
+      assert((history.state?.woKey || '') !== before || document.querySelector('.wo-focus'), 'popstate does not leave the workouts app');
+
+      paint({ view: 'history', historyId: 'done' });
+      assert(viewText().includes('Back to History'), 'deep-linked history detail still shows Back');
+      click('[data-act="history-back"]');
+      await waitFor(() => !viewText().includes('Back to History') && history.state?.wo?.h === '', 'Back from a deep-linked detail stays in the app');
+      assert(location.href.includes('workout-nav-fixture'), 'Back from a deep link does not leave the fixture');
+
+      paint();
+      const startKey = history.state?.woKey;
+      click('[data-act="open-list"]');
+      const pushed = history.state?.woKey;
+      assert(pushed && pushed !== startKey, 'opening a drawer pushes a history entry');
+      click('[data-act="open-list"]');
+      assert(history.state?.woKey === pushed, 'opening the same drawer does not duplicate history');
+      window.FamilyOSWorkout.stepBack();
+      await waitFor(() => !document.querySelector('.wo-list-sheet') && document.querySelector('.wo-focus'), 'stepBack keeps the focused workout');
+    }
+
+    run().then(() => {
+      document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+    }).catch((error) => {
+      document.getElementById('dom-result').textContent = `FAIL ${error && error.message ? error.message : error}`;
+    });
+  </script>
+</body>
+</html>

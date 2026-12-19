@@ -117,6 +117,10 @@
     yourRoutines: { en: 'Your routines', pt: 'Suas rotinas' },
     coreToday: { en: 'Core', pt: 'Core' },
     back: { en: 'Back', pt: 'Voltar' },
+    backToToday: { en: 'Back to Today', pt: 'Voltar para Hoje' },
+    backToHistory: { en: 'Back to History', pt: 'Voltar ao histórico' },
+    backToPlan: { en: 'Back to Plan', pt: 'Voltar ao plano' },
+    backToExercise: { en: 'Back to exercise', pt: 'Voltar ao exercício' },
     reps: { en: 'Reps', pt: 'Reps' },
     sec: { en: 'Sec', pt: 'Seg' },
     rpe: { en: 'RPE', pt: 'RPE' },
@@ -135,7 +139,7 @@
     pause: { en: 'Pause', pt: 'Pausar' },
     paused: { en: 'Paused', pt: 'Pausado' },
     leave: { en: 'Leave', pt: 'Sair' },
-    backToWorkout: { en: 'Back to workout', pt: 'Voltar ao treino' },
+    backToWorkout: { en: 'Back to Workout', pt: 'Voltar ao treino' },
     elapsed: { en: 'Elapsed', pt: 'Tempo' },
     details: { en: 'Details', pt: 'Detalhes' },
     close: { en: 'Close', pt: 'Fechar' },
@@ -224,6 +228,11 @@
   let exitOpen = false;
   let toolsOpen = false;
   let warmupHidden = {};
+  let loggerOpen = true;
+  let navReady = false;
+  let poppingNav = false;
+  let rewindingNav = false;
+  let pendingNavSync = false;
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -316,7 +325,7 @@
         version: 1,
         savedAt: nowIso(),
         bundle,
-        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle), focusId, warmupHidden }
+        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle), focusId, warmupHidden, loggerOpen }
       }));
     } catch (error) {
       setSync(t('phone'));
@@ -334,6 +343,7 @@
       progressId = mirror.ui?.progressId || null;
       focusId = mirror.ui?.focusId || null;
       warmupHidden = mirror.ui?.warmupHidden && typeof mirror.ui.warmupHidden === 'object' ? mirror.ui.warmupHidden : {};
+      loggerOpen = mirror.ui?.loggerOpen !== false;
     } else {
       bundle = model().emptyBundle();
     }
@@ -1056,9 +1066,10 @@
     frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
     frame.setAttribute('allowfullscreen', '');
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    const close = actionButton('wo-video-close', t('closeVideo'), 'close-video');
-    close.setAttribute('aria-label', `${t('closeVideo')}. ${t('backToPhoto')}`);
-    player.append(frame, close);
+    const close = backButton(t('backToPhoto'), 'close-video');
+    close.classList.add('wo-video-close');
+    close.setAttribute('aria-label', `${t('backToPhoto')}. ${t('closeVideo')}`);
+    player.append(close, frame);
     photo.insertAdjacentElement('afterend', player);
   }
 
@@ -1131,7 +1142,7 @@
     const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
     if (!set || !exercise) return null;
     const sheet = el('section', 'wo-plate-sheet');
-    sheet.append(el('h2', '', t('plates')));
+    sheet.append(navBar(t('backToWorkout'), 'close-plates', t('plates')));
     sheet.append(el('p', 'muted', model().nameOf(exercise, lang)));
     const barKg = model().barKgFor(exercise);
     const math = model().platesForWeight(set.weight_kg, barKg, lang);
@@ -1154,7 +1165,6 @@
       sheet.append(list);
       if (math.remainder) sheet.append(el('p', 'small muted', `${model().formatNumber(math.remainder)} ${math.unit} ${t('leftOver')}`));
     }
-    sheet.append(actionButton('button secondary wo-go', t('closePlates'), 'close-plates'));
     return sheet;
   }
 
@@ -1166,6 +1176,244 @@
       for (const [key, value] of Object.entries(data)) node.dataset[key] = value;
     }
     return node;
+  }
+
+  function backButton(label, act, data, ariaLabel) {
+    const node = actionButton('wo-back', '', act || 'nav-back', data);
+    const icon = el('span', 'wo-back-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    node.append(icon, el('span', 'wo-back-label', label || t('back')));
+    node.setAttribute('aria-label', ariaLabel || label || t('back'));
+    return node;
+  }
+
+  function navBar(label, act, title, data) {
+    const bar = el('div', 'wo-nav');
+    bar.append(backButton(label, act, data));
+    if (title) bar.append(el('strong', 'wo-nav-title', title));
+    return bar;
+  }
+
+  function loggerVisible() {
+    return Boolean(active() && viewName === 'train' && loggerOpen && !picker && !swap);
+  }
+
+  function readNav() {
+    return {
+      v: viewName,
+      h: historyId || '',
+      hr: historyReturn || 'history',
+      p: picker?.mode || '',
+      s: swap ? `${swap.entryId || ''}:${swap.nextId || ''}` : '',
+      i: inspect ? `${inspect.kind || ''}:${inspect.id || ''}:${inspect.swapId || ''}` : '',
+      l: listOpen ? 1 : 0,
+      x: exitOpen ? 1 : 0,
+      pl: plateSetId || '',
+      e: editor || '',
+      r: recap ? 1 : 0,
+      lg: loggerOpen ? 1 : 0,
+      c: composer ? 1 : 0
+    };
+  }
+
+  function navKey(state) {
+    const row = state || readNav();
+    return [row.v, row.h, row.hr, row.p, row.s, row.i, row.l, row.x, row.pl, row.e, row.r, row.lg, row.c].join('|');
+  }
+
+  function navDepth(state) {
+    const row = state || readNav();
+    let depth = 0;
+    if (row.v && row.v !== 'train') depth += 1;
+    if (row.h) depth += 1;
+    if (row.lg && active() && row.v === 'train') depth += 1;
+    if (row.l) depth += 1;
+    if (row.x) depth += 1;
+    if (row.i) depth += 1;
+    if (row.i && String(row.i).split(':')[2]) depth += 1;
+    if (row.s) depth += 1;
+    if (row.s && String(row.s).split(':')[1]) depth += 1;
+    if (row.p) depth += 1;
+    if (row.e) depth += 1;
+    if (row.pl) depth += 1;
+    if (row.r) depth += 1;
+    if (row.c) depth += 1;
+    return depth;
+  }
+
+  function applyNav(state) {
+    if (!state) return;
+    viewName = state.v || 'train';
+    historyId = state.h || null;
+    historyReturn = state.hr || 'history';
+    picker = state.p ? { mode: state.p } : null;
+    if (state.s) {
+      const [entryId, nextId] = String(state.s).split(':');
+      swap = { entryId, nextId: nextId || null };
+    } else swap = null;
+    if (state.i) {
+      const [kind, id, swapId] = String(state.i).split(':');
+      inspect = { kind, id, swapId: swapId || null };
+    } else inspect = null;
+    listOpen = Boolean(state.l);
+    exitOpen = Boolean(state.x);
+    plateSetId = state.pl || null;
+    editor = state.e || null;
+    if (!state.r) recap = null;
+    loggerOpen = state.lg !== 0;
+    if (!state.c) composer = null;
+    pendingDelete = null;
+  }
+
+  function applyTopBack() {
+    if (document.querySelector('.wo-video-player')) {
+      closeFormVideos();
+      return true;
+    }
+    if (plateSetId) {
+      plateSetId = null;
+      return true;
+    }
+    if (inspect?.swapId) {
+      inspect = { ...inspect, swapId: null };
+      return true;
+    }
+    if (picker) {
+      picker = null;
+      editor = null;
+      if (inspect) swap = null;
+      return true;
+    }
+    if (inspect) {
+      inspect = null;
+      return true;
+    }
+    if (swap?.nextId) {
+      swap = { entryId: swap.entryId, nextId: null };
+      return true;
+    }
+    if (swap) {
+      swap = null;
+      return true;
+    }
+    if (listOpen) {
+      listOpen = false;
+      return true;
+    }
+    if (exitOpen) {
+      exitOpen = false;
+      pendingDelete = null;
+      return true;
+    }
+    if (recap) {
+      recap = null;
+      return true;
+    }
+    if (composer) {
+      composer = null;
+      return true;
+    }
+    if (historyId) {
+      historyId = null;
+      if (historyReturn === 'train') viewName = 'train';
+      historyReturn = 'history';
+      return true;
+    }
+    if (loggerVisible()) {
+      loggerOpen = false;
+      viewName = 'train';
+      persist();
+      return true;
+    }
+    if (viewName !== 'train') {
+      viewName = 'train';
+      return true;
+    }
+    return false;
+  }
+
+  function syncNavHistory() {
+    if (poppingNav) return;
+    if (rewindingNav) {
+      pendingNavSync = true;
+      return;
+    }
+    const snap = readNav();
+    const key = navKey(snap);
+    const depth = navDepth(snap);
+    const current = history.state;
+    if (!navReady || !current?.wo) {
+      if (depth > 0) {
+        const root = {
+          v: 'train', h: '', hr: 'history', p: '', s: '', i: '',
+          l: 0, x: 0, pl: '', e: '', r: 0, lg: 0, c: 0
+        };
+        history.replaceState({ wo: root, woKey: navKey(root), woDepth: 0, woIndex: 0 }, '');
+        history.pushState({ wo: snap, woKey: key, woDepth: depth, woIndex: 1 }, '');
+      } else {
+        history.replaceState({ wo: snap, woKey: key, woDepth: depth, woIndex: 0 }, '');
+      }
+      navReady = true;
+      return;
+    }
+    if (current.woKey === key) return;
+    if (depth < (current.woDepth || 0)) {
+      if ((current.woIndex || 0) < 1) {
+        history.replaceState({ wo: snap, woKey: key, woDepth: depth, woIndex: 0 }, '');
+        return;
+      }
+      rewindingNav = true;
+      const finish = () => {
+        window.removeEventListener('popstate', finish);
+        const next = readNav();
+        history.replaceState({
+          wo: next,
+          woKey: navKey(next),
+          woDepth: navDepth(next),
+          woIndex: Math.max(0, (current.woIndex || 1) - 1)
+        }, '');
+        rewindingNav = false;
+        if (pendingNavSync) {
+          pendingNavSync = false;
+          syncNavHistory();
+          return;
+        }
+        if (navDepth(next) < (current.woDepth || 0) - 1 && (history.state?.woIndex || 0) > 0) syncNavHistory();
+      };
+      window.addEventListener('popstate', finish);
+      history.back();
+      setTimeout(() => {
+        if (!rewindingNav) return;
+        window.removeEventListener('popstate', finish);
+        rewindingNav = false;
+        const next = readNav();
+        history.replaceState({ wo: next, woKey: navKey(next), woDepth: navDepth(next), woIndex: Math.max(0, (current.woIndex || 1) - 1) }, '');
+        if (pendingNavSync) {
+          pendingNavSync = false;
+          syncNavHistory();
+        }
+      }, 120);
+      return;
+    }
+    const nextIndex = (current.woIndex || 0) + 1;
+    history.pushState({ wo: snap, woKey: key, woDepth: depth, woIndex: nextIndex }, '');
+  }
+
+  function stepNavBack() {
+    if ((history.state?.woIndex || 0) > 0) {
+      history.back();
+      return;
+    }
+    if (applyTopBack()) paint();
+  }
+
+  function onNavPop(event) {
+    if (rewindingNav) return;
+    poppingNav = true;
+    if (event.state?.wo) applyNav(event.state.wo);
+    else applyTopBack();
+    paint();
+    poppingNav = false;
   }
 
   function setRow(set, entry, exercise, index, isPr) {
@@ -1243,6 +1491,7 @@
 
   function recapCard() {
     const card = el('section', 'card wo-recap');
+    card.append(navBar(t('backToToday'), 'close-recap'));
     if (!recap.saved) {
       card.append(el('h2', '', t('notSavedTitle')));
       card.append(el('p', 'wo-recap-time', model().formatDuration(recap.duration)));
@@ -1306,11 +1555,9 @@
     sheet.setAttribute('aria-modal', 'true');
     sheet.setAttribute('aria-labelledby', 'wo-list-title');
     const head = el('div', 'wo-list-head');
-    const close = actionButton('wo-list-close', '×', 'close-list');
-    close.setAttribute('aria-label', t('close'));
     const title = el('h2', '', t('exerciseList'));
     title.id = 'wo-list-title';
-    head.append(close, title);
+    head.append(backButton(t('backToWorkout'), 'close-list'), title);
     sheet.append(head);
     const entries = sessionEntries(session);
     const current = currentFocus(session);
@@ -1364,14 +1611,13 @@
     const sheet = el('section', 'wo-sheet wo-exit-sheet');
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
-    sheet.append(el('h2', '', session.title || t('emptyTitle')));
+    sheet.append(navBar(t('backToWorkout'), 'close-exit', session.title || t('emptyTitle')));
     sheet.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
-    sheet.append(actionButton('button secondary wo-go', t('leave'), 'focus-leave'));
+    sheet.append(actionButton('button secondary wo-go', t('backToToday'), 'focus-leave'));
     sheet.append(actionButton('button primary wo-go', t('finishWorkout'), 'end-workout'));
     const logged = model().loggedSets(bundle, session.id).length;
     sheet.append(actionButton('button secondary wo-go', logged ? t('discard') : t('cancelWorkout'), 'focus-cancel'));
     if (pendingDelete?.kind === 'session' && pendingDelete.id === session.id) sheet.append(confirmRow(session.id, 'session'));
-    sheet.append(actionButton('button secondary wo-go', t('close'), 'close-exit'));
     back.append(sheet);
     return back;
   }
@@ -1483,9 +1729,12 @@
     const entry = currentFocus(session);
     if (entry) focusId = entry.id;
     const top = el('div', 'wo-focus-top');
-    top.append(actionButton('wo-focus-pill', t('exit'), 'open-exit'));
+    top.append(backButton(t('back'), 'focus-leave', null, t('backToToday')));
+    const tools = el('div', 'wo-focus-top-tools');
     const count = entries.length ? `${t('exerciseOf')} ${Math.max(1, entries.findIndex((row) => row.id === entry?.id) + 1)}/${entries.length}` : `${t('exerciseOf')} 0/0`;
-    top.append(actionButton('wo-focus-pill', count, 'open-list'));
+    tools.append(actionButton('wo-focus-pill', count, 'open-list'));
+    tools.append(actionButton('wo-focus-pill', t('sessionTools'), 'open-exit'));
+    top.append(tools);
     root.append(top);
     const stats = model().sessionLiveStats(bundle, session, new Date());
     const bar = el('div', `wo-focus-stats${session.paused_at ? ' is-paused' : ''}`);
@@ -1587,8 +1836,8 @@
   function paintTrain() {
     const root = el('div', 'wo-stack');
     const session = active();
-    if (!session) {
-      if (recap && !recap.saved) root.append(recapCard());
+    if (!session || !loggerOpen) {
+      if (recap) root.append(recapCard());
       root.append(weekDots(true));
       const state = model().trainDayView(bundle, today(), viewDay(), lang);
       if (state.kind === 'today-done' || state.kind === 'past-done') {
@@ -1758,6 +2007,7 @@
 
   function paintPlan() {
     const root = el('div', 'wo-stack');
+    if (composer) root.append(navBar(t('backToPlan'), 'close-composer', t('newRoutine')));
     const program = model().activeProgram(bundle.programs);
     if (!program) {
       root.append(el('p', 'small muted', t('noPlan')));
@@ -1882,8 +2132,7 @@
       if (!session) {
         historyId = null;
       } else {
-        root.append(actionButton('text-button', t('back'), 'history-back'));
-        root.append(el('h2', '', session.title || t('emptyTitle')));
+        root.append(navBar(historyReturn === 'train' ? t('backToToday') : t('backToHistory'), 'history-back', session.title || t('emptyTitle')));
         root.append(el('p', 'small muted', `${model().friendlyDay(session.performed_on, lang)} · ${model().formatDuration(model().durationSeconds(session.started_at, session.ended_at, new Date(), session))}`));
         root.append(exerciseBlocks(session, session.status === 'active'));
         root.append(checkRow(t('cardio'), session.did_cardio, 'cardio', session.id));
@@ -1968,10 +2217,9 @@
 
   function paintSwap() {
     const root = el('div', 'wo-stack');
-    root.append(actionButton('button secondary wo-go', t('back'), 'close-swap'));
+    root.append(navBar(t('backToWorkout'), 'close-swap', t('swapTitle')));
     const entry = (bundle.sessionExercises || []).find((row) => row.id === swap.entryId);
     const current = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
-    root.append(el('h2', '', t('swapTitle')));
     if (current) root.append(el('p', 'muted', model().nameOf(current, lang)));
     if (!entry || !current) return root;
     const logged = model().setsFor(bundle, entry.id).some((row) => row.is_done);
@@ -2009,9 +2257,9 @@
 
   function paintPicker() {
     const root = el('div', 'wo-stack');
-    root.append(actionButton('text-button', t('back'), 'close-picker'));
     const heading = picker.mode === 'library' ? t('library') : (picker.mode === 'swap' ? t('swapTitle') : t('addExercise'));
-    root.append(el('h2', '', heading));
+    const backLabel = picker.mode === 'library' || picker.mode === 'select' ? t('back') : (active() ? t('backToWorkout') : t('backToPlan'));
+    root.append(navBar(backLabel, 'close-picker', heading));
     const search = el('input');
     search.id = 'workout-search';
     search.placeholder = t('search');
@@ -2168,7 +2416,7 @@
       button.classList.toggle('selected', on);
     }
     const session = active();
-    const onLogger = Boolean(session && viewName === 'train');
+    const onLogger = Boolean(session && viewName === 'train' && loggerOpen);
     const focused = Boolean(onLogger && !picker && !swap);
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(onLogger && !picker));
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-focus', focused);
@@ -2235,6 +2483,7 @@
     if (!focused) window.scrollTo(0, y);
     ensureTicks();
     syncWakeLock();
+    syncNavHistory();
   }
 
   function showView(name) {
@@ -2247,7 +2496,10 @@
     listOpen = false;
     exitOpen = false;
     if (name !== 'history') historyId = null;
-    if (name === 'train') previewNext = false;
+    if (name === 'train') {
+      previewNext = false;
+      if (active()) loggerOpen = true;
+    }
     pendingDelete = null;
     persist();
     paint();
@@ -2275,6 +2527,7 @@
     const current = active();
     if (!current) return false;
     viewName = 'train';
+    loggerOpen = true;
     picker = null;
     swap = null;
     inspect = null;
@@ -2299,6 +2552,7 @@
       performedOn: today()
     });
     viewName = 'train';
+    loggerOpen = true;
     picker = null;
     swap = null;
     inspect = null;
@@ -2329,6 +2583,7 @@
       updated_at: now
     };
     viewName = 'train';
+    loggerOpen = true;
     picker = null;
     swap = null;
     inspect = null;
@@ -2641,6 +2896,7 @@
     picker = null;
     listOpen = false;
     exitOpen = false;
+    loggerOpen = false;
     focusId = null;
     const summary = model().sessionSummary(bundle, session, new Date());
     const title = session.title || t('emptyTitle');
@@ -2700,9 +2956,14 @@
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
+    if (act === 'nav-back') {
+      stepNavBack();
+      return;
+    }
     if (act === 'close-inspect') {
       if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
-      inspect = null;
+      if (inspect?.swapId) inspect = { ...inspect, swapId: null };
+      else inspect = null;
       paint();
       return;
     }
@@ -2757,7 +3018,12 @@
     }
     if (act === 'focus-leave') {
       exitOpen = false;
-      showView('plan');
+      listOpen = false;
+      loggerOpen = false;
+      viewName = 'train';
+      persist();
+      paint();
+      window.scrollTo(0, 0);
       return;
     }
     if (act === 'focus-cancel') {
@@ -2942,6 +3208,10 @@
       paint();
     } else if (act === 'preview-next') {
       previewNext = !previewNext;
+      paint();
+    }
+    else if (act === 'close-composer') {
+      composer = null;
       paint();
     }
     else if (act === 'add-finisher') addFinisher();
@@ -3148,7 +3418,8 @@
     const ctx = inspectContext();
     const title = el('h2', '', ctx?.exercise ? model().nameOf(ctx.exercise, lang) : t('details'));
     title.id = 'wo-inspect-title';
-    head.append(title, actionButton('button secondary wo-sheet-close', t('close'), 'close-inspect'));
+    const inspectBack = inspect?.swapId ? t('backToExercise') : (inspect?.kind === 'plan' ? t('backToPlan') : (loggerVisible() ? t('backToWorkout') : t('back')));
+    head.append(backButton(inspectBack, inspect?.swapId ? 'inspect-back' : 'close-inspect'), title);
     sheet.append(head);
     if (!ctx?.exercise) {
       sheet.append(el('p', 'muted', t('noPlan')));
@@ -3157,7 +3428,7 @@
     }
     if (inspect.swapId && ctx.canSwap) {
       const next = model().exerciseMap(bundle).get(inspect.swapId);
-      sheet.append(actionButton('text-button', t('back'), 'inspect-back'));
+      sheet.append(backButton(t('backToExercise'), 'inspect-back'));
       if (!next) {
         back.append(sheet);
         return back;
@@ -3249,8 +3520,16 @@
     $('workout-refresh')?.addEventListener('click', () => load({ client }));
     $('workout-finish')?.addEventListener('click', finishWorkout);
     $('workout-pause')?.addEventListener('click', togglePause);
-    $('workout-leave')?.addEventListener('click', () => showView('plan'));
-    $('workout-open')?.addEventListener('click', () => showView('train'));
+    $('workout-leave')?.addEventListener('click', () => {
+      loggerOpen = false;
+      viewName = 'train';
+      persist();
+      paint();
+    });
+    $('workout-open')?.addEventListener('click', () => {
+      loggerOpen = true;
+      showView('train');
+    });
     $('workout-cancel')?.addEventListener('click', () => {
       const session = active();
       if (!session) return;
@@ -3279,19 +3558,12 @@
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
-      if (inspect) {
-        if (inspect.swapId) inspect = { ...inspect, swapId: null };
-        else inspect = null;
-        paint();
-        return;
-      }
-      if (listOpen || exitOpen) {
-        listOpen = false;
-        exitOpen = false;
-        pendingDelete = null;
+      if (applyTopBack()) {
+        event.preventDefault();
         paint();
       }
     });
+    window.addEventListener('popstate', onNavPop);
     document.addEventListener('visibilitychange', () => {
       syncWakeLock();
       if (!document.hidden) return;
@@ -3352,6 +3624,7 @@
     wire();
     lang = savedLang();
     restoreLocal();
+    navReady = false;
     selectedDay = null;
     clockToday = null;
     previewNext = false;
@@ -3430,6 +3703,11 @@
     exitOpen = false;
     toolsOpen = false;
     warmupHidden = {};
+    loggerOpen = true;
+    navReady = false;
+    poppingNav = false;
+    rewindingNav = false;
+    pendingNavSync = false;
     if (wakeLock) {
       wakeLock.release().catch(() => {});
       wakeLock = null;
@@ -3475,6 +3753,11 @@
     exitOpen = Boolean(options?.exitOpen);
     toolsOpen = Boolean(options?.toolsOpen);
     warmupHidden = options?.warmupHidden && typeof options.warmupHidden === 'object' ? options.warmupHidden : {};
+    loggerOpen = options?.loggerOpen !== false;
+    navReady = false;
+    poppingNav = false;
+    rewindingNav = false;
+    pendingNavSync = false;
     const panel = document.querySelector('[data-tab-panel="workouts"]');
     if (panel) {
       panel.hidden = false;
@@ -3486,5 +3769,5 @@
     paint();
   }
 
-  window.FamilyOSWorkout = { load, clear, flush, preview };
+  window.FamilyOSWorkout = { load, clear, flush, preview, navState: readNav, stepBack: stepNavBack };
 })();

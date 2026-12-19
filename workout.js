@@ -1178,12 +1178,12 @@
     return node;
   }
 
-  function backButton(label, act, data) {
+  function backButton(label, act, data, ariaLabel) {
     const node = actionButton('wo-back', '', act || 'nav-back', data);
     const icon = el('span', 'wo-back-icon');
     icon.setAttribute('aria-hidden', 'true');
     node.append(icon, el('span', 'wo-back-label', label || t('back')));
-    node.setAttribute('aria-label', label || t('back'));
+    node.setAttribute('aria-label', ariaLabel || label || t('back'));
     return node;
   }
 
@@ -1729,7 +1729,7 @@
     const entry = currentFocus(session);
     if (entry) focusId = entry.id;
     const top = el('div', 'wo-focus-top');
-    top.append(backButton(t('backToToday'), 'focus-leave'));
+    top.append(backButton(t('back'), 'focus-leave', null, t('backToToday')));
     const tools = el('div', 'wo-focus-top-tools');
     const count = entries.length ? `${t('exerciseOf')} ${Math.max(1, entries.findIndex((row) => row.id === entry?.id) + 1)}/${entries.length}` : `${t('exerciseOf')} 0/0`;
     tools.append(actionButton('wo-focus-pill', count, 'open-list'));

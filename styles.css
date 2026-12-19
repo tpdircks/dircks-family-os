@@ -1061,9 +1061,9 @@ html.wo-focus-session #workout-livebar { display: none; }
 html.wo-focus-session .dashboard { padding: calc(10px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom)); }
 html.wo-focus-session [data-tab-panel="workouts"] { padding-bottom: 12px; }
 .wo-focus { display: flex; flex-direction: column; gap: 12px; }
-.wo-focus-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.wo-focus-top-tools { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.wo-focus-pill { appearance: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #2a313a; color: #F5F7FA; font: inherit; font-weight: 700; }
+.wo-focus-top { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 10px; white-space: nowrap; }
+.wo-focus-top-tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
+.wo-focus-pill { appearance: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: #2a313a; color: #F5F7FA; font: inherit; font-weight: 700; white-space: nowrap; flex: 0 0 auto; }
 html[data-theme="light"] .wo-focus-pill { background: #e8eee9; color: var(--ink); }
 .wo-focus-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 8px; border-radius: 18px; background: var(--card); }
 .wo-focus-stat { appearance: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
@@ -1141,8 +1141,8 @@ html[data-theme="light"] .wo-list-card { background: var(--surface-muted); }
 .wo-sheet-head h2 { margin: 0; font-size: 1.2rem; line-height: 1.2; min-width: 0; }
 .wo-list-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 0 8px; }
 .wo-list-head h2 { margin: 0; font-size: 1.35rem; }
-.wo-focus-top { position: sticky; top: 0; z-index: 8; padding: 4px 0 6px; background: var(--paper); }
-.wo-focus-top .wo-back { color: #F5F7FA; }
+.wo-focus-top { position: sticky; top: 0; z-index: 8; padding: 4px 0 6px; background: var(--paper); flex-wrap: nowrap; white-space: nowrap; }
+.wo-focus-top .wo-back { color: #F5F7FA; flex: 0 0 auto; padding-right: 8px; white-space: nowrap; }
 html[data-theme="light"] .wo-focus-top .wo-back { color: var(--ink); }
 .wo-video-player .wo-back { margin: 0 0 8px; }
 .login-panel .wo-back { margin: 18px 0 0; color: var(--green); }

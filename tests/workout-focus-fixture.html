@@ -105,7 +105,8 @@
     try {
       paint();
       assert(document.querySelector('.wo-focus'), 'focused session renders');
-      assert(viewText().includes('Back to Today'), 'focused session has a Back to Today button');
+      assert(document.querySelector('.wo-focus-top .wo-back-label')?.textContent === 'Back', 'focused session shows a short Back label');
+      assert(document.querySelector('.wo-focus-top .wo-back')?.getAttribute('aria-label') === 'Back to Today', 'focused Back button keeps the Back to Today accessible name');
       assert(document.querySelector('.wo-focus-top .wo-back'), 'focused Back button is in the sticky top bar');
       assert(viewText().includes('Exercise 1/4'), 'exercise counter shows 1/4');
       assert(document.querySelectorAll('.wo-focus-set').length === 2, 'only the current exercise sets are shown');

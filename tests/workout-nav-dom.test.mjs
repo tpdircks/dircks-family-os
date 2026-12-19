@@ -40,6 +40,7 @@ test('workout navigation stack renders Back buttons and steps back with popstate
     '--disable-gpu',
     '--no-sandbox',
     '--user-data-dir=/tmp/wo-nav-dom-chrome',
+    '--window-size=390,844',
     '--virtual-time-budget=12000',
     '--dump-dom',
     `http://127.0.0.1:${port}/tests/workout-nav-fixture.html`

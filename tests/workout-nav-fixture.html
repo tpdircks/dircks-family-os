@@ -121,8 +121,21 @@
 
     async function run() {
       paint();
-      assert(viewText().includes('Back to Today'), 'focused workout shows Back to Today');
-      assertBack('Back to Today', 'focused Back button');
+      const focusBack = document.querySelector('.wo-focus-top .wo-back');
+      assert(focusBack?.querySelector('.wo-back-label')?.textContent === 'Back', 'focused workout shows a short Back label');
+      assert(focusBack?.getAttribute('aria-label') === 'Back to Today', 'focused Back button keeps the Back to Today accessible name');
+      assertBack('Back', 'focused Back button');
+      const top = document.querySelector('.wo-focus-top');
+      const pills = [...(top?.querySelectorAll('.wo-back, .wo-focus-pill') || [])];
+      assert(pills.length === 3, 'focused top bar has Back, exercise count, and Session');
+      const tops = pills.map((node) => Math.round(node.getBoundingClientRect().top));
+      assert(tops.every((value) => value === tops[0]), 'focused top bar stays on one row');
+      assert(top && top.scrollWidth <= top.clientWidth + 1, 'focused top bar does not overflow');
+      for (let i = 1; i < pills.length; i += 1) {
+        const prev = pills[i - 1].getBoundingClientRect();
+        const next = pills[i].getBoundingClientRect();
+        assert(next.left >= prev.right + 4, 'focused top bar controls do not touch or clip');
+      }
       assert(viewText().includes('Previous'), 'focused workout keeps Previous');
       assert(viewText().includes('Exercise 1/2'), 'focused workout keeps the exercise list control');
 

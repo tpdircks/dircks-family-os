@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219a$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219d$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,13 +311,41 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
+});
+
+test('new program and library heroes use the gym photos', () => {
+  const cases = {
+    'dumbbell-reverse-lunge': 'Dumbbell reverse lunge demonstration at the gym',
+    'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
+    'leg-extension': 'Leg extension demonstration at the gym',
+    'machine-chest-press': 'Machine chest press demonstration at the gym',
+    'lateral-raise': 'Dumbbell lateral raise demonstration at the gym',
+    'hip-thrust': 'Barbell hip thrust demonstration at the gym',
+    'skull-crusher': 'EZ-bar skull crusher demonstration at the gym',
+    'leg-press-calf-raise': 'Leg press calf raise demonstration at the gym'
+  };
+  const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
+  for (const [slug, alt] of Object.entries(cases)) {
+    const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
+    assert.equal(visual.kind, 'photo', slug);
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
+    assert.equal(visual.alt, alt);
+    const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
+    assert.equal(existsSync(file), true, slug);
+    assert.equal(index.includes(`./assets/exercises/${slug}/eos.webp`), true, slug);
+    assert.equal(model.copyHasDash(alt), false);
+  }
+  assert.equal(model.exerciseImage({ slug: 'dumbbell-reverse-lunge', muscle_group: 'quads' }).steps, null);
+  assert.equal(model.exerciseImage({ slug: 'hammer-iso-lateral-high-row', muscle_group: 'upper_back' }).steps, null);
+  assert.equal(model.isPlateLoaded({ slug: 'hammer-iso-lateral-high-row', equipment: 'machine' }), true);
+  assert.equal(model.defaultBarKg({ slug: 'hammer-iso-lateral-high-row', equipment: 'machine' }), 0);
 });
 
 test('pause stops the clock and finish keeps only logged sets', () => {
@@ -570,7 +598,7 @@ test('swapping a planned exercise does not start a session', () => {
   assert.equal(model.swapPlanItemOps({ item: updated.routineItems.find((row) => row.id === 'ri1'), nextExercise: next }).length, 0);
 });
 
-test('form demo videos match the verified 41 exercise map', () => {
+test('form demo videos match the verified 44 exercise map', () => {
   const expected = {
     'assisted-pull-up': '8ygapPMYK1I',
     'hammer-chest-supported-row': '_FrrYQxA6kc',
@@ -612,10 +640,13 @@ test('form demo videos match the verified 41 exercise map', () => {
     'cable-woodchop': 'Gwcf4TOj1hc',
     'side-plank': 'tbWPBOgju9g',
     'bicycle-crunch': 'wnuLak2onoA',
-    'reverse-crunch': 'QYNZwyDKmhk'
+    'reverse-crunch': 'QYNZwyDKmhk',
+    'dumbbell-reverse-lunge': 'Q2k3kYbtOcI',
+    'hammer-iso-lateral-high-row': 'TZhDpyPJ0HM',
+    'leg-press-calf-raise': 'Oj-eQ4UGOAI'
   };
   const slugs = Object.keys(expected);
-  assert.equal(slugs.length, 41);
+  assert.equal(slugs.length, 44);
   assert.deepEqual(model.formVideoSlugs().slice().sort(), slugs.slice().sort());
   for (const slug of slugs) {
     const video = model.formVideo(slug);
@@ -634,7 +665,9 @@ test('form demo videos match the verified 41 exercise map', () => {
     assert.equal(video.endSec - video.startSec, video.durationSec, slug);
     assert.equal(video.endSec - video.startSec <= model.MAX_FORM_VIDEO_SEC, true, slug);
     assert.equal(model.copyHasDash(`${video.title} ${video.channel}`), false, slug);
-    assert.equal(existsSync(new URL(`../assets/exercises/${slug}/0.webp`, import.meta.url)), true, slug);
+    const startFrame = new URL(`../assets/exercises/${slug}/0.webp`, import.meta.url);
+    const hero = new URL(`../assets/exercises/${slug}/eos.webp`, import.meta.url);
+    assert.equal(existsSync(startFrame) || existsSync(hero), true, slug);
   }
   assert.equal(model.formVideo('barbell-bench-press'), null);
   assert.equal(model.formVideo(''), null);
@@ -844,14 +877,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219a$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219d$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);

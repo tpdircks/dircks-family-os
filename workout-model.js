@@ -1276,21 +1276,28 @@
     'cable-woodchop': 'Cable woodchop demonstration at the gym',
     'dead-bug': 'Dead bug demonstration at the gym',
     'dumbbell-bench-press': 'Dumbbell bench press demonstration at the gym',
+    'dumbbell-reverse-lunge': 'Dumbbell reverse lunge demonstration at the gym',
     'ez-bar-curl': 'EZ-bar curl demonstration at the gym',
     'face-pull': 'Face pull demonstration at the gym',
     'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
     'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
+    'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
     'hammer-shoulder-press': 'Hammer Strength shoulder press demonstration at the gym',
     'hanging-knee-raise': 'Hanging knee raise demonstration at the gym',
+    'hip-thrust': 'Barbell hip thrust demonstration at the gym',
     'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
     'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
     'incline-machine-press': 'Incline machine chest press demonstration at the gym',
     'incline-walk': 'Matrix treadmill demonstration at the gym',
+    'lateral-raise': 'Dumbbell lateral raise demonstration at the gym',
+    'leg-extension': 'Leg extension demonstration at the gym',
     'matrix-abdominal-crunch': 'Matrix abdominal crunch demonstration at the gym',
     'matrix-rotary-torso': 'Matrix rotary torso demonstration at the gym',
     'leg-press': 'Selectorized leg press demonstration at the gym',
     'leg-press-45': '45-degree plate-loaded leg press demonstration at the gym',
+    'leg-press-calf-raise': 'Leg press calf raise demonstration at the gym',
     'lying-leg-curl': 'Plate-loaded lying leg curl demonstration at the gym',
+    'machine-chest-press': 'Machine chest press demonstration at the gym',
     'neutral-lat-pulldown': 'Neutral-grip lat pulldown demonstration at the gym',
     'overhead-cable-extension': 'Overhead cable triceps extension demonstration at the gym',
     'pallof-press': 'Pallof press demonstration at the gym',
@@ -1305,6 +1312,7 @@
     'seated-leg-curl': 'Seated leg curl demonstration at the gym',
     'side-plank': 'Side plank demonstration at the gym',
     'single-arm-cable-row': 'Single-arm cable row demonstration at the gym',
+    'skull-crusher': 'EZ-bar skull crusher demonstration at the gym',
     'smith-machine-squat': 'Smith machine squat demonstration at the gym',
     'standing-calf-raise': 'Standing calf raise demonstration at the gym',
     'straight-arm-pulldown': 'Straight-arm pulldown demonstration at the gym',
@@ -1567,7 +1575,10 @@
     'cable-woodchop': { youtubeId: 'Gwcf4TOj1hc', title: 'Cable Woodchop | Proper Form Tutorial for Core Rotation', channel: 'FIT.nl', durationSec: 20, startSec: 2, endSec: 14 },
     'side-plank': { youtubeId: 'tbWPBOgju9g', title: 'Side Plank', channel: 'OPEX Fitness', durationSec: 10 },
     'bicycle-crunch': { youtubeId: 'wnuLak2onoA', title: 'AB EXERCISE - How to do a bicycle crunch', channel: 'PureGym', durationSec: 21, startSec: 3, endSec: 15 },
-    'reverse-crunch': { youtubeId: 'QYNZwyDKmhk', title: 'Exercise Library: Reverse Crunches', channel: 'DAREBEE', durationSec: 10 }
+    'reverse-crunch': { youtubeId: 'QYNZwyDKmhk', title: 'Exercise Library: Reverse Crunches', channel: 'DAREBEE', durationSec: 10 },
+    'dumbbell-reverse-lunge': { youtubeId: 'Q2k3kYbtOcI', title: 'Dumbbell Reverse Lunge', channel: 'OPEX Fitness', durationSec: 12 },
+    'hammer-iso-lateral-high-row': { youtubeId: 'TZhDpyPJ0HM', title: 'Hammer Strength High Row Machine', channel: 'Matthew Skelly', durationSec: 12 },
+    'leg-press-calf-raise': { youtubeId: 'Oj-eQ4UGOAI', title: 'Leg Press Machine Calf Raises', channel: 'OPEX Fitness', durationSec: 12 }
   };
 
   function formVideo(slug) {
@@ -1598,8 +1609,8 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261219a';
-  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso']);
+  const IMAGE_VERSION = '20261219d';
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
 
   function photoSlug(exercise) {
     if (exercise?.slug) return exercise.slug;
@@ -1636,6 +1647,7 @@
   const PLATE_SLUGS = new Set([
     'leg-press-45',
     'hammer-chest-supported-row',
+    'hammer-iso-lateral-high-row',
     'hammer-shoulder-press',
     'smith-machine-squat',
     'booty-builder-hip-thrust'
@@ -1650,7 +1662,7 @@
   function defaultBarKg(exercise) {
     const slug = exercise?.slug;
     if (slug === 'smith-machine-squat') return round2(25 * LB_TO_KG);
-    if (slug === 'leg-press-45' || slug === 'hammer-chest-supported-row' || slug === 'hammer-shoulder-press' || slug === 'booty-builder-hip-thrust') return 0;
+    if (slug === 'leg-press-45' || slug === 'hammer-chest-supported-row' || slug === 'hammer-iso-lateral-high-row' || slug === 'hammer-shoulder-press' || slug === 'booty-builder-hip-thrust') return 0;
     if (exercise?.equipment === 'barbell') return round2(45 * LB_TO_KG);
     return 0;
   }

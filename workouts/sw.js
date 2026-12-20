@@ -1,5 +1,5 @@
 /* Service worker for the Workouts app only. Scope is /workouts/, so it does not control Life OS. */
-const VERSION = '20261219c';
+const VERSION = '20261219d';
 const CACHE = `workouts-app-${VERSION}`;
 const ASSETS = [
   './',

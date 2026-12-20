@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261220b">
-  <script src="../workout-model.js?v=20261220b"></script>
-  <script src="../workout.js?v=20261220b"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261220c">
+  <script src="../workout-model.js?v=20261220c"></script>
+  <script src="../workout.js?v=20261220c"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -102,6 +102,7 @@
       });
     }
 
+    (async () => {
     try {
       paint();
       assert(document.querySelector('.wo-focus'), 'focused session renders');
@@ -146,21 +147,64 @@
       assert(viewText().includes('Exercise List'), 'exercise list drawer opens');
       assert(viewText().includes('Back to Workout'), 'exercise list has a Back to Workout button');
       assert(document.querySelector('.wo-list-sheet .wo-back'), 'exercise list Back button is visible');
+      assert(viewText().includes('Remaining'), 'list separates remaining exercises');
       assert(viewText().includes('Current Exercise'), 'list marks the current exercise');
+      assert(viewText().includes('Up Next'), 'list highlights the next uncompleted exercise');
       assert(document.querySelector('.wo-list-card.is-superset'), 'list groups supersets in one card');
       assert(viewText().includes('Superset'), 'superset badge is shown between paired lifts');
       click('[data-act="focus-jump"][data-id="e-tri"]');
       assert(viewText().includes('Exercise 4/4'), 'list jump opens the chosen exercise');
-      assert(viewText().includes('Finish Workout'), 'last exercise offers Finish Workout');
+      assert(viewText().includes('Next: Seated Barbell Overhead Press'), 'last unfinished exercise points back to remaining work');
       assert(!document.querySelector('.wo-list-sheet'), 'jumping from the list closes the drawer');
+
+      paint({ focusId: 'e-tri' });
+      const lastPrimary = document.querySelector('.wo-focus-nav .button.primary, .wo-focus-nav button.primary, .wo-focus-nav [data-act="focus-up-next"], .wo-focus-nav [data-act="end-workout"]');
+      assert(viewText().includes('Exercise 4/4'), 'out of order jump opens the last exercise');
+      assert(!viewText().includes('Finish Workout') || lastPrimary?.dataset.act !== 'end-workout', 'last exercise does not offer Finish Workout while others remain');
+      assert(document.querySelector('.wo-focus-nav [data-act="end-workout"]') == null, 'primary bottom button is not Finish Workout on unfinished 4/4');
+      assert(document.querySelector('.wo-focus-nav [data-act="focus-next"]')?.textContent.includes('Next:'), 'out of order last exercise points to the next unfinished lift');
+      click('[data-act="set-done"][data-id="t1"]');
+      assert(viewText().includes('Triceps Press Machine complete. Up next:'), 'finishing the last exercise shows the auto-advance notice');
+      assert(!document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'rest timer starts when the out of order exercise finishes');
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert(viewText().includes('Seated Barbell Overhead Press'), 'auto-advance moves to the next uncompleted exercise');
+      assert(!document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'rest timer keeps running across auto-advance');
 
       paint();
       click('[data-act="set-done"][data-id="p2"]');
       assert(document.getElementById('workout-focus-reps')?.textContent === '20', 'checking a set updates live reps');
+      assert(viewText().includes('Exercise Complete'), 'finishing every set shows Exercise Complete');
+      assert(viewText().includes('Next: Seated cable row'), 'completed exercise offers the next remaining lift');
+      assert(viewText().includes('Seated Barbell Overhead Press complete. Up next: Seated cable row'), 'auto-advance notice names the next lift');
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert(viewText().includes('Seated cable row'), 'auto-advance opens the next uncompleted exercise');
+      click('[data-act="open-list"]');
+      assert(viewText().includes('Completed (1/4)'), 'completed section shows the finished count');
+      assert(document.querySelector('.wo-list-row.is-done[data-id="e-press"]'), 'finished exercise stays tappable in Completed');
+      click('[data-act="focus-jump"][data-id="e-press"]');
+      assert(viewText().includes('Exercise Complete'), 'a completed exercise can still be reviewed');
+      click('[data-act="set-done"][data-id="p2"]');
+      click('[data-act="set-done"][data-id="p2"]');
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert(viewText().includes('Seated Barbell Overhead Press'), 'revisiting a completed exercise does not auto-advance after a toggle');
+      click('[data-act="add-set"]');
+      assert(viewText().includes('Seated Barbell Overhead Press'), 'adding a set stays on the current exercise');
+      click('[data-act="focus-next"]');
+      assert(viewText().includes('Seated cable row'), 'Next jumps to the next uncompleted exercise');
+
+      paint();
+      click('[data-act="open-exit"]');
+      click('[data-act="end-workout"]');
+      assert(viewText().includes('4 of 4 exercises are still unfinished. End workout anyway?'), 'early finish asks for confirmation');
+      assert(viewText().includes('Cancel'), 'early finish confirmation can be cancelled');
+      click('[data-act="cancel-finish"]');
+      assert(!viewText().includes('End workout anyway?'), 'cancel keeps the active workout open');
+      assert(viewText().includes('Exercise 1/4'), 'cancel returns to the live session');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }
     document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+    })();
   </script>
 </body>
 </html>

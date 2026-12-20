@@ -15,13 +15,13 @@
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <script src="../theme.js?v=20261220b"></script>
-  <link rel="stylesheet" href="../styles.css?v=20261220b">
+  <script src="../theme.js?v=20261220c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261220c">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="../config.js" defer></script>
-  <script src="../workout-model.js?v=20261220b" defer></script>
-  <script src="../workout.js?v=20261220b" defer></script>
-  <script src="./boot.js?v=20261220b" defer></script>
+  <script src="../workout-model.js?v=20261220c" defer></script>
+  <script src="../workout.js?v=20261220c" defer></script>
+  <script src="./boot.js?v=20261220c" defer></script>
 </head>
 <body>
   <main id="wo-login" class="login-shell">
@@ -93,22 +93,21 @@
           </div>
           <div id="workout-live-confirm" class="wo-live-confirm is-hidden"></div>
         </div>
-        <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
-          <div class="wo-rest-top">
-            <span id="workout-rest-label">Rest</span>
-            <button id="workout-rest-mute" type="button">Mute</button>
+        <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite" aria-atomic="true">
+          <div class="wo-rest-progress" aria-hidden="true">
+            <div id="workout-rest-ring" class="wo-rest-progress-fill"></div>
           </div>
-          <div class="wo-rest-ring">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="wo-ring-track" cx="60" cy="60" r="52"></circle>
-              <circle id="workout-rest-ring" class="wo-ring-value" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <strong id="workout-rest-clock">0:00</strong>
-          </div>
-          <div class="wo-rest-actions">
-            <button id="workout-rest-minus" type="button">-15s</button>
-            <button id="workout-rest-skip" type="button">Skip</button>
-            <button id="workout-rest-plus" type="button">+15s</button>
+          <div class="wo-rest-row">
+            <div class="wo-rest-meta">
+              <span id="workout-rest-label">Rest</span>
+              <strong id="workout-rest-clock">0:00</strong>
+            </div>
+            <div class="wo-rest-actions">
+              <button id="workout-rest-minus" type="button">-15s</button>
+              <button id="workout-rest-skip" type="button">Skip</button>
+              <button id="workout-rest-plus" type="button">+15s</button>
+              <button id="workout-rest-mute" type="button" aria-pressed="true">Mute</button>
+            </div>
           </div>
         </div>
         <div id="workout-view"></div>

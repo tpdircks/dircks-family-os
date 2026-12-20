@@ -40,7 +40,7 @@ test('focused workout session navigates one exercise at a time', async () => {
     '--disable-gpu',
     '--no-sandbox',
     '--user-data-dir=/tmp/wo-focus-dom-chrome',
-    '--virtual-time-budget=5000',
+    '--virtual-time-budget=8000',
     '--dump-dom',
     `http://127.0.0.1:${port}/tests/workout-focus-fixture.html`
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -49,7 +49,7 @@ test('focused workout session navigates one exercise at a time', async () => {
   chrome.stdout.on('data', (chunk) => { out += chunk; });
   chrome.stderr.on('data', (chunk) => { err += chunk; });
   const started = Date.now();
-  while (!/id="dom-result">(PASS|FAIL)/.test(out) && Date.now() - started < 14000) {
+  while (!/id="dom-result">(PASS|FAIL)/.test(out) && Date.now() - started < 18000) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   chrome.kill('SIGKILL');

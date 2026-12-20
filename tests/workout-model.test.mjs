@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219e$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261220a$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,7 +311,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261220a$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -335,7 +335,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261220a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -951,14 +951,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261220a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219e$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261220a$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);

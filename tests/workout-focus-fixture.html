@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261219c">
-  <script src="../workout-model.js?v=20261219c"></script>
-  <script src="../workout.js?v=20261219c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261219d">
+  <script src="../workout-model.js?v=20261219d"></script>
+  <script src="../workout.js?v=20261219d"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -71,7 +71,7 @@
         ],
         sessions: [{
           id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push',
-          performed_on: today, started_at: '2026-12-19T16:00:00Z', paused_seconds: 0
+          performed_on: today, started_at: new Date(Date.now() - 90000).toISOString(), paused_seconds: 0
         }],
         sessionExercises: [
           { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
@@ -118,7 +118,7 @@
       assert(document.querySelector('.wo-mini-badge svg'), 'muscle badge svg is inline');
       assert(document.getElementById('workout-focus-reps')?.textContent === '10', 'live reps count completed working reps');
       assert(/lb/.test(document.getElementById('workout-focus-volume')?.textContent || ''), 'live volume uses the current unit');
-      assert(/^\d:\d{2}:\d{2}$/.test(document.getElementById('workout-focus-time')?.textContent || ''), 'live clock uses h:mm:ss');
+      assert(/^\d+:\d{2}:\d{2}$/.test(document.getElementById('workout-focus-time')?.textContent || ''), 'live clock uses h:mm:ss');
       assert(document.documentElement.classList.contains('wo-focus-session'), 'focus mode hides the long logger chrome');
 
       click('[data-act="warmup-done"]');

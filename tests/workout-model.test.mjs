@@ -572,21 +572,21 @@ test('swapping a planned exercise does not start a session', () => {
 
 test('form demo videos match the verified 41 exercise map', () => {
   const expected = {
-    'assisted-pull-up': 'wFj808u2HWU',
-    'hammer-chest-supported-row': 'PS671OHbGWU',
-    'neutral-lat-pulldown': 'aoHXhJ2x2BQ',
+    'assisted-pull-up': '8ygapPMYK1I',
+    'hammer-chest-supported-row': '_FrrYQxA6kc',
+    'neutral-lat-pulldown': '--utaPT7XYQ',
     'seated-cable-row': 'UCXxvVItLoM',
     'straight-arm-pulldown': 'G9uNaXGTJ4w',
     'smith-machine-squat': 'QcmonZUuumg',
     'leg-press-45': 'q4W4_VJbKW0',
-    'bulgarian-split-squat': 'Fmjj7wFJWRE',
-    'leg-extension': '4ZDm5EbiFI8',
-    'standing-calf-raise': 'g_E7_q1z2bo',
-    'hammer-shoulder-press': 'TBZ3m1cd2Vw',
-    'lateral-raise': 'XPPfnSEATJA',
-    'cable-lateral-raise': 'Z5FA9aq3L6A',
+    'bulgarian-split-squat': 'RQVd4Jzwfxw',
+    'leg-extension': 'm0FOpMEgero',
+    'standing-calf-raise': 'hh5516HCu4k',
+    'hammer-shoulder-press': 'WvLMauqrnK8',
+    'lateral-raise': 'OuG1smZTsQQ',
+    'cable-lateral-raise': 'lq7eLC30b9w',
     'reverse-pec-deck': '5YK4bgzXDp0',
-    'face-pull': '0Po47vvj9g4',
+    'face-pull': '-MODnZdnmAQ',
     'hanging-knee-raise': 'RD_A-Z15ER4',
     'ez-bar-curl': '-gSM-kqNlUw',
     'skull-crusher': 'eluOhtYkm-0',
@@ -596,23 +596,23 @@ test('form demo videos match the verified 41 exercise map', () => {
     'triceps-pushdown': '6Fzep104f0s',
     'romanian-deadlift': 'xgusDooVfKU',
     'seated-leg-curl': 'Orxowest56U',
-    'hip-thrust': '5S8SApGU_Lk',
+    'hip-thrust': 'EF7jXP17DPE',
     'lying-leg-curl': 'n5WDXD_mpVY',
     'back-extension': '5_ejbGfdAQE',
-    'seated-calf-raise': '3ZRe_QpvRPg',
+    'seated-calf-raise': 'N3awlEyTY98',
     'incline-dumbbell-press': '5CECBjd7HLQ',
-    'machine-chest-press': 'sqNwDkUU_Ps',
+    'machine-chest-press': 'NwzUje3z0qY',
     'assisted-dip': 'yZ83t4mrPrI',
     'pec-deck': 'FDay9wFe5uE',
-    'cable-fly': 'PRw7ieDBLl4',
-    'cable-crunch': 'ToJeyhydUxU',
+    'cable-fly': '4mfLHnFL0Uw',
+    'cable-crunch': '6GMKPQVERzw',
     'pallof-press': 'HXrLaqNIkTs',
     'dead-bug': 'xtTIb6dC-vI',
-    'plank': 'mwlp75MS6Rg',
+    'plank': 'ao5nY7lb088',
     'cable-woodchop': 'Gwcf4TOj1hc',
-    'side-plank': '44ND4bOB-T0',
+    'side-plank': 'tbWPBOgju9g',
     'bicycle-crunch': 'wnuLak2onoA',
-    'reverse-crunch': 'XY8KzdDcMFg'
+    'reverse-crunch': 'QYNZwyDKmhk'
   };
   const slugs = Object.keys(expected);
   assert.equal(slugs.length, 41);
@@ -626,6 +626,13 @@ test('form demo videos match the verified 41 exercise map', () => {
     assert.equal(typeof video.channel, 'string');
     assert.equal(Number.isInteger(video.durationSec), true, slug);
     assert.equal(video.durationSec > 0, true, slug);
+    assert.equal(video.durationSec <= model.MAX_FORM_VIDEO_SEC, true, slug);
+    assert.equal(Number.isInteger(video.startSec), true, slug);
+    assert.equal(Number.isInteger(video.endSec), true, slug);
+    assert.equal(video.startSec >= 0, true, slug);
+    assert.equal(video.startSec < video.endSec, true, slug);
+    assert.equal(video.endSec - video.startSec, video.durationSec, slug);
+    assert.equal(video.endSec - video.startSec <= model.MAX_FORM_VIDEO_SEC, true, slug);
     assert.equal(model.copyHasDash(`${video.title} ${video.channel}`), false, slug);
     assert.equal(existsSync(new URL(`../assets/exercises/${slug}/0.webp`, import.meta.url)), true, slug);
   }
@@ -633,10 +640,31 @@ test('form demo videos match the verified 41 exercise map', () => {
   assert.equal(model.formVideo(''), null);
   assert.equal(model.formVideo(null), null);
   assert.equal(model.formVideo('romanian-deadlift').title.includes('Romanian Deadlift'), true);
+  assert.equal(model.MAX_FORM_VIDEO_SEC, 12);
+  const clipped = model.formVideo('seated-cable-row');
+  assert.equal(clipped.clipped, true);
+  assert.equal(clipped.startSec, 0);
+  assert.equal(clipped.endSec, 12);
+  assert.equal(clipped.durationSec, 12);
+  const native = model.formVideo('cable-fly');
+  assert.equal(native.clipped, false);
+  assert.equal(native.durationSec, 12);
+});
+
+test('every form demo clip stays within the 12 second cap', () => {
+  assert.equal(model.MAX_FORM_VIDEO_SEC, 12);
+  for (const slug of model.formVideoSlugs()) {
+    const video = model.formVideo(slug);
+    assert.equal(video.durationSec > 0, true, slug);
+    assert.equal(video.durationSec <= 12, true, slug);
+    assert.equal(video.startSec >= 0, true, slug);
+    assert.equal(video.startSec < video.endSec, true, slug);
+    assert.equal(video.endSec - video.startSec <= 12, true, slug);
+  }
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }

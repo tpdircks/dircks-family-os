@@ -9,6 +9,14 @@
 
   const KG_TO_LB = 2.2046226218;
   const LB_TO_KG = 0.45359237;
+  const MPH_TO_KPH = 1.609344;
+  const TRACKING_TYPES = ['cardio_incline', 'cardio_stairs', 'timed_hold', 'bodyweight_reps', 'assisted_reps', 'weighted_reps'];
+  const BODYWEIGHT_SLUGS = new Set([
+    'push-up', 'dip', 'pull-up', 'ab-wheel', 'bicycle-crunch', 'dead-bug',
+    'hanging-knee-raise', 'reverse-crunch', 'glute-bridge', 'back-extension'
+  ]);
+  const TIMED_HOLD_SLUGS = new Set(['plank', 'side-plank']);
+  const ASSISTED_SLUGS = new Set(['assisted-dip', 'assisted-pull-up']);
   const STORAGE_OUTBOX = 'family-os-workout-outbox';
   const STORAGE_MIRROR = 'family-os-workout-mirror';
   const MUSCLE_ORDER = ['chest', 'upper_back', 'lower_back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'core', 'cardio'];
@@ -217,6 +225,180 @@
     return `${formatNumber(shown)} ${lang === 'en' ? 'lb' : 'kg'}`;
   }
 
+  function inferTrackingType(exercise) {
+    const slug = String(exercise?.slug || '').toLowerCase();
+    const name = `${exercise?.name_en || ''} ${exercise?.name_pt || ''}`.toLowerCase();
+    const muscle = String(exercise?.muscle_group || '');
+    const equipment = String(exercise?.equipment || '');
+    if (slug === 'incline-walk' || /incline.?walk|treadmill|caminhada inclinada/.test(`${slug} ${name}`)) return 'cardio_incline';
+    if (slug === 'stair-climber' || /stair|escada/.test(`${slug} ${name}`)) return 'cardio_stairs';
+    if (muscle === 'cardio' && /walk|tread|caminh/.test(`${slug} ${name}`)) return 'cardio_incline';
+    if (muscle === 'cardio') return 'cardio_stairs';
+    if (TIMED_HOLD_SLUGS.has(slug) || /\bplank\b|prancha/.test(name)) return 'timed_hold';
+    if (ASSISTED_SLUGS.has(slug) || /^assisted[- ]/.test(slug) || /^assisted /.test(name) || /assistid/.test(name)) return 'assisted_reps';
+    if (BODYWEIGHT_SLUGS.has(slug) || equipment === 'bodyweight') return 'bodyweight_reps';
+    return 'weighted_reps';
+  }
+
+  function trackingTypeOf(exercise) {
+    const inferred = inferTrackingType(exercise);
+    if (inferred !== 'weighted_reps') return inferred;
+    const stored = String(exercise?.tracking_type || '');
+    if (TRACKING_TYPES.includes(stored)) return stored;
+    return inferred;
+  }
+
+  function isCardioType(type) {
+    return type === 'cardio_incline' || type === 'cardio_stairs';
+  }
+
+  function countUnitForTracking(type) {
+    if (isCardioType(type)) return 'minutes';
+    if (type === 'timed_hold') return 'seconds';
+    return 'reps';
+  }
+
+  function defaultSetCount(type, planned) {
+    if (isCardioType(type)) return 1;
+    const count = num(planned);
+    if (count != null && count >= 1) return Math.min(10, Math.round(count));
+    return 3;
+  }
+
+  function defaultTargets(type) {
+    if (isCardioType(type)) return { target_sets: 1, rep_min: 20, rep_max: 30, rest_seconds: 0, count_unit: 'minutes' };
+    if (type === 'timed_hold') return { target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' };
+    return { target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' };
+  }
+
+  function speedToKph(value, lang) {
+    const entered = num(value);
+    if (entered == null) return null;
+    const kph = lang === 'en' ? entered * MPH_TO_KPH : entered;
+    return round2(kph);
+  }
+
+  function displaySpeed(kph, lang) {
+    const value = num(kph);
+    if (value == null) return null;
+    const shown = lang === 'en' ? value / MPH_TO_KPH : value;
+    return Math.round(shown * 10) / 10;
+  }
+
+  function formatSpeed(kph, lang) {
+    const shown = displaySpeed(kph, lang);
+    if (shown == null) return '';
+    return `${formatNumber(shown)} ${lang === 'en' ? 'mph' : 'km/h'}`;
+  }
+
+  function formatIncline(pct) {
+    const value = num(pct);
+    if (value == null) return '';
+    return `${formatNumber(value)}%`;
+  }
+
+  function durationSecondsOf(set, type, countUnit) {
+    const stored = num(set?.duration_seconds);
+    if (stored != null && stored >= 0) return Math.round(stored);
+    const reps = num(set?.reps);
+    if (reps == null) return null;
+    if (type === 'timed_hold' || countUnit === 'seconds') return Math.round(reps);
+    if (isCardioType(type) || countUnit === 'minutes') {
+      if (reps > 0 && reps <= 180) return Math.round(reps * 60);
+      return Math.round(reps);
+    }
+    return null;
+  }
+
+  function durationMinutesOf(set, type, countUnit) {
+    const seconds = durationSecondsOf(set, type, countUnit);
+    if (seconds == null) return null;
+    return Math.round((seconds / 60) * 10) / 10;
+  }
+
+  function formatClock(seconds) {
+    const total = Math.max(0, Math.floor(num(seconds) || 0));
+    const minutes = Math.floor(total / 60);
+    const remain = total % 60;
+    return `${minutes}:${String(remain).padStart(2, '0')}`;
+  }
+
+  function formatTrackedSet(set, lang, exercise, countUnit) {
+    const type = trackingTypeOf(exercise);
+    const warm = set?.is_warmup ? (lang === 'pt' ? ' aquecimento' : ' warmup') : '';
+    if (type === 'cardio_incline') {
+      const minutes = durationMinutesOf(set, type, countUnit);
+      const parts = [];
+      if (minutes != null) parts.push(`${formatNumber(minutes)} min`);
+      if (num(set?.speed_kph) != null) parts.push(formatSpeed(set.speed_kph, lang));
+      if (num(set?.incline_pct) != null) parts.push(`${formatIncline(set.incline_pct)} ${lang === 'pt' ? 'inclinação' : 'incline'}`);
+      return `${parts.join(' · ') || (lang === 'pt' ? 'Cardio' : 'Cardio')}${warm}`;
+    }
+    if (type === 'cardio_stairs') {
+      const minutes = durationMinutesOf(set, type, countUnit);
+      const parts = [];
+      if (minutes != null) parts.push(`${formatNumber(minutes)} min`);
+      if (num(set?.level) != null) parts.push(`${lang === 'pt' ? 'nível' : 'level'} ${formatNumber(set.level)}`);
+      if (num(set?.incline_pct) != null) parts.push(`${formatIncline(set.incline_pct)} ${lang === 'pt' ? 'inclinação' : 'incline'}`);
+      return `${parts.join(' · ') || (lang === 'pt' ? 'Cardio' : 'Cardio')}${warm}`;
+    }
+    if (type === 'timed_hold') {
+      const seconds = durationSecondsOf(set, type, countUnit);
+      const hold = seconds == null ? '' : `${formatNumber(seconds)} ${lang === 'pt' ? 's' : 'sec'}`;
+      const load = num(set?.weight_kg) > 0 ? ` + ${formatWeight(set.weight_kg, lang)}` : '';
+      return `${hold}${load}${warm}`.trim();
+    }
+    const reps = num(set?.reps);
+    const unit = lang === 'pt' ? 'reps' : 'reps';
+    if (type === 'bodyweight_reps') {
+      const load = num(set?.weight_kg) > 0 ? ` + ${formatWeight(set.weight_kg, lang)}` : '';
+      return `${formatNumber(reps)} ${unit}${load}${warm}`;
+    }
+    if (type === 'assisted_reps') {
+      const assist = num(set?.weight_kg) > 0
+        ? `${formatWeight(set.weight_kg, lang)} ${lang === 'pt' ? 'assistência' : 'assist'}`
+        : (lang === 'pt' ? 'assistência' : 'assist');
+      return `${assist} x ${formatNumber(reps)}${warm}`;
+    }
+    const load = num(set?.weight_kg) > 0 ? formatWeight(set.weight_kg, lang) : '';
+    if (load) return `${load} x ${formatNumber(reps)}${warm}`;
+    return `${formatNumber(reps)} ${unit}${warm}`;
+  }
+
+  function starterSet(exercise, suggestion, previous) {
+    const type = trackingTypeOf(exercise);
+    const last = previous || null;
+    if (isCardioType(type)) {
+      return {
+        weight_kg: null,
+        reps: last ? (durationMinutesOf(last, type, 'minutes') ?? last.reps ?? null) : null,
+        duration_seconds: last ? durationSecondsOf(last, type, 'minutes') : null,
+        speed_kph: last?.speed_kph ?? null,
+        incline_pct: last?.incline_pct ?? null,
+        level: last?.level ?? null
+      };
+    }
+    if (type === 'timed_hold') {
+      const seconds = last ? durationSecondsOf(last, type, 'seconds') : (suggestion?.reps ?? 30);
+      return {
+        weight_kg: last?.weight_kg ?? null,
+        reps: seconds,
+        duration_seconds: seconds,
+        speed_kph: null,
+        incline_pct: null,
+        level: null
+      };
+    }
+    return {
+      weight_kg: last ? last.weight_kg : (suggestion?.weightKg ?? null),
+      reps: last ? last.reps : (suggestion?.reps ?? null),
+      duration_seconds: null,
+      speed_kph: null,
+      incline_pct: null,
+      level: null
+    };
+  }
+
   function formatVolume(kg, lang) {
     const value = num(kg) || 0;
     const shown = lang === 'en' ? value * KG_TO_LB : value;
@@ -259,7 +441,11 @@
       reps: row.reps == null || row.reps === '' ? null : num(row.reps),
       rpe: row.rpe == null || row.rpe === '' ? null : num(row.rpe),
       is_warmup: flag(row.is_warmup),
-      is_done: flag(row.is_done)
+      is_done: flag(row.is_done),
+      duration_seconds: row.duration_seconds == null || row.duration_seconds === '' ? null : num(row.duration_seconds),
+      speed_kph: row.speed_kph == null || row.speed_kph === '' ? null : num(row.speed_kph),
+      incline_pct: row.incline_pct == null || row.incline_pct === '' ? null : num(row.incline_pct),
+      level: row.level == null || row.level === '' ? null : num(row.level)
     };
   }
 
@@ -275,7 +461,8 @@
         cue_en: row.cue_en || null,
         cue_pt: row.cue_pt || null,
         setup_note: row.setup_note || null,
-        bar_kg: row.bar_kg == null || row.bar_kg === '' ? null : num(row.bar_kg)
+        bar_kg: row.bar_kg == null || row.bar_kg === '' ? null : num(row.bar_kg),
+        tracking_type: TRACKING_TYPES.includes(row.tracking_type) ? row.tracking_type : inferTrackingType(row)
       })),
       routines: (source.routines || []).map((row) => ({
         ...row,
@@ -420,7 +607,11 @@
   }
 
   function workingSets(sets) {
-    return (sets || []).filter((row) => row.is_done && !row.is_warmup && num(row.reps) != null && num(row.reps) > 0);
+    return (sets || []).filter((row) => {
+      if (!row.is_done || row.is_warmup) return false;
+      if (num(row.duration_seconds) != null && num(row.duration_seconds) > 0) return true;
+      return num(row.reps) != null && num(row.reps) > 0;
+    });
   }
 
   function lastWorkingSets(bundle, exerciseId, excludeSessionId) {
@@ -500,7 +691,17 @@
     return table[suggestion?.reason] || table.first;
   }
 
-  function suggestionLine(suggestion, lang, countUnit) {
+  function suggestionLine(suggestion, lang, countUnit, exercise) {
+    const type = trackingTypeOf(exercise);
+    if (isCardioType(type)) {
+      return lang === 'pt'
+        ? 'Registre o tempo, a velocidade e a inclinação ou o nível.'
+        : 'Log the time, speed, and incline or level.';
+    }
+    if (type === 'timed_hold') {
+      const seconds = suggestion?.reps || 30;
+      return lang === 'pt' ? `Hoje: ${seconds} s.` : `Today: ${seconds} sec.`;
+    }
     const reason = coachText(suggestion, lang);
     if (!suggestion || (suggestion.reason === 'first' && suggestion.weightKg == null)) return reason;
     const load = suggestion.weightKg ? formatWeight(suggestion.weightKg, lang) : '';
@@ -510,7 +711,10 @@
     return `${prefix}: ${target}. ${reason}`;
   }
 
-  function formatPerformance(sets, lang, countUnit) {
+  function formatPerformance(sets, lang, countUnit, exercise) {
+    if (exercise) {
+      return (sets || []).map((set) => formatTrackedSet(set, lang, exercise, countUnit)).join(', ');
+    }
     return (sets || []).map((set) => {
       const reps = num(set.reps);
       const load = num(set.weight_kg) > 0 ? formatWeight(set.weight_kg, lang) : '';
@@ -523,19 +727,29 @@
     }).join(', ');
   }
 
-  function previousLine(sets, lang, countUnit) {
+  function previousLine(sets, lang, countUnit, exercise) {
     if (!sets || !sets.length) return lang === 'pt' ? 'Ainda sem histórico.' : 'No history yet.';
     const prefix = lang === 'pt' ? 'Última vez' : 'Last time';
-    return `${prefix}: ${formatPerformance(sets, lang, countUnit)}`;
+    return `${prefix}: ${formatPerformance(sets, lang, countUnit, exercise)}`;
   }
 
-  function formatPrescription(item, lang) {
+  function formatPrescription(item, lang, exercise) {
+    const type = trackingTypeOf(exercise);
     const min = num(item.rep_min);
     const max = num(item.rep_max);
     const joiner = lang === 'pt' ? 'a' : 'to';
     const range = min != null && max != null && min !== max ? `${formatNumber(min)} ${joiner} ${formatNumber(max)}` : formatNumber(min ?? max);
-    const unit = item.count_unit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
+    if (isCardioType(type) || item.count_unit === 'minutes') {
+      if (lang === 'pt') return `${range} min`;
+      return `${range} min`;
+    }
+    const unit = item.count_unit === 'seconds' || type === 'timed_hold' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
     const rest = formatRest(item.rest_seconds);
+    if (type === 'timed_hold' || item.count_unit === 'seconds') {
+      if (lang === 'pt') return `${item.target_sets} séries de ${range} ${unit}, descanso ${rest}`;
+      const setWord = item.target_sets === 1 ? 'set' : 'sets';
+      return `${item.target_sets} ${setWord} of ${range} ${unit}, rest ${rest}`;
+    }
     if (lang === 'pt') return `${item.target_sets} séries de ${range} ${unit}, descanso ${rest}`;
     const setWord = item.target_sets === 1 ? 'set' : 'sets';
     return `${item.target_sets} ${setWord} of ${range} ${unit}, rest ${rest}`;
@@ -814,9 +1028,9 @@
       return {
         exercise,
         name: exercise ? nameOf(exercise, lang) : '',
-        sets: formatPerformance(sets, lang, entry.count_unit),
+        sets: formatPerformance(sets, lang, entry.count_unit, exercise),
         note,
-        cardio: exercise?.muscle_group === 'cardio'
+        cardio: isCardioType(trackingTypeOf(exercise)) || exercise?.muscle_group === 'cardio'
       };
     });
   }
@@ -883,10 +1097,15 @@
     return historySessions(bundle?.sessions).find((row) => row.routine_id === routineId && row.performed_on === today) || null;
   }
 
-  function formatCycleLine(item, lastKg, lang) {
-    const target = formatFocusTarget(item, null, lang);
+  function formatCycleLine(item, lastKg, lang, exercise) {
+    const target = formatFocusTarget(item, null, lang, exercise);
+    const type = trackingTypeOf(exercise);
+    if (isCardioType(type) || type === 'timed_hold' || type === 'bodyweight_reps') return target;
     const weight = num(lastKg);
     if (weight == null || weight <= 0) return target;
+    if (type === 'assisted_reps') {
+      return `${target} · ${formatWeight(weight, lang)} ${lang === 'pt' ? 'assistência' : 'assist'}`;
+    }
     return `${target} x ${formatWeight(weight, lang)}`;
   }
 
@@ -927,7 +1146,7 @@
           item,
           exercise,
           lastKg,
-          line: formatCycleLine(item, lastKg, lang)
+          line: formatCycleLine(item, lastKg, lang, exercise)
         };
       }),
       completedToday: selected ? completedTodayForRoutine(bundle, selected.id, today) : null,
@@ -1064,7 +1283,14 @@
         cue_en: (input?.lang === 'en' ? cue : cueOther) || null,
         cue_pt: (input?.lang === 'pt' ? cue : cueOther) || null,
         setup_note: setup || null,
-        photo_path: input?.photoPath || null
+        photo_path: input?.photoPath || null,
+        tracking_type: inferTrackingType({
+          slug: null,
+          name_en: nameEn,
+          name_pt: namePt,
+          muscle_group: input.muscle,
+          equipment: input.equipment
+        })
       }
     };
   }
@@ -1086,6 +1312,70 @@
       weight_kg: errors.some((item) => item.startsWith('weight')) ? null : weight,
       reps: errors.includes('reps') ? null : (reps == null ? null : Math.round(reps)),
       rpe: errors.includes('rpe') || rpe == null ? null : Math.round(rpe * 10) / 10
+    };
+  }
+
+  function parseTrackedDraft(input, lang, exercise) {
+    const type = trackingTypeOf(exercise);
+    const errors = [];
+    const rpeBlank = input?.rpe == null || String(input.rpe).trim() === '';
+    const rpe = rpeBlank ? null : num(input.rpe);
+    if (!rpeBlank && (rpe == null || rpe < 1 || rpe > 10)) errors.push('rpe');
+    const weightBlank = input?.weight == null || String(input.weight).trim() === '';
+    const weight = weightBlank ? null : weightToKg(input.weight, lang);
+    if (!weightBlank && weight == null) errors.push('weight');
+    if (weight != null && (weight < 0 || weight > 500)) errors.push('weight-range');
+
+    if (isCardioType(type)) {
+      const minutesBlank = input?.minutes == null || String(input.minutes).trim() === '';
+      const minutes = minutesBlank ? null : num(input.minutes);
+      if (!minutesBlank && (minutes == null || minutes < 0 || minutes > 240)) errors.push('minutes');
+      const speedBlank = input?.speed == null || String(input.speed).trim() === '';
+      const speed = speedBlank ? null : speedToKph(input.speed, lang);
+      if (!speedBlank && (speed == null || speed < 0 || speed > 40)) errors.push('speed');
+      const inclineBlank = input?.incline == null || String(input.incline).trim() === '';
+      const incline = inclineBlank ? null : num(input.incline);
+      if (!inclineBlank && (incline == null || incline < 0 || incline > 40)) errors.push('incline');
+      const levelBlank = input?.level == null || String(input.level).trim() === '';
+      const level = levelBlank ? null : num(input.level);
+      if (!levelBlank && (level == null || level < 0 || level > 40)) errors.push('level');
+      const duration = minutes == null ? null : Math.round(minutes * 60);
+      return {
+        errors,
+        weight_kg: null,
+        reps: minutes == null ? null : Math.round(minutes),
+        duration_seconds: duration,
+        speed_kph: errors.includes('speed') ? null : speed,
+        incline_pct: errors.includes('incline') || incline == null ? null : Math.round(incline * 10) / 10,
+        level: errors.includes('level') || level == null ? null : Math.round(level * 10) / 10,
+        rpe: errors.includes('rpe') || rpe == null ? null : Math.round(rpe * 10) / 10
+      };
+    }
+
+    if (type === 'timed_hold') {
+      const secondsBlank = input?.seconds == null || String(input.seconds).trim() === '';
+      const seconds = secondsBlank ? null : num(input.seconds);
+      if (!secondsBlank && (seconds == null || seconds < 0 || seconds > 3600)) errors.push('seconds');
+      const hold = seconds == null ? null : Math.round(seconds);
+      return {
+        errors,
+        weight_kg: errors.some((item) => item.startsWith('weight')) ? null : weight,
+        reps: hold,
+        duration_seconds: hold,
+        speed_kph: null,
+        incline_pct: null,
+        level: null,
+        rpe: errors.includes('rpe') || rpe == null ? null : Math.round(rpe * 10) / 10
+      };
+    }
+
+    const parsed = parseSetDraft(input, lang);
+    return {
+      ...parsed,
+      duration_seconds: null,
+      speed_kph: null,
+      incline_pct: null,
+      level: null
     };
   }
 
@@ -1263,33 +1553,42 @@
     itemsFor(bundle, routine.id).forEach((item, index) => {
       const entryId = idFactory();
       const exercise = exerciseMap(bundle).get(item.exercise_id);
+      const type = trackingTypeOf(exercise);
+      const countUnit = countUnitForTracking(type) === 'reps' ? (item.count_unit || 'reps') : countUnitForTracking(type);
       sessionExercises.push({
         id: entryId,
         session_id: sessionId,
         exercise_id: item.exercise_id,
         sort_order: index,
         notes: '',
-        rest_seconds: item.rest_seconds || 90,
-        count_unit: item.count_unit || 'reps',
+        rest_seconds: isCardioType(type) ? 0 : (item.rest_seconds || 90),
+        count_unit: countUnit,
         cue_en: item.cue_en || '',
         cue_pt: item.cue_pt || '',
         superset_key: item.superset_key || null
       });
+      const last = lastWorkingSets(bundle, item.exercise_id, sessionId);
       const suggestion = suggestNext({
-        lastSets: lastWorkingSets(bundle, item.exercise_id, sessionId),
+        lastSets: last,
         repMin: item.rep_min,
         repMax: item.rep_max,
         equipment: exercise?.equipment || 'other',
         lang
       });
-      const count = item.target_sets || 3;
+      const count = defaultSetCount(type, item.target_sets);
+      const previous = (isCardioType(type) || type === 'timed_hold') ? (last[last.length - 1] || null) : null;
       for (let setIndex = 0; setIndex < count; setIndex += 1) {
+        const starter = starterSet(exercise, suggestion, previous);
         sets.push({
           id: idFactory(),
           session_exercise_id: entryId,
           set_index: setIndex,
-          weight_kg: suggestion.weightKg,
-          reps: suggestion.reps,
+          weight_kg: starter.weight_kg,
+          reps: starter.reps,
+          duration_seconds: starter.duration_seconds,
+          speed_kph: starter.speed_kph,
+          incline_pct: starter.incline_pct,
+          level: starter.level,
           rpe: null,
           is_warmup: false,
           is_done: false,
@@ -1310,15 +1609,22 @@
       .concat(rowsToOps('workout_sets', built.sets, at));
   }
 
-  function blankSet(sessionExerciseId, existingSets, suggestion, idFactory) {
+  function blankSet(sessionExerciseId, existingSets, suggestion, idFactory, exercise) {
     const ordered = [...(existingSets || [])].sort((a, b) => a.set_index - b.set_index);
-    const previous = [...ordered].reverse().find((set) => set.weight_kg != null || set.reps != null);
+    const previous = [...ordered].reverse().find((set) => (
+      set.weight_kg != null || set.reps != null || set.duration_seconds != null || set.speed_kph != null
+    ));
+    const starter = starterSet(exercise, suggestion, previous);
     return {
       id: idFactory(),
       session_exercise_id: sessionExerciseId,
       set_index: ordered.length ? ordered[ordered.length - 1].set_index + 1 : 0,
-      weight_kg: previous ? previous.weight_kg : (suggestion?.weightKg ?? null),
-      reps: previous ? previous.reps : (suggestion?.reps ?? null),
+      weight_kg: starter.weight_kg,
+      reps: starter.reps,
+      duration_seconds: starter.duration_seconds,
+      speed_kph: starter.speed_kph,
+      incline_pct: starter.incline_pct,
+      level: starter.level,
       rpe: null,
       is_warmup: false,
       is_done: false,
@@ -1334,7 +1640,7 @@
   }
 
   function workoutsCsv(bundle, lang) {
-    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes'];
+    const headers = ['date', 'started_at', 'ended_at', 'workout', 'exercise', 'muscle', 'equipment', 'tracking_type', 'set_number', 'weight_kg', 'weight_lb', 'reps', 'duration_seconds', 'speed_kph', 'incline_pct', 'level', 'rpe', 'warmup', 'done', 'count_unit', 'session_notes', 'exercise_notes'];
     const exercises = exerciseMap(bundle);
     const lines = [headers.join(',')];
     const sessions = [...(bundle.sessions || [])].sort((a, b) => String(a.performed_on || '').localeCompare(String(b.performed_on || ''))
@@ -1353,10 +1659,15 @@
             exercise ? nameOf(exercise, lang) : '',
             exercise?.muscle_group || '',
             exercise?.equipment || '',
+            trackingTypeOf(exercise),
             index + 1,
             kg == null ? '' : kg.toFixed(2),
             kg == null ? '' : (Math.round(kg * KG_TO_LB * 10) / 10).toFixed(1),
             set.reps == null ? '' : set.reps,
+            set.duration_seconds == null ? '' : set.duration_seconds,
+            set.speed_kph == null ? '' : set.speed_kph,
+            set.incline_pct == null ? '' : set.incline_pct,
+            set.level == null ? '' : set.level,
             set.rpe == null ? '' : set.rpe,
             set.is_warmup ? 'yes' : 'no',
             set.is_done ? 'yes' : 'no',
@@ -1496,7 +1807,16 @@
         ...item,
         exercise_id: nextExercise.id,
         cue_en: nextExercise.cue_en || '',
-        cue_pt: nextExercise.cue_pt || ''
+        cue_pt: nextExercise.cue_pt || '',
+        count_unit: defaultTargets(trackingTypeOf(nextExercise)).count_unit,
+        target_sets: isCardioType(trackingTypeOf(nextExercise)) ? 1 : item.target_sets,
+        rep_min: isCardioType(trackingTypeOf(nextExercise)) || trackingTypeOf(nextExercise) === 'timed_hold'
+          ? defaultTargets(trackingTypeOf(nextExercise)).rep_min
+          : item.rep_min,
+        rep_max: isCardioType(trackingTypeOf(nextExercise)) || trackingTypeOf(nextExercise) === 'timed_hold'
+          ? defaultTargets(trackingTypeOf(nextExercise)).rep_max
+          : item.rep_max,
+        rest_seconds: isCardioType(trackingTypeOf(nextExercise)) ? 0 : item.rest_seconds
       },
       at
     }];
@@ -1539,28 +1859,40 @@
     const logged = sets.filter((row) => flag(row.is_done));
     const undone = sets.filter((row) => !flag(row.is_done));
     const session = (bundle.sessions || []).find((row) => row.id === entry.session_id);
-    const count = Math.max(undone.length || logged.length || 3, 1);
+    const nextType = trackingTypeOf(nextExercise);
+    const defaults = defaultTargets(nextType);
+    const count = isCardioType(nextType) ? 1 : Math.max(undone.length || logged.length || defaults.target_sets, 1);
+    const last = lastWorkingSets(bundle, nextExercise.id, entry.session_id);
     const suggestion = suggestNext({
-      lastSets: lastWorkingSets(bundle, nextExercise.id, entry.session_id),
-      repMin: entry.count_unit === 'seconds' ? 30 : 8,
-      repMax: entry.count_unit === 'seconds' ? 45 : 12,
+      lastSets: last,
+      repMin: defaults.rep_min,
+      repMax: defaults.rep_max,
       equipment: nextExercise.equipment,
       lang
     });
+    const previous = last[last.length - 1] || null;
     const ops = [];
+    function blankTracked(entryId, index) {
+      const starter = starterSet(nextExercise, suggestion, previous);
+      return {
+        id: idFactory(),
+        session_exercise_id: entryId,
+        set_index: index,
+        weight_kg: starter.weight_kg,
+        reps: starter.reps,
+        duration_seconds: starter.duration_seconds,
+        speed_kph: starter.speed_kph,
+        incline_pct: starter.incline_pct,
+        level: starter.level,
+        rpe: null,
+        is_warmup: false,
+        is_done: false,
+        completed_at: null
+      };
+    }
     function addSets(entryId) {
       for (let index = 0; index < count; index += 1) {
-        const set = {
-          id: idFactory(),
-          session_exercise_id: entryId,
-          set_index: index,
-          weight_kg: suggestion.weightKg,
-          reps: suggestion.reps,
-          rpe: null,
-          is_warmup: false,
-          is_done: false,
-          completed_at: null
-        };
+        const set = blankTracked(entryId, index);
         ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
       }
     }
@@ -1572,6 +1904,8 @@
         row: {
           ...entry,
           exercise_id: nextExercise.id,
+          count_unit: defaults.count_unit,
+          rest_seconds: isCardioType(nextType) ? 0 : (entry.rest_seconds || defaults.rest_seconds),
           cue_en: nextExercise.cue_en || '',
           cue_pt: nextExercise.cue_pt || ''
         },
@@ -1580,26 +1914,29 @@
       const ordered = [...sets].sort((a, b) => a.set_index - b.set_index);
       for (let index = 0; index < count; index += 1) {
         const current = ordered[index];
+        const starter = starterSet(nextExercise, suggestion, previous);
         if (current) {
           ops.push({
             kind: 'upsert',
             table: 'workout_sets',
             rowId: current.id,
-            row: { ...current, weight_kg: suggestion.weightKg, reps: suggestion.reps, rpe: null, is_warmup: false, is_done: false, completed_at: null },
+            row: {
+              ...current,
+              weight_kg: starter.weight_kg,
+              reps: starter.reps,
+              duration_seconds: starter.duration_seconds,
+              speed_kph: starter.speed_kph,
+              incline_pct: starter.incline_pct,
+              level: starter.level,
+              rpe: null,
+              is_warmup: false,
+              is_done: false,
+              completed_at: null
+            },
             at
           });
         } else {
-          const set = {
-            id: idFactory(),
-            session_exercise_id: entry.id,
-            set_index: index,
-            weight_kg: suggestion.weightKg,
-            reps: suggestion.reps,
-            rpe: null,
-            is_warmup: false,
-            is_done: false,
-            completed_at: null
-          };
+          const set = blankTracked(entry.id, index);
           ops.push({ kind: 'upsert', table: 'workout_sets', rowId: set.id, row: set, at });
         }
       }
@@ -1622,8 +1959,8 @@
         exercise_id: nextExercise.id,
         sort_order: entry.sort_order + 1,
         notes: '',
-        rest_seconds: entry.rest_seconds || 90,
-        count_unit: entry.count_unit || 'reps',
+        rest_seconds: isCardioType(nextType) ? 0 : (entry.rest_seconds || defaults.rest_seconds),
+        count_unit: defaults.count_unit,
         cue_en: nextExercise.cue_en || '',
         cue_pt: nextExercise.cue_pt || '',
         superset_key: entry.superset_key || null
@@ -1638,7 +1975,15 @@
           kind: 'upsert',
           table: 'workout_routine_items',
           rowId: item.id,
-          row: { ...item, exercise_id: nextExercise.id },
+          row: {
+            ...item,
+            exercise_id: nextExercise.id,
+            count_unit: defaults.count_unit,
+            target_sets: isCardioType(nextType) ? 1 : item.target_sets,
+            rep_min: isCardioType(nextType) || nextType === 'timed_hold' ? defaults.rep_min : item.rep_min,
+            rep_max: isCardioType(nextType) || nextType === 'timed_hold' ? defaults.rep_max : item.rep_max,
+            rest_seconds: isCardioType(nextType) ? 0 : item.rest_seconds
+          },
           at
         });
       }
@@ -1886,17 +2231,27 @@
     };
   }
 
-  function formatFocusTarget(item, entry, lang) {
+  function formatFocusTarget(item, entry, lang, exercise) {
+    const type = trackingTypeOf(exercise);
     const sets = num(item?.target_sets);
     const min = num(item?.rep_min);
     const max = num(item?.rep_max);
-    const unit = (item?.count_unit || entry?.count_unit) === 'seconds'
-      ? (lang === 'pt' ? 's' : 'sec')
-      : (lang === 'pt' ? 'reps' : 'reps');
+    const countUnit = item?.count_unit || entry?.count_unit;
     const range = min != null && max != null && min !== max
       ? `${formatNumber(min)}-${formatNumber(max)}`
       : formatNumber(min ?? max);
+    if (isCardioType(type) || countUnit === 'minutes') {
+      if (range) return `${range} min`;
+      return lang === 'pt' ? 'Cardio livre' : 'Open cardio';
+    }
+    const unit = countUnit === 'seconds' || type === 'timed_hold'
+      ? (lang === 'pt' ? 's' : 'sec')
+      : (lang === 'pt' ? 'reps' : 'reps');
     if (sets && range) {
+      if (type === 'timed_hold' || countUnit === 'seconds') {
+        if (lang === 'pt') return `${sets} x ${range} ${unit}`;
+        return `${sets} x ${range} ${unit}`;
+      }
       if (lang === 'pt') return `${sets} séries x ${range} ${unit}`;
       const setWord = sets === 1 ? 'set' : 'sets';
       return `${sets} ${setWord} x ${range} ${unit}`;
@@ -1999,6 +2354,21 @@
     formatNumber,
     formatWeight,
     formatVolume,
+    inferTrackingType,
+    trackingTypeOf,
+    isCardioType,
+    countUnitForTracking,
+    defaultSetCount,
+    defaultTargets,
+    speedToKph,
+    displaySpeed,
+    formatSpeed,
+    formatIncline,
+    durationSecondsOf,
+    durationMinutesOf,
+    formatClock,
+    formatTrackedSet,
+    starterSet,
     loadStep,
     stepWeight,
     emptyBundle,
@@ -2062,6 +2432,7 @@
     filterExercises,
     customExerciseDraft,
     parseSetDraft,
+    parseTrackedDraft,
     routineDraftRow,
     applyOp,
     applyOps,
@@ -2104,6 +2475,7 @@
     muscleBadge,
     isWarmupExercise,
     warmupSteps,
-    priorSetAt
+    priorSetAt,
+    TRACKING_TYPES
   };
 });

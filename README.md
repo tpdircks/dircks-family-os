@@ -64,11 +64,13 @@ Portuguese plan text is rendered verbatim.
 
 `supabase/020_workout_phone_tools.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `bar_kg` on exercises for the plate calculator, and `superset_key` on plan items and session exercises. It does not delete logged sessions or sets. Until it is applied, plates still use the default bar or sled weight on this phone, and a superset stays on this phone only.
 
+`supabase/021_workout_tracking_types.sql` is not applied by this site. Apply it in the Supabase SQL editor after review. It is safe to run again. It adds `tracking_type` on exercises and `duration_seconds`, `speed_kph`, `incline_pct`, and `level` on sets. Incline walk logs time, speed, and incline. The stair climber logs time and level. Planks log hold seconds. Bodyweight moves keep reps with optional added weight. Assisted dips and pull-ups label the weight as assistance. Speed is stored as kilometers per hour. English shows mph. Portuguese shows km/h. Existing completed sessions stay in place. Until that file is applied, the logger still picks the matching fields from the exercise slug.
+
 The gym logger is its own app at `/workouts/` (`https://tpdircks.github.io/dircks-family-os/workouts/`). It has its own manifest, icon, and service worker, so it can sit on the iPhone home screen next to Life OS without sharing that app's scope. It signs in with the same Life OS account and writes the same `family_api` workout tables. There is no second database and no sync job. The Life OS Workouts tab is a short summary of finished workouts (latest saved session, streak, this week's count and volume, recent records). A session is saved only when End workout is pressed. The tab links into the Workouts app.
 
 The Workouts home screen uses a Day 1 through Day N cycle for the active plan. It opens on the rolling queue's next workout, so a rest day or a missed calendar date never skips a session. Any day can be previewed and started in any order. During an active session the logger shows one exercise at a time. The top bar opens the exercise list, live Time, Volume, and Reps stay on screen, and Previous or Next moves through the session. Supersets stay grouped in that list.
 
-The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
+The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds and mph. Portuguese shows kilograms, km/h, and the Portuguese exercise names. Stored weight is always kilograms. Stored cardio speed is always km/h. Changing the language on one tab updates the other if it is already open.
 
 Logged sets, custom exercises, routines, and the daily abs check are written by the signed-in browser through `family_api`. Each change is saved in `localStorage` immediately (`family-os-workout-outbox` and `family-os-workout-mirror`) and sent when the phone is online. Sign-out tries to sync for a few seconds, then `clear` deletes both keys. Do not put real logs in this repository. `sw.js` caches the app shell only, not workout rows.
 
@@ -79,12 +81,12 @@ The coach uses double progression. Warmup sets are ignored. When every working s
 | View | Access | Notes |
 | --- | --- | --- |
 | `workout_programs` | select | The active plan, including the optional cardio note. |
-| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. `photo_path` points at a private Storage object. `setup_note` is seat, pad, or pin. |
-| `workout_routines` | select, insert, update, delete | `kind` is `plan`, `custom`, or `finisher`. Plan days use `day_index` 0 through 5. |
-| `workout_routine_items` | select, insert, update, delete | Sets, rep range, rest, and `count_unit` (`reps` or `seconds`). |
+| `workout_exercises` | select, insert, update, delete | Library. Custom rows have `is_custom`. Hide one by setting `is_archived`. `photo_path` points at a private Storage object. `setup_note` is seat, pad, or pin. `tracking_type` is `cardio_incline`, `cardio_stairs`, `timed_hold`, `bodyweight_reps`, `assisted_reps`, or `weighted_reps`. |
+| `workout_routines` | select, insert, update, delete | `kind` is `plan`, `custom`, or `finisher`. Plan days use `day_index` 0 through 6. |
+| `workout_routine_items` | select, insert, update, delete | Sets, rep range, rest, and `count_unit` (`reps`, `seconds`, or `minutes`). |
 | `workout_sessions` | select, insert, update, delete | `status` is `active` or `completed`. `performed_on` is the Denver day. `did_cardio` marks the easy walk or stair climber. `paused_at` is set while the clock is stopped. `paused_seconds` is the time already spent paused. |
 | `workout_session_exercises` | select, insert, update, delete | One block inside a session. Deleting a session cascades. |
-| `workout_sets` | select, insert, update, delete | `weight_kg`, `reps`, optional `rpe`, `is_warmup`, `is_done`. |
+| `workout_sets` | select, insert, update, delete | `weight_kg`, `reps`, optional `rpe`, `is_warmup`, `is_done`. Cardio and holds also use `duration_seconds`, `speed_kph`, `incline_pct`, and `level`. |
 | `workout_abs_checks` | select, insert, update, delete | One row per `checked_on`. |
 
 CSV export is built in the browser. The file stays on the phone.
@@ -295,7 +297,7 @@ node --check book-model.js
 node --check book.js
 node --check workout-model.js
 node --check workout.js
-node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs
+node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs tests/workout-nav-dom.test.mjs tests/workout-tracking-dom.test.mjs
 ```
 
 The unit tests use invented demo numbers only.

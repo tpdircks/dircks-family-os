@@ -191,12 +191,29 @@
     finishWorkout: { en: 'Finish Workout', pt: 'Encerrar treino' },
     suggested: { en: 'Suggested', pt: 'Sugerido' },
     sessionTools: { en: 'Session', pt: 'Sessão' },
-    hideWarmup: { en: 'Hide warmup', pt: 'Ocultar aquecimento' }
+    hideWarmup: { en: 'Hide warmup', pt: 'Ocultar aquecimento' },
+    durationMin: { en: 'Duration (min)', pt: 'Duração (min)' },
+    durationSec: { en: 'Duration (sec)', pt: 'Duração (seg)' },
+    speed: { en: 'Speed', pt: 'Velocidade' },
+    incline: { en: 'Incline', pt: 'Inclinação' },
+    level: { en: 'Level', pt: 'Nível' },
+    assist: { en: 'Assist', pt: 'Assistência' },
+    optionalWeight: { en: 'Weight (optional)', pt: 'Carga (opcional)' },
+    bw: { en: 'BW', pt: 'PC' },
+    startTimer: { en: 'Start', pt: 'Começar' },
+    pauseTimer: { en: 'Pause', pt: 'Pausar' },
+    finishTimer: { en: 'Finish', pt: 'Concluir' },
+    resetTimer: { en: 'Reset', pt: 'Zerar' },
+    addInterval: { en: '+ Add interval', pt: '+ Adicionar intervalo' },
+    trackingColumn: { en: 'Cardio fields stay on this phone until supabase/021_workout_tracking_types.sql is applied.', pt: 'Os campos de cardio ficam neste telefone até aplicar supabase/021_workout_tracking_types.sql.' },
+    checkCardio: { en: 'Check the duration, speed, incline, and level.', pt: 'Confira a duração, a velocidade, a inclinação e o nível.' }
   };
 
   let client = null;
   let bundle = null;
   let outbox = [];
+  const holdTimers = {};
+  const cardioTimers = {};
   let lang = 'en';
   let viewName = 'train';
   let historyId = null;
@@ -379,14 +396,22 @@
       delete row.paused_seconds;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
       if (!error) showError(t('pauseColumn'));
-    } else if (error && op.table === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|schema cache/i.test(message)) {
+    } else if (error && op.table === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|tracking_type|schema cache/i.test(message)) {
       delete row.photo_path;
       delete row.cue_en;
       delete row.cue_pt;
       delete row.setup_note;
       delete row.bar_kg;
+      delete row.tracking_type;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
       if (!error) showError(t('photoColumn'));
+    } else if (error && op.table === 'workout_sets' && /duration_seconds|speed_kph|incline_pct|level|schema cache/i.test(message)) {
+      delete row.duration_seconds;
+      delete row.speed_kph;
+      delete row.incline_pct;
+      delete row.level;
+      ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
+      if (!error) showError(t('trackingColumn'));
     } else if (error && /superset_key|schema cache/i.test(message) && (op.table === 'workout_session_exercises' || op.table === 'workout_routine_items')) {
       delete row.superset_key;
       ({ error } = await api.from(op.table).upsert(row, { onConflict: 'id' }));
@@ -451,23 +476,65 @@
     if (paintNow) paint();
   }
 
+  function exerciseForSet(set) {
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set?.session_exercise_id);
+    return entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+  }
+
+  function minutesField(set, exercise, countUnit) {
+    const minutes = model().durationMinutesOf(set, model().trackingTypeOf(exercise), countUnit);
+    return minutes == null ? '' : model().formatNumber(minutes);
+  }
+
+  function secondsField(set, exercise, countUnit) {
+    const seconds = model().durationSecondsOf(set, model().trackingTypeOf(exercise), countUnit);
+    return seconds == null ? '' : String(seconds);
+  }
+
+  function speedField(kph) {
+    if (kph == null) return '';
+    return model().formatNumber(model().displaySpeed(kph, lang));
+  }
+
   function commitSet(id, patch, element) {
     const set = (bundle.sets || []).find((row) => row.id === id);
     if (!set) return;
-    const parsed = model().parseSetDraft({
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+    const exercise = exerciseForSet(set);
+    const type = model().trackingTypeOf(exercise);
+    const parsed = model().parseTrackedDraft({
       weight: patch.weight != null ? patch.weight : weightField(set.weight_kg),
       reps: patch.reps != null ? patch.reps : (set.reps == null ? '' : String(set.reps)),
+      seconds: patch.seconds != null ? patch.seconds : secondsField(set, exercise, entry?.count_unit),
+      minutes: patch.minutes != null ? patch.minutes : minutesField(set, exercise, entry?.count_unit),
+      speed: patch.speed != null ? patch.speed : speedField(set.speed_kph),
+      incline: patch.incline != null ? patch.incline : (set.incline_pct == null ? '' : String(set.incline_pct)),
+      level: patch.level != null ? patch.level : (set.level == null ? '' : String(set.level)),
       rpe: patch.rpe != null ? patch.rpe : (set.rpe == null ? '' : String(set.rpe))
-    }, lang);
+    }, lang, exercise);
     if (parsed.errors.length) {
-      if (element) setSync(t('checkSet'));
+      if (element) setSync(model().isCardioType(type) ? t('checkCardio') : t('checkSet'));
       return;
     }
-    const next = { ...set, weight_kg: parsed.weight_kg, reps: parsed.reps, rpe: parsed.rpe };
+    const next = {
+      ...set,
+      weight_kg: parsed.weight_kg,
+      reps: parsed.reps,
+      rpe: parsed.rpe,
+      duration_seconds: parsed.duration_seconds,
+      speed_kph: parsed.speed_kph,
+      incline_pct: parsed.incline_pct,
+      level: parsed.level
+    };
     mutate([upsertOp('workout_sets', next)], { paintNow: false });
     if (!element) return;
     if (patch.weight != null) element.value = weightField(next.weight_kg);
     if (patch.reps != null) element.value = next.reps == null ? '' : String(next.reps);
+    if (patch.seconds != null) element.value = next.duration_seconds == null ? '' : String(next.duration_seconds);
+    if (patch.minutes != null) element.value = minutesField(next, exercise, entry?.count_unit);
+    if (patch.speed != null) element.value = speedField(next.speed_kph);
+    if (patch.incline != null) element.value = next.incline_pct == null ? '' : String(next.incline_pct);
+    if (patch.level != null) element.value = next.level == null ? '' : String(next.level);
     if (patch.rpe != null) element.value = next.rpe == null ? '' : String(next.rpe);
   }
 
@@ -475,7 +542,9 @@
     const node = document.activeElement;
     if (!node?.dataset?.field) return;
     const field = node.dataset.field;
-    if (field === 'weight' || field === 'reps' || field === 'rpe') commitSet(node.dataset.id, { [field]: node.value });
+    if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+      commitSet(node.dataset.id, { [field]: node.value });
+    }
     if (field === 'session-note') commitNote('workout_sessions', node.dataset.id, node.value);
     if (field === 'entry-note') commitNote('workout_session_exercises', node.dataset.id, node.value);
   }
@@ -504,6 +573,24 @@
       focusClock.textContent = model().formatSessionClock(model().durationSeconds(session.started_at, null, new Date(), session));
     }
     if (session) paintFocusStats(session);
+    paintLiveClocks();
+  }
+
+  function timerSeconds(state) {
+    if (!state) return 0;
+    const extra = state.running && state.startedAt ? Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000)) : 0;
+    return Math.max(0, (state.elapsed || 0) + extra);
+  }
+
+  function paintLiveClocks() {
+    document.querySelectorAll('[data-hold-clock]').forEach((node) => {
+      const state = holdTimers[node.dataset.holdClock];
+      node.textContent = model().formatClock(timerSeconds(state));
+    });
+    document.querySelectorAll('[data-cardio-clock]').forEach((node) => {
+      const state = cardioTimers[node.dataset.cardioClock];
+      node.textContent = model().formatClock(timerSeconds(state));
+    });
   }
 
   function paintFocusStats(session) {
@@ -517,12 +604,15 @@
 
   function ensureTicks() {
     if (tickTimer) return;
-    if (!active() && !rest) return;
+    const liveHold = Object.values(holdTimers).some((row) => row.running) || Object.values(cardioTimers).some((row) => row.running);
+    if (!active() && !rest && !liveHold) return;
     tickTimer = setInterval(() => {
       const session = active();
       paintElapsed(session);
       paintRest();
-      if (!session && !rest) {
+      paintLiveClocks();
+      const liveHold = Object.values(holdTimers).some((row) => row.running) || Object.values(cardioTimers).some((row) => row.running);
+      if (!session && !rest && !liveHold) {
         clearInterval(tickTimer);
         tickTimer = null;
       }
@@ -946,10 +1036,11 @@
     if (cue) bucket.append(el('p', 'small muted', cue));
     if (exercise?.setup_note) bucket.append(el('p', 'small muted', `${t('setup')}: ${exercise.setup_note}`));
     if (!live && group.length > 1) bucket.append(el('p', 'wo-ss', `${t('superset')} ${place}/${group.length}`));
-    bucket.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit)));
-    if (live) bucket.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit)));
+    bucket.append(el('p', 'wo-last', model().previousLine(last, lang, entry.count_unit, exercise)));
+    if (live) bucket.append(el('p', 'wo-coach', model().suggestionLine(suggestion, lang, entry.count_unit, exercise)));
     sets.forEach((set, index) => bucket.append(setRow(set, entry, exercise, index, prs.has(set.id) || beatsLastSession(set, last))));
-    bucket.append(actionButton('button secondary wo-add', t('addSet'), 'add-set', { id: entry.id }));
+    const type = model().trackingTypeOf(exercise);
+    bucket.append(actionButton('button secondary wo-add', model().isCardioType(type) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const note = el('textarea', 'wo-note');
     note.rows = 2;
     note.placeholder = t('notes');
@@ -973,7 +1064,7 @@
     const titleRow = el('div', 'wo-hero-open-row');
     const copy = el('div', 'wo-hero-copy');
     copy.append(el('h3', '', exerciseName));
-    copy.append(el('p', 'wo-target', planned ? model().formatPrescription(planned, lang) : setTargetFallback(entry)));
+    copy.append(el('p', 'wo-target', planned ? model().formatPrescription(planned, lang, exercise) : setTargetFallback(entry, exercise)));
     titleRow.append(copy, el('span', 'wo-chevron'));
     open.append(badges, titleRow);
     const row = el('div', 'wo-hero-row');
@@ -985,8 +1076,10 @@
     return media;
   }
 
-  function setTargetFallback(entry) {
-    const unit = entry.count_unit === 'seconds' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
+  function setTargetFallback(entry, exercise) {
+    const type = model().trackingTypeOf(exercise);
+    if (model().isCardioType(type) || entry.count_unit === 'minutes') return lang === 'pt' ? 'Tempo em minutos' : 'Time in minutes';
+    const unit = entry.count_unit === 'seconds' || type === 'timed_hold' ? (lang === 'pt' ? 's' : 'sec') : (lang === 'pt' ? 'reps' : 'reps');
     return lang === 'pt' ? `Séries de ${unit}` : `Sets of ${unit}`;
   }
 
@@ -1487,36 +1580,86 @@
     poppingNav = false;
   }
 
+  function fieldInput(field, id, value, label, mode) {
+    const input = el('input');
+    input.inputMode = mode || 'decimal';
+    input.enterKeyHint = 'done';
+    input.autocomplete = 'off';
+    input.value = value == null ? '' : String(value);
+    input.dataset.field = field;
+    input.dataset.id = id;
+    input.setAttribute('aria-label', label);
+    return input;
+  }
+
+  function cardioFields(set, entry, exercise) {
+    const type = model().trackingTypeOf(exercise);
+    const wrap = el('div', 'wo-cardio');
+    const state = cardioTimers[set.id] || { elapsed: model().durationSecondsOf(set, type, entry.count_unit) || 0, running: false, startedAt: null };
+    cardioTimers[set.id] = state;
+    const clock = el('strong', 'wo-cardio-clock', model().formatClock(timerSeconds(state)));
+    clock.dataset.cardioClock = set.id;
+    wrap.append(clock);
+    const actions = el('div', 'wo-cardio-actions');
+    actions.append(actionButton('button secondary', state.running ? t('pauseTimer') : t('startTimer'), state.running ? 'cardio-pause' : 'cardio-start', { id: set.id }));
+    actions.append(actionButton('button primary', t('finishTimer'), 'cardio-finish', { id: set.id }));
+    actions.append(actionButton('button secondary', t('resetTimer'), 'cardio-reset', { id: set.id }));
+    wrap.append(actions);
+    const grid = el('div', 'wo-cardio-grid');
+    grid.append(spin(t('durationMin'), fieldInput('minutes', set.id, minutesField(set, exercise, entry.count_unit), t('durationMin')), 'minutes-step', set.id));
+    if (type === 'cardio_incline') {
+      grid.append(spin(`${t('speed')} (${lang === 'en' ? 'mph' : 'km/h'})`, fieldInput('speed', set.id, speedField(set.speed_kph), t('speed')), 'speed-step', set.id));
+      grid.append(spin(`${t('incline')} (%)`, fieldInput('incline', set.id, set.incline_pct == null ? '' : String(set.incline_pct), t('incline')), 'incline-step', set.id));
+    } else {
+      grid.append(spin(t('level'), fieldInput('level', set.id, set.level == null ? '' : String(set.level), t('level')), 'level-step', set.id));
+      grid.append(spin(`${t('incline')} (%)`, fieldInput('incline', set.id, set.incline_pct == null ? '' : String(set.incline_pct), t('incline')), 'incline-step', set.id));
+    }
+    wrap.append(grid);
+    return wrap;
+  }
+
+  function holdFields(set, entry, exercise) {
+    const wrap = el('div', 'wo-hold');
+    const state = holdTimers[set.id] || { elapsed: 0, running: false, startedAt: null };
+    holdTimers[set.id] = state;
+    const clock = el('strong', 'wo-hold-clock', model().formatClock(timerSeconds(state)));
+    clock.dataset.holdClock = set.id;
+    wrap.append(spin(t('durationSec'), fieldInput('seconds', set.id, secondsField(set, exercise, entry.count_unit), t('durationSec'), 'numeric'), 'seconds-step', set.id));
+    wrap.append(clock);
+    wrap.append(actionButton('button secondary', state.running ? t('pauseTimer') : t('startTimer'), state.running ? 'hold-pause' : 'hold-start', { id: set.id }));
+    wrap.append(actionButton('button secondary', t('finishTimer'), 'hold-finish', { id: set.id }));
+    wrap.append(spin(t('optionalWeight'), fieldInput('weight', set.id, weightField(set.weight_kg), t('optionalWeight')), 'weight-step', set.id));
+    return wrap;
+  }
+
   function setRow(set, entry, exercise, index, isPr) {
     const row = el('div', `wo-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
     const done = actionButton('wo-done', String(index + 1), 'set-done', { id: set.id });
     done.setAttribute('aria-pressed', set.is_done ? 'true' : 'false');
     done.setAttribute('aria-label', set.is_done ? t('markUndone') : t('markDone'));
+    const type = model().trackingTypeOf(exercise);
     const unit = lang === 'en' ? 'lb' : 'kg';
-    const weightLabel = exercise?.equipment === 'bodyweight' ? t('added') : unit;
-    const weight = el('input');
-    weight.inputMode = 'decimal';
-    weight.enterKeyHint = 'done';
-    weight.autocomplete = 'off';
-    weight.value = weightField(set.weight_kg);
-    weight.dataset.field = 'weight';
-    weight.dataset.id = set.id;
-    weight.setAttribute('aria-label', weightLabel);
-    const reps = el('input');
-    reps.inputMode = 'numeric';
-    reps.enterKeyHint = 'done';
-    reps.autocomplete = 'off';
-    reps.value = set.reps == null ? '' : String(set.reps);
-    reps.dataset.field = 'reps';
-    reps.dataset.id = set.id;
-    reps.setAttribute('aria-label', entry.count_unit === 'seconds' ? t('sec') : t('reps'));
-    const grid = el('div', 'wo-set-grid');
-    grid.append(
-      done,
-      spin(weightLabel, weight, 'weight-step', set.id, exercise?.equipment || 'other'),
-      spin(entry.count_unit === 'seconds' ? t('sec') : t('reps'), reps, 'reps-step', set.id)
-    );
-    row.append(grid);
+    if (model().isCardioType(type)) {
+      const grid = el('div', 'wo-set-grid wo-set-cardio');
+      grid.append(done, cardioFields(set, entry, exercise));
+      row.append(grid);
+    } else if (type === 'timed_hold') {
+      const grid = el('div', 'wo-set-grid wo-set-hold');
+      grid.append(done, holdFields(set, entry, exercise));
+      row.append(grid);
+    } else {
+      const weightLabel = type === 'assisted_reps' ? t('assist') : (type === 'bodyweight_reps' ? t('optionalWeight') : unit);
+      const weight = fieldInput('weight', set.id, weightField(set.weight_kg), weightLabel);
+      if (type === 'bodyweight_reps') weight.placeholder = t('bw');
+      const reps = fieldInput('reps', set.id, set.reps == null ? '' : String(set.reps), t('reps'), 'numeric');
+      const grid = el('div', 'wo-set-grid');
+      grid.append(
+        done,
+        spin(weightLabel, weight, 'weight-step', set.id, exercise?.equipment || 'other'),
+        spin(t('reps'), reps, 'reps-step', set.id)
+      );
+      row.append(grid);
+    }
     const meta = el('div', 'wo-set-meta');
     const warm = actionButton(`wo-chip${set.is_warmup ? ' is-on' : ''}`, t('warmup'), 'set-warm', { id: set.id });
     warm.setAttribute('aria-pressed', set.is_warmup ? 'true' : 'false');
@@ -1604,7 +1747,8 @@
   }
 
   function listTarget(session, entry) {
-    return model().formatFocusTarget(plannedItem(session, entry), entry, lang);
+    const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+    return model().formatFocusTarget(plannedItem(session, entry), entry, lang, exercise);
   }
 
   function exerciseListRow(session, entry, current) {
@@ -1693,55 +1837,57 @@
     return back;
   }
 
+  function focusField(kicker, input, unit, prior) {
+    const wrap = el('label', 'wo-focus-field');
+    wrap.append(el('span', 'wo-focus-kicker', kicker));
+    const line = el('div', 'wo-focus-value');
+    line.append(input, el('em', '', unit));
+    wrap.append(line);
+    if (prior) wrap.append(el('small', '', `(${prior})`));
+    return wrap;
+  }
+
   function focusSetRow(set, entry, exercise, index, last, isPr) {
     const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
     const prior = model().priorSetAt(last, index);
+    const type = model().trackingTypeOf(exercise);
     const unit = lang === 'en' ? 'lb' : 'kg';
-    const weightLabel = exercise?.equipment === 'bodyweight' ? t('added') : unit;
-    const main = el('div', 'wo-focus-set-main');
-    const weightWrap = el('label', 'wo-focus-field');
-    weightWrap.append(el('span', 'wo-focus-kicker', set.is_warmup ? t('warmup') : t('suggested')));
-    const weight = el('input');
-    weight.inputMode = 'decimal';
-    weight.enterKeyHint = 'done';
-    weight.autocomplete = 'off';
-    weight.value = weightField(set.weight_kg);
-    weight.dataset.field = 'weight';
-    weight.dataset.id = set.id;
-    weight.setAttribute('aria-label', weightLabel);
-    const weightLine = el('div', 'wo-focus-value');
-    weightLine.append(weight, el('em', '', weightLabel));
-    weightWrap.append(weightLine);
-    if (prior && prior.weight_kg != null) weightWrap.append(el('small', '', `(${weightField(prior.weight_kg)})`));
-    const repsWrap = el('label', 'wo-focus-field');
-    repsWrap.append(el('span', 'wo-focus-kicker', entry.count_unit === 'seconds' ? t('sec') : t('reps')));
-    const reps = el('input');
-    reps.inputMode = 'numeric';
-    reps.enterKeyHint = 'done';
-    reps.autocomplete = 'off';
-    reps.value = set.reps == null ? '' : String(set.reps);
-    reps.dataset.field = 'reps';
-    reps.dataset.id = set.id;
-    reps.setAttribute('aria-label', entry.count_unit === 'seconds' ? t('sec') : t('reps'));
-    const repsLine = el('div', 'wo-focus-value');
-    repsLine.append(reps, el('em', '', entry.count_unit === 'seconds' ? t('sec') : t('reps')));
-    repsWrap.append(repsLine);
-    if (prior && prior.reps != null) repsWrap.append(el('small', '', `(${prior.reps})`));
     const done = actionButton('wo-focus-check', '', 'set-done', { id: set.id });
     done.setAttribute('aria-pressed', set.is_done ? 'true' : 'false');
     done.setAttribute('aria-label', set.is_done ? t('markUndone') : t('markDone'));
     done.append(el('span', '', set.is_done ? '✓' : '▶'));
     if (isPr) done.classList.add('is-pr');
-    main.append(weightWrap, repsWrap, done);
-    row.append(main);
-    const steps = el('div', 'wo-focus-steps');
-    steps.append(
-      actionButton('wo-step', '-', 'weight-step', { id: set.id, dir: '-1' }),
-      actionButton('wo-step', '+', 'weight-step', { id: set.id, dir: '1' }),
-      actionButton('wo-step', '-', 'reps-step', { id: set.id, dir: '-1' }),
-      actionButton('wo-step', '+', 'reps-step', { id: set.id, dir: '1' })
-    );
-    row.append(steps);
+    if (model().isCardioType(type)) {
+      row.append(cardioFields(set, entry, exercise));
+      const doneRow = el('div', 'wo-cardio-done');
+      doneRow.append(done);
+      row.append(doneRow);
+    } else if (type === 'timed_hold') {
+      row.append(holdFields(set, entry, exercise));
+      const doneRow = el('div', 'wo-cardio-done');
+      doneRow.append(done);
+      row.append(doneRow);
+    } else {
+      const weightLabel = type === 'assisted_reps' ? t('assist') : (type === 'bodyweight_reps' ? t('bw') : unit);
+      const main = el('div', 'wo-focus-set-main');
+      const weight = fieldInput('weight', set.id, weightField(set.weight_kg), type === 'assisted_reps' ? t('assist') : (type === 'bodyweight_reps' ? t('optionalWeight') : unit));
+      if (type === 'bodyweight_reps') weight.placeholder = t('bw');
+      const reps = fieldInput('reps', set.id, set.reps == null ? '' : String(set.reps), t('reps'), 'numeric');
+      main.append(
+        focusField(set.is_warmup ? t('warmup') : (type === 'bodyweight_reps' ? t('optionalWeight') : t('suggested')), weight, weightLabel, prior && prior.weight_kg != null && prior.weight_kg > 0 ? weightField(prior.weight_kg) : ''),
+        focusField(t('reps'), reps, t('reps'), prior && prior.reps != null ? String(prior.reps) : ''),
+        done
+      );
+      row.append(main);
+      const steps = el('div', 'wo-focus-steps');
+      steps.append(
+        actionButton('wo-step', '-', 'weight-step', { id: set.id, dir: '-1' }),
+        actionButton('wo-step', '+', 'weight-step', { id: set.id, dir: '1' }),
+        actionButton('wo-step', '-', 'reps-step', { id: set.id, dir: '-1' }),
+        actionButton('wo-step', '+', 'reps-step', { id: set.id, dir: '1' })
+      );
+      row.append(steps);
+    }
     const meta = el('div', 'wo-set-meta');
     const warm = actionButton(`wo-chip${set.is_warmup ? ' is-on' : ''}`, t('warmup'), 'set-warm', { id: set.id });
     warm.setAttribute('aria-pressed', set.is_warmup ? 'true' : 'false');
@@ -1853,12 +1999,12 @@
     const planned = plannedItem(session, entry);
     const sets = model().setsFor(bundle, entry.id);
     const doneCount = sets.filter((row) => row.is_done).length;
-    const target = model().formatFocusTarget(planned, entry, lang);
+    const target = model().formatFocusTarget(planned, entry, lang, exercise);
     root.append(el('p', 'wo-focus-next', `${t('nextTarget')}: ${target}${doneCount ? ` · ${doneCount}/${sets.length}` : ''}`));
     const last = model().lastWorkingSets(bundle, entry.exercise_id, session.id);
     const prs = model().prSetIds(bundle);
     sets.forEach((set, index) => root.append(focusSetRow(set, entry, exercise, index, last, prs.has(set.id) || beatsLastSession(set, last))));
-    root.append(actionButton('button secondary wo-go', t('addSet'), 'add-set', { id: entry.id }));
+    root.append(actionButton('button secondary wo-go', model().isCardioType(model().trackingTypeOf(exercise)) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const nav = el('div', 'wo-focus-nav');
     const prev = model().neighborEntry(entries, entry.id, -1);
     const next = model().neighborEntry(entries, entry.id, 1);
@@ -1991,7 +2137,7 @@
     const list = el('ol', 'wo-plan-list');
     for (const item of model().itemsFor(bundle, routine.id)) {
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-      list.append(planLine(exercise, model().formatPrescription(item, lang), item));
+      list.append(planLine(exercise, model().formatPrescription(item, lang, exercise), item));
     }
     return list;
   }
@@ -2025,7 +2171,7 @@
       const list = el('ul', 'wo-plan-list');
       for (const item of model().itemsFor(bundle, finisher.id)) {
         const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-        list.append(planLine(exercise, model().formatPrescription(item, lang), item));
+        list.append(planLine(exercise, model().formatPrescription(item, lang, exercise), item));
       }
       card.append(list);
       if (session) card.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
@@ -2059,7 +2205,7 @@
     const list = el('ol', 'wo-plan-list');
     for (const item of items) {
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
-      const detail = model().formatPrescription(item, lang);
+      const detail = model().formatPrescription(item, lang, exercise);
       const cue = model().textOf(item, lang, 'cue_en', 'cue_pt');
       list.append(planLine(exercise, cue ? `${detail}. ${cue}` : detail, item));
     }
@@ -2264,7 +2410,7 @@
     const tiles = el('div', 'wo-tiles');
     tiles.append(tile(t('est'), best.e1rmKg ? model().formatWeight(best.e1rmKg, lang) : '-'));
     const bestLabel = best.bestPoint?.bestSet
-      ? model().formatPerformance([best.bestPoint.bestSet], lang, 'reps')
+      ? model().formatPerformance([best.bestPoint.bestSet], lang, 'reps', exercise)
       : '-';
     tiles.append(tile(t('bestSet'), bestLabel || '-'));
     tiles.append(tile(t('times'), String(best.sessions)));
@@ -2283,7 +2429,7 @@
     const list = el('ul', 'wo-plan-list');
     for (const record of model().recentPrs(bundle, 8)) {
       const name = model().exerciseMap(bundle).get(record.exerciseId);
-      list.append(planLine(name, `${model().friendlyDay(record.day, lang)} · ${model().formatPerformance([record.set], lang, 'reps')}`));
+      list.append(planLine(name, `${model().friendlyDay(record.day, lang)} · ${model().formatPerformance([record.set], lang, 'reps', exercise)}`));
     }
     if (!list.childElementCount) list.append(el('li', '', t('noChart')));
     records.append(list);
@@ -2678,10 +2824,13 @@
     const exercise = model().exerciseMap(bundle).get(exerciseId);
     if (!session || !exercise) return;
     const entries = model().sessionExercisesFor(bundle, session.id);
+    const type = model().trackingTypeOf(exercise);
+    const defaults = model().defaultTargets(type);
+    const last = model().lastWorkingSets(bundle, exerciseId, session.id);
     const suggestion = model().suggestNext({
-      lastSets: model().lastWorkingSets(bundle, exerciseId, session.id),
-      repMin: 8,
-      repMax: 12,
+      lastSets: last,
+      repMin: defaults.rep_min,
+      repMax: defaults.rep_max,
       equipment: exercise.equipment,
       lang
     });
@@ -2692,19 +2841,26 @@
       exercise_id: exerciseId,
       sort_order: entries.length ? entries[entries.length - 1].sort_order + 1 : 0,
       notes: '',
-      rest_seconds: exercise.equipment === 'barbell' ? 150 : 90,
-      count_unit: 'reps',
+      rest_seconds: model().isCardioType(type) ? 0 : (exercise.equipment === 'barbell' ? 150 : defaults.rest_seconds),
+      count_unit: defaults.count_unit,
       cue_en: '',
       cue_pt: ''
     };
     const ops = [{ kind: 'upsert', table: 'workout_session_exercises', rowId: entry.id, row: entry, at }];
-    for (let index = 0; index < 3; index += 1) {
+    const previous = last[last.length - 1] || null;
+    const count = model().defaultSetCount(type, defaults.target_sets);
+    for (let index = 0; index < count; index += 1) {
+      const starter = model().starterSet(exercise, suggestion, previous);
       const set = {
         id: newId(),
         session_exercise_id: entry.id,
         set_index: index,
-        weight_kg: suggestion.weightKg,
-        reps: suggestion.reps,
+        weight_kg: starter.weight_kg,
+        reps: starter.reps,
+        duration_seconds: starter.duration_seconds,
+        speed_kph: starter.speed_kph,
+        incline_pct: starter.incline_pct,
+        level: starter.level,
         rpe: null,
         is_warmup: false,
         is_done: false,
@@ -2729,8 +2885,11 @@
     for (const item of model().itemsFor(bundle, finisher.id)) {
       if (existing.has(item.exercise_id)) continue;
       const exercise = model().exerciseMap(bundle).get(item.exercise_id);
+      const type = model().trackingTypeOf(exercise);
+      const defaults = model().defaultTargets(type);
+      const last = model().lastWorkingSets(bundle, item.exercise_id, session.id);
       const suggestion = model().suggestNext({
-        lastSets: model().lastWorkingSets(bundle, item.exercise_id, session.id),
+        lastSets: last,
         repMin: item.rep_min,
         repMax: item.rep_max,
         equipment: exercise?.equipment,
@@ -2748,20 +2907,26 @@
           exercise_id: item.exercise_id,
           sort_order: order,
           notes: '',
-          rest_seconds: item.rest_seconds || 45,
-          count_unit: item.count_unit || 'reps',
+          rest_seconds: model().isCardioType(type) ? 0 : (item.rest_seconds || 45),
+          count_unit: model().countUnitForTracking(type) === 'reps' ? (item.count_unit || 'reps') : model().countUnitForTracking(type),
           cue_en: item.cue_en || '',
           cue_pt: item.cue_pt || ''
         }
       });
       order += 1;
-      for (let index = 0; index < (item.target_sets || 3); index += 1) {
+      const previous = last[last.length - 1] || null;
+      for (let index = 0; index < model().defaultSetCount(type, item.target_sets); index += 1) {
+        const starter = model().starterSet(exercise, suggestion, previous);
         const set = {
           id: newId(),
           session_exercise_id: entryId,
           set_index: index,
-          weight_kg: suggestion.weightKg,
-          reps: suggestion.reps,
+          weight_kg: starter.weight_kg,
+          reps: starter.reps,
+          duration_seconds: starter.duration_seconds,
+          speed_kph: starter.speed_kph,
+          incline_pct: starter.incline_pct,
+          level: starter.level,
           rpe: null,
           is_warmup: false,
           is_done: false,
@@ -2788,10 +2953,43 @@
       mutate([upsertOp('workout_sets', { ...set, weight_kg: weight })]);
       return;
     }
-    const size = entry?.count_unit === 'seconds' ? 5 : 1;
-    const fallback = entry?.count_unit === 'seconds' ? 30 : 8;
+    const type = model().trackingTypeOf(exercise);
+    if (act === 'minutes-step') {
+      const current = model().durationMinutesOf(set, type, entry?.count_unit) || 0;
+      const next = Math.max(0, Math.round((current + dir) * 10) / 10);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: Math.round(next * 60), reps: Math.round(next) })]);
+      return;
+    }
+    if (act === 'seconds-step') {
+      const current = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
+      const next = Math.max(0, current + dir * 5);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: next, reps: next })]);
+      return;
+    }
+    if (act === 'speed-step') {
+      const shown = set.speed_kph == null ? 0 : model().displaySpeed(set.speed_kph, lang);
+      const next = Math.max(0, Math.round((shown + dir * 0.1) * 10) / 10);
+      mutate([upsertOp('workout_sets', { ...set, speed_kph: model().speedToKph(next, lang) })]);
+      return;
+    }
+    if (act === 'incline-step') {
+      const next = Math.max(0, Math.round(((num(set.incline_pct) || 0) + dir * 0.5) * 10) / 10);
+      mutate([upsertOp('workout_sets', { ...set, incline_pct: next })]);
+      return;
+    }
+    if (act === 'level-step') {
+      const next = Math.max(0, Math.round(((num(set.level) || 0) + dir) * 10) / 10);
+      mutate([upsertOp('workout_sets', { ...set, level: next })]);
+      return;
+    }
+    const size = type === 'timed_hold' || entry?.count_unit === 'seconds' ? 5 : 1;
+    const fallback = type === 'timed_hold' || entry?.count_unit === 'seconds' ? 30 : 8;
     const reps = set.reps == null ? (dir < 0 ? 0 : fallback) : Math.max(0, set.reps + dir * size);
     mutate([upsertOp('workout_sets', { ...set, reps })]);
+  }
+
+  function num(value) {
+    return model().num(value);
   }
 
   function toggleDone(id) {
@@ -2808,7 +3006,30 @@
     }
     if (done && navigator.vibrate) navigator.vibrate(12);
     if (move && !move.rest && move.nextId) focusId = move.nextId;
-    mutate([upsertOp('workout_sets', { ...set, is_done: done, completed_at: done ? nowIso() : null })]);
+    const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+    const type = model().trackingTypeOf(exercise);
+    let nextSet = { ...set, is_done: done, completed_at: done ? nowIso() : null };
+    if (done && model().isCardioType(type)) {
+      const timed = timerSeconds(cardioTimers[set.id]);
+      if (timed > 0) {
+        nextSet.duration_seconds = timed;
+        nextSet.reps = Math.max(1, Math.round(timed / 60));
+      }
+      if (cardioTimers[set.id]) cardioTimers[set.id] = { ...cardioTimers[set.id], running: false, elapsed: timed, startedAt: null };
+    }
+    if (done && type === 'timed_hold') {
+      const timed = timerSeconds(holdTimers[set.id]);
+      if (timed > 0) {
+        nextSet.duration_seconds = timed;
+        nextSet.reps = timed;
+      }
+      if (holdTimers[set.id]) holdTimers[set.id] = { ...holdTimers[set.id], running: false, elapsed: timed, startedAt: null };
+    }
+    const ops = [upsertOp('workout_sets', nextSet)];
+    if (done && model().isCardioType(type) && session && !session.did_cardio) {
+      ops.push(upsertOp('workout_sessions', { ...session, did_cardio: true, updated_at: nowIso() }));
+    }
+    mutate(ops);
     if (done && model().prSetIds(bundle).has(id)) {
       prFlash = t('newPr');
       setSync(syncLabel);
@@ -2920,11 +3141,11 @@
         routine_id: routine.id,
         exercise_id: exerciseId,
         sort_order: index,
-        target_sets: 3,
-        rep_min: 8,
-        rep_max: 12,
-        rest_seconds: 90,
-        count_unit: 'reps',
+        target_sets: model().defaultTargets(model().trackingTypeOf(model().exerciseMap(bundle).get(exerciseId))).target_sets,
+        rep_min: model().defaultTargets(model().trackingTypeOf(model().exerciseMap(bundle).get(exerciseId))).rep_min,
+        rep_max: model().defaultTargets(model().trackingTypeOf(model().exerciseMap(bundle).get(exerciseId))).rep_max,
+        rest_seconds: model().defaultTargets(model().trackingTypeOf(model().exerciseMap(bundle).get(exerciseId))).rest_seconds,
+        count_unit: model().defaultTargets(model().trackingTypeOf(model().exerciseMap(bundle).get(exerciseId))).count_unit,
         cue_en: '',
         cue_pt: ''
       };
@@ -3181,18 +3402,51 @@
       const set = bundle.sets.find((row) => row.id === id);
       if (set) mutate([upsertOp('workout_sets', { ...set, is_warmup: !set.is_warmup })]);
     } else if (act === 'set-drop') removeRow('set', id);
-    else if (act === 'weight-step' || act === 'reps-step') stepSet(id, act, Number(button.dataset.dir));
+    else if (act === 'weight-step' || act === 'reps-step' || act === 'minutes-step' || act === 'seconds-step' || act === 'speed-step' || act === 'incline-step' || act === 'level-step') stepSet(id, act, Number(button.dataset.dir));
+    else if (act === 'cardio-start' || act === 'hold-start') {
+      const bag = act === 'cardio-start' ? cardioTimers : holdTimers;
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
+      bag[id] = { ...current, running: true, startedAt: Date.now() };
+      ensureTicks();
+      paint();
+    } else if (act === 'cardio-pause' || act === 'hold-pause') {
+      const bag = act === 'cardio-pause' ? cardioTimers : holdTimers;
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
+      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null };
+      paint();
+    } else if (act === 'cardio-reset') {
+      cardioTimers[id] = { elapsed: 0, running: false, startedAt: null };
+      paint();
+    } else if (act === 'cardio-finish' || act === 'hold-finish') {
+      const bag = act === 'cardio-finish' ? cardioTimers : holdTimers;
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
+      const seconds = timerSeconds(current);
+      bag[id] = { elapsed: seconds, running: false, startedAt: null };
+      const set = (bundle.sets || []).find((row) => row.id === id);
+      if (set) {
+        const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+        const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+        const type = model().trackingTypeOf(exercise);
+        const next = {
+          ...set,
+          duration_seconds: seconds,
+          reps: model().isCardioType(type) ? Math.max(0, Math.round(seconds / 60)) : seconds
+        };
+        mutate([upsertOp('workout_sets', next)]);
+      } else paint();
+    }
     else if (act === 'add-set') {
       const entry = bundle.sessionExercises.find((row) => row.id === id);
       const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+      const defaults = model().defaultTargets(model().trackingTypeOf(exercise));
       const suggestion = model().suggestNext({
         lastSets: entry ? model().lastWorkingSets(bundle, entry.exercise_id, entry.session_id) : [],
-        repMin: 8,
-        repMax: 12,
+        repMin: defaults.rep_min,
+        repMax: defaults.rep_max,
         equipment: exercise?.equipment,
         lang
       });
-      const set = model().blankSet(id, model().setsFor(bundle, id), suggestion, newId);
+      const set = model().blankSet(id, model().setsFor(bundle, id), suggestion, newId, exercise);
       mutate([upsertOp('workout_sets', set)]);
     } else if (act === 'open-picker') {
       picker = { mode: button.dataset.mode || 'add' };
@@ -3363,7 +3617,9 @@
       return;
     }
     if (field === 'bar-weight') commitBar(event.target.dataset.id, event.target.value);
-    if (field === 'weight' || field === 'reps' || field === 'rpe') commitSet(event.target.dataset.id, { [field]: event.target.value });
+    if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+      commitSet(event.target.dataset.id, { [field]: event.target.value });
+    }
     if (field === 'session-note' || field === 'entry-note') {
       const table = field === 'session-note' ? 'workout_sessions' : 'workout_session_exercises';
       commitNote(table, event.target.dataset.id, event.target.value);
@@ -3456,7 +3712,7 @@
         item,
         entry: null,
         session: null,
-        prescription: model().formatPrescription(item, lang),
+        prescription: model().formatPrescription(item, lang, exercise),
         rest: item.rest_seconds,
         cue,
         canSwap: Boolean(exercise)
@@ -3477,7 +3733,7 @@
         item: planned,
         entry,
         session,
-        prescription: planned ? model().formatPrescription(planned, lang) : setTargetFallback(entry),
+        prescription: planned ? model().formatPrescription(planned, lang, exercise) : setTargetFallback(entry, exercise),
         rest: entry.rest_seconds,
         cue,
         canSwap: Boolean(exercise && session?.status === 'active')
@@ -3675,8 +3931,12 @@
       const fallback = columns.split(',').filter((column) => !/paused_/.test(column)).join(',');
       ({ data, error } = await api.from(name).select(fallback));
     }
-    if (error && name === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
-      const fallback = columns.split(',').filter((column) => !/photo_path|cue_en|cue_pt|setup_note|bar_kg/.test(column)).join(',');
+    if (error && name === 'workout_exercises' && /photo_path|cue_en|cue_pt|setup_note|bar_kg|tracking_type|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      const fallback = columns.split(',').filter((column) => !/photo_path|cue_en|cue_pt|setup_note|bar_kg|tracking_type/.test(column)).join(',');
+      ({ data, error } = await api.from(name).select(fallback));
+    }
+    if (error && name === 'workout_sets' && /duration_seconds|speed_kph|incline_pct|level|schema cache/i.test(`${error.message || ''} ${error.details || ''}`)) {
+      const fallback = columns.split(',').filter((column) => !/duration_seconds|speed_kph|incline_pct|level/.test(column)).join(',');
       ({ data, error } = await api.from(name).select(fallback));
     }
     if (error && /superset_key|schema cache/i.test(`${error.message || ''} ${error.details || ''}`) && (name === 'workout_session_exercises' || name === 'workout_routine_items')) {
@@ -3691,12 +3951,12 @@
     const api = activeClient.schema('family_api');
     const specs = {
       programs: ['workout_programs', 'id,slug,name_en,name_pt,summary_en,summary_pt,days_per_week,cardio_en,cardio_pt,is_active,created_at'],
-      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at,photo_path,cue_en,cue_pt,setup_note,bar_kg'],
+      exercises: ['workout_exercises', 'id,slug,name_en,name_pt,muscle_group,secondary_muscle,equipment,is_custom,is_archived,created_at,photo_path,cue_en,cue_pt,setup_note,bar_kg,tracking_type'],
       routines: ['workout_routines', 'id,program_id,slug,kind,day_index,rotation_index,name_en,name_pt,notes_en,notes_pt,sort_order,is_archived,created_at'],
       routineItems: ['workout_routine_items', 'id,routine_id,exercise_id,sort_order,target_sets,rep_min,rep_max,rest_seconds,count_unit,cue_en,cue_pt,superset_key'],
       sessions: ['workout_sessions', 'id,routine_id,title,started_at,ended_at,notes,status,performed_on,did_cardio,created_at,updated_at,paused_at,paused_seconds'],
       sessionExercises: ['workout_session_exercises', 'id,session_id,exercise_id,sort_order,notes,rest_seconds,count_unit,cue_en,cue_pt,superset_key'],
-      sets: ['workout_sets', 'id,session_exercise_id,set_index,weight_kg,reps,rpe,is_warmup,is_done,completed_at'],
+      sets: ['workout_sets', 'id,session_exercise_id,set_index,weight_kg,reps,rpe,is_warmup,is_done,completed_at,duration_seconds,speed_kph,incline_pct,level'],
       absChecks: ['workout_abs_checks', 'id,checked_on,done,note,updated_at'],
       weighins: ['health_weighins', 'id,measured_on,time_of_day,weight_kg,source,note,created_at']
     };

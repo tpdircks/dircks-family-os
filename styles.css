@@ -1104,6 +1104,17 @@ html[data-theme="light"] .wo-focus-pill { background: #e8eee9; color: var(--ink)
 .wo-focus-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .wo-focus-steps .wo-step { min-height: 36px; height: 36px; font-size: 1.1rem; }
 .wo-focus .wo-set-meta { margin-top: 6px; }
+.wo-cardio, .wo-hold { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wo-cardio-clock, .wo-hold-clock { font-size: 1.7rem; font-weight: 800; letter-spacing: .02em; }
+.wo-cardio-actions, .wo-cardio-done { display: flex; flex-wrap: wrap; gap: 8px; }
+.wo-cardio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wo-set-cardio, .wo-set-hold { grid-template-columns: 56px minmax(0, 1fr); }
+.wo-hold { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: end; }
+.wo-focus-set .wo-cardio, .wo-focus-set .wo-hold { margin-bottom: 8px; }
+@media (max-width: 520px) {
+  .wo-cardio-grid { grid-template-columns: 1fr; }
+  .wo-hold { grid-template-columns: 1fr 1fr; }
+}
 .wo-focus .wo-chip, .wo-focus .wo-rpe, .wo-focus .wo-remove, .wo-focus .wo-plates-open { min-height: 36px; }
 .wo-focus-nav { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
 .wo-focus-nav .button { min-height: 52px; }

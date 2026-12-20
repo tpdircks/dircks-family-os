@@ -66,7 +66,7 @@ Portuguese plan text is rendered verbatim.
 
 The gym logger is its own app at `/workouts/` (`https://tpdircks.github.io/dircks-family-os/workouts/`). It has its own manifest, icon, and service worker, so it can sit on the iPhone home screen next to Life OS without sharing that app's scope. It signs in with the same Life OS account and writes the same `family_api` workout tables. There is no second database and no sync job. The Life OS Workouts tab is a short summary of finished workouts (latest saved session, streak, this week's count and volume, recent records). A session is saved only when End workout is pressed. The tab links into the Workouts app.
 
-During an active session the logger shows one exercise at a time. The top bar opens the exercise list, live Time, Volume, and Reps stay on screen, and Previous or Next moves through the session. Supersets stay grouped in that list.
+The Workouts home screen uses a Day 1 through Day N cycle for the active plan. It opens on the rolling queue's next workout, so a rest day or a missed calendar date never skips a session. Any day can be previewed and started in any order. During an active session the logger shows one exercise at a time. The top bar opens the exercise list, live Time, Volume, and Reps stay on screen, and Previous or Next moves through the session. Supersets stay grouped in that list.
 
 The Workouts tab uses the same `family-os-plan-lang` key as Physical Progress (`en` by default). English shows pounds. Portuguese shows kilograms and the Portuguese exercise names. Stored weight is always kilograms. Changing the language on one tab updates the other if it is already open.
 

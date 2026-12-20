@@ -1147,3 +1147,41 @@ html[data-theme="light"] .wo-focus-top .wo-back { color: var(--ink); }
 .wo-video-player .wo-back { margin: 0 0 8px; }
 .login-panel .wo-back { margin: 18px 0 0; color: var(--green); }
 .wo-plate-sheet .wo-nav { background: var(--surface); }
+
+[data-tab-panel="workouts"].is-cycle { padding-bottom: calc(236px + env(safe-area-inset-bottom)); }
+[data-tab-panel="workouts"].is-cycle .welcome-row { margin-bottom: 8px; align-items: center; }
+[data-tab-panel="workouts"].is-cycle #workout-today,
+[data-tab-panel="workouts"].is-cycle #workout-title,
+[data-tab-panel="workouts"].is-cycle #workout-lead { display: none; }
+.wo-cycle { max-width: 100%; overflow-x: hidden; }
+.wo-cycle-pills { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wo-cycle-pills::-webkit-scrollbar { display: none; }
+.wo-cycle-pill { appearance: none; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 76px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink-soft); font: inherit; font-weight: 750; cursor: pointer; }
+.wo-cycle-pill.is-selected { background: #11161B; color: #7DD3FC; border-color: rgba(125, 211, 252, 0.45); box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.28); }
+.wo-cycle-pill.is-done { color: var(--ink); }
+.wo-cycle-check { font-style: normal; font-size: .78rem; color: var(--green); }
+.wo-cycle-head { text-align: center; padding: 4px 8px 0; }
+.wo-cycle-program { margin: 0; color: var(--ink-soft); font-size: .92rem; font-weight: 650; }
+.wo-cycle-title { margin: 6px 0 0; font-size: 1.7rem; font-weight: 780; letter-spacing: -.03em; line-height: 1.15; }
+.wo-cycle-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 10px; border-radius: 18px; background: var(--card); }
+.wo-cycle-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.wo-cycle-stat strong { font-size: 1.05rem; font-weight: 780; font-variant-numeric: tabular-nums; }
+.wo-cycle-stat span { color: var(--ink-soft); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.wo-cycle-done { appearance: none; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid rgba(34, 197, 94, 0.4); border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: var(--green); font: inherit; font-weight: 750; cursor: pointer; }
+.wo-cycle-list { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+.wo-cycle-card { position: relative; overflow: hidden; border-radius: 22px; background: #0B0E11; min-height: 220px; }
+.wo-cycle-open { appearance: none; display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wo-cycle-photo { position: relative; aspect-ratio: 16 / 11; background: #0B0E11; }
+.wo-cycle-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wo-cycle-shade { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 8px; padding: 56px 14px 14px; background: linear-gradient(180deg, rgba(11, 14, 17, 0) 0%, rgba(11, 14, 17, 0.55) 38%, rgba(11, 14, 17, 0.94) 100%); color: #F5F7FA; }
+.wo-cycle-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding-right: 52px; }
+.wo-cycle-copy strong { font-size: 1.15rem; font-weight: 750; line-height: 1.2; }
+.wo-cycle-line { margin: 0; color: #E5E7EB; font-size: .88rem; font-weight: 650; }
+.wo-cycle-swap { appearance: none; position: absolute; top: 12px; right: 12px; z-index: 2; width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(11, 14, 17, 0.62); color: #F5F7FA; font-size: 1.2rem; font-weight: 750; cursor: pointer; }
+.wo-cycle-free { width: 100%; min-height: 48px; }
+.button.primary.wo-cycle-start, .button.primary.wo-cycle-start:hover { position: fixed; z-index: 28; left: 16px; right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); min-height: 56px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #FBBF24, #F59E0B); color: #1A1406; font-size: 1.05rem; font-weight: 820; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
+html[data-theme="light"] .wo-cycle-pill.is-selected { background: #E8F4FC; color: #0369A1; border-color: rgba(3, 105, 161, 0.28); }
+html[data-theme="light"] .wo-cycle-card { background: #11161B; }
+@media (min-width: 800px) {
+  .button.primary.wo-cycle-start { left: 50%; right: auto; width: min(688px, calc(100% - 48px)); transform: translateX(-50%); }
+}

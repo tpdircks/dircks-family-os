@@ -301,7 +301,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219d$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261219e$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -311,7 +311,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -335,7 +335,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -846,6 +846,80 @@ test('a multi session day stacks both saved workouts', () => {
   assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-quads');
 });
 
+test('plan cycle view defaults to the rolling queue and ignores calendar dates', () => {
+  const today = '2026-12-18';
+  let bundle = dayBundle();
+  const open = model.planCycleView(bundle, null, today, 'en');
+  assert.equal(open.days.length, 2);
+  assert.equal(open.days[0].label, 'Day 1');
+  assert.equal(open.days[1].label, 'Day 2');
+  assert.equal(open.selected.slug, 'bb-back');
+  assert.equal(open.days[0].selected, true);
+  assert.equal(open.days[0].completed, false);
+  assert.equal(open.canStart, true);
+  assert.equal(open.stats.exerciseCount, 1);
+  assert.equal(open.stats.setCount, 3);
+  assert.equal(open.stats.minutes > 0, true);
+  assert.equal(model.planCycleView(bundle, 'quads', today, 'en').selected.slug, 'bb-quads');
+  assert.equal(model.planCycleView(bundle, 'quads', today, 'pt').days[1].label, 'Dia 2');
+
+  bundle = addSession(bundle, {
+    id: 'plan',
+    status: 'completed',
+    routine_id: 'back',
+    title: 'Day 1: Back',
+    performed_on: '2026-12-16',
+    started_at: '2026-12-16T16:00:00Z',
+    ended_at: '2026-12-16T17:00:00Z'
+  }, [{ exerciseId: 'row', weightKg: 50, reps: 10 }]);
+  const afterRest = model.planCycleView(bundle, null, today, 'en');
+  assert.equal(afterRest.selected.slug, 'bb-quads');
+  assert.equal(afterRest.days[0].completed, true);
+  assert.equal(afterRest.days[1].completed, false);
+  assert.equal(afterRest.completedToday, null);
+  assert.equal(afterRest.canStart, true);
+  const previewDone = model.planCycleView(bundle, 'back', today, 'en');
+  assert.equal(previewDone.selected.slug, 'bb-back');
+  assert.match(previewDone.items[0].line, /50 kg|110/);
+  assert.equal(model.copyHasDash(previewDone.items[0].line), false);
+
+  bundle = addSession(bundle, {
+    id: 'today-plan',
+    status: 'completed',
+    routine_id: 'quads',
+    title: 'Day 2: Quads and Calves',
+    performed_on: today,
+    started_at: '2026-12-18T16:00:00Z',
+    ended_at: '2026-12-18T17:00:00Z'
+  }, [{ exerciseId: 'row', weightKg: 40, reps: 8 }]);
+  const wrapped = model.planCycleView(bundle, null, today, 'en');
+  assert.equal(wrapped.selected.slug, 'bb-back');
+  assert.equal(wrapped.days.every((day) => day.completed === false), true);
+  const doneToday = model.planCycleView(bundle, 'quads', today, 'en');
+  assert.equal(doneToday.completedToday.id, 'today-plan');
+  assert.equal(doneToday.canStart, true);
+});
+
+test('a seven day program lists Day 1 through Day 7', () => {
+  const bundle = dayBundle();
+  bundle.programs[0].days_per_week = 7;
+  for (let index = 2; index < 7; index += 1) {
+    bundle.routines.push({
+      id: `day-${index + 1}`,
+      program_id: 'prog',
+      slug: `bb-day-${index + 1}`,
+      kind: 'plan',
+      day_index: index,
+      name_en: `Day ${index + 1}`,
+      name_pt: `Dia ${index + 1}`,
+      sort_order: index
+    });
+  }
+  const view = model.planCycleView(model.prepareBundle(bundle), null, '2026-12-18', 'en');
+  assert.deepEqual(view.days.map((day) => day.label), ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7']);
+  assert.equal(view.canStart, true);
+});
+
 test('a freestyle session does not advance the plan rotation', () => {
   const bundle = dayBundle();
   bundle.sessions.push({
@@ -877,14 +951,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219d$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261219e$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219d$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261219e$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);

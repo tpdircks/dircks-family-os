@@ -1524,59 +1524,73 @@
     return ops;
   }
 
-  /* Verified form demos. oEmbed returned 200 and playableInEmbed for each one. */
+  /* Verified form demos. oEmbed returned 200 for each id. Native durationSec is the player length. */
+  const MAX_FORM_VIDEO_SEC = 12;
   const FORM_VIDEOS = {
-    'assisted-pull-up': { youtubeId: 'wFj808u2HWU', title: 'How To Use The Assisted Pull Up Machine', channel: 'PureGym', durationSec: 71 },
-    'hammer-chest-supported-row': { youtubeId: 'PS671OHbGWU', title: 'ABC How To: ISO Lateral Hammer Strength Chest Supported Row', channel: 'ABC Sports & Fitness', durationSec: 57 },
-    'neutral-lat-pulldown': { youtubeId: 'aoHXhJ2x2BQ', title: 'Neutral Grip Lat Pulldown: Proper Form for Your Lats', channel: 'Elliott Upton - Elements Online Coaching', durationSec: 53 },
-    'seated-cable-row': { youtubeId: 'UCXxvVItLoM', title: 'Seated Cable Row', channel: 'Renaissance Periodization', durationSec: 17 },
+    'assisted-pull-up': { youtubeId: '8ygapPMYK1I', title: 'Assisted Normal Grip Pullup', channel: 'Renaissance Periodization', durationSec: 11 },
+    'hammer-chest-supported-row': { youtubeId: '_FrrYQxA6kc', title: 'Machine Chest Supported Row', channel: 'Renaissance Periodization', durationSec: 14, startSec: 0, endSec: 12 },
+    'neutral-lat-pulldown': { youtubeId: '--utaPT7XYQ', title: 'Parallel Pulldown', channel: 'Renaissance Periodization', durationSec: 14, startSec: 0, endSec: 12 },
+    'seated-cable-row': { youtubeId: 'UCXxvVItLoM', title: 'Seated Cable Row', channel: 'Renaissance Periodization', durationSec: 18, startSec: 0, endSec: 12 },
     'straight-arm-pulldown': { youtubeId: 'G9uNaXGTJ4w', title: 'Straight Arm Pulldown', channel: 'Renaissance Periodization', durationSec: 12 },
     'smith-machine-squat': { youtubeId: 'QcmonZUuumg', title: 'Smith Machine Back Squat', channel: 'OPEX Fitness', durationSec: 11 },
-    'leg-press-45': { youtubeId: 'q4W4_VJbKW0', title: 'How To Do A 45 Degree Leg Press', channel: 'PureGym', durationSec: 10 },
-    'bulgarian-split-squat': { youtubeId: 'Fmjj7wFJWRE', title: 'Bulgarian Split Squat with Dumbbells', channel: 'The Active Life', durationSec: 20 },
-    'leg-extension': { youtubeId: '4ZDm5EbiFI8', title: 'How To Do A Leg Extension', channel: 'PureGym', durationSec: 14 },
-    'standing-calf-raise': { youtubeId: 'g_E7_q1z2bo', title: 'Hammer Strength Select Standing Calf Raise', channel: 'Hammer Strength', durationSec: 19 },
-    'hammer-shoulder-press': { youtubeId: 'TBZ3m1cd2Vw', title: 'Iso-Lateral Shoulder Press | Hammer Strength', channel: 'Life Fitness / Hammer Strength', durationSec: 36 },
-    'lateral-raise': { youtubeId: 'XPPfnSEATJA', title: 'How to do a Dumbbell Lateral Raise', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 18 },
-    'cable-lateral-raise': { youtubeId: 'Z5FA9aq3L6A', title: 'How To Do Cable Lateral Raises', channel: 'PureGym', durationSec: 15 },
-    'reverse-pec-deck': { youtubeId: '5YK4bgzXDp0', title: 'Machine Reverse Flye', channel: 'Renaissance Periodization', durationSec: 13 },
-    'face-pull': { youtubeId: '0Po47vvj9g4', title: 'How To Do Cable Face Pulls', channel: 'PureGym', durationSec: 15 },
+    'leg-press-45': { youtubeId: 'q4W4_VJbKW0', title: 'How To Do A 45 Degree Leg Press', channel: 'PureGym', durationSec: 11 },
+    'bulgarian-split-squat': { youtubeId: 'RQVd4Jzwfxw', title: 'Dumbbell Front Rack Rear Foot Elevated Split Squat', channel: 'OPEX Fitness', durationSec: 14, startSec: 0, endSec: 12 },
+    'leg-extension': { youtubeId: 'm0FOpMEgero', title: 'Leg Extension', channel: 'Renaissance Periodization', durationSec: 11 },
+    'standing-calf-raise': { youtubeId: 'hh5516HCu4k', title: 'Smith Machine Calves', channel: 'Renaissance Periodization', durationSec: 12 },
+    'hammer-shoulder-press': { youtubeId: 'WvLMauqrnK8', title: 'Machine Shoulder Press', channel: 'Renaissance Periodization', durationSec: 13, startSec: 0, endSec: 12 },
+    'lateral-raise': { youtubeId: 'OuG1smZTsQQ', title: 'Lateral Raise', channel: 'Renaissance Periodization', durationSec: 11 },
+    'cable-lateral-raise': { youtubeId: 'lq7eLC30b9w', title: 'Leaning Cable Lateral Raise', channel: 'Renaissance Periodization', durationSec: 10 },
+    'reverse-pec-deck': { youtubeId: '5YK4bgzXDp0', title: 'Machine Reverse Flye', channel: 'Renaissance Periodization', durationSec: 14, startSec: 0, endSec: 12 },
+    'face-pull': { youtubeId: '-MODnZdnmAQ', title: 'Cable Rope Facepull', channel: 'Renaissance Periodization', durationSec: 12 },
     'hanging-knee-raise': { youtubeId: 'RD_A-Z15ER4', title: 'Hanging Knee Raise', channel: 'Renaissance Periodization', durationSec: 9 },
-    'ez-bar-curl': { youtubeId: '-gSM-kqNlUw', title: 'EZ Bar Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 13 },
+    'ez-bar-curl': { youtubeId: '-gSM-kqNlUw', title: 'EZ Bar Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 13, startSec: 0, endSec: 12 },
     'skull-crusher': { youtubeId: 'eluOhtYkm-0', title: 'EZ Bar Skull Crusher - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 12 },
-    'incline-dumbbell-curl': { youtubeId: 'aTYlqC_JacQ', title: 'Incline Dumbbell Curl', channel: 'Renaissance Periodization', durationSec: 16 },
+    'incline-dumbbell-curl': { youtubeId: 'aTYlqC_JacQ', title: 'Incline Dumbbell Curl', channel: 'Renaissance Periodization', durationSec: 17, startSec: 0, endSec: 12 },
     'overhead-cable-extension': { youtubeId: '1u18yJELsh0', title: 'Cable Overhead Triceps Extension', channel: 'Renaissance Periodization', durationSec: 12 },
-    'hammer-curl': { youtubeId: 'RIEMoYL_h1Y', title: 'Dumbbell Hammer Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 14 },
-    'triceps-pushdown': { youtubeId: '6Fzep104f0s', title: 'Cable Triceps Pushdown', channel: 'Renaissance Periodization', durationSec: 12 },
-    'romanian-deadlift': { youtubeId: 'xgusDooVfKU', title: 'How to do a Romanian Deadlift (Barbell) | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 19 },
+    'hammer-curl': { youtubeId: 'RIEMoYL_h1Y', title: 'Dumbbell Hammer Curl - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 14, startSec: 0, endSec: 12 },
+    'triceps-pushdown': { youtubeId: '6Fzep104f0s', title: 'Cable Triceps Pushdown', channel: 'Renaissance Periodization', durationSec: 13, startSec: 0, endSec: 12 },
+    'romanian-deadlift': { youtubeId: 'xgusDooVfKU', title: 'How to do a Romanian Deadlift (Barbell) | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 20, startSec: 0, endSec: 12 },
     'seated-leg-curl': { youtubeId: 'Orxowest56U', title: 'Seated Leg Curl', channel: 'Renaissance Periodization', durationSec: 11 },
-    'hip-thrust': { youtubeId: '5S8SApGU_Lk', title: 'Barbell Hip Thrust', channel: 'John Rusin', durationSec: 16 },
-    'lying-leg-curl': { youtubeId: 'n5WDXD_mpVY', title: 'Lying Leg Curl', channel: 'Renaissance Periodization', durationSec: 13 },
+    'hip-thrust': { youtubeId: 'EF7jXP17DPE', title: 'Barbell Hip Thrust', channel: 'Renaissance Periodization', durationSec: 11 },
+    'lying-leg-curl': { youtubeId: 'n5WDXD_mpVY', title: 'Lying Leg Curl', channel: 'Renaissance Periodization', durationSec: 13, startSec: 0, endSec: 12 },
     'back-extension': { youtubeId: '5_ejbGfdAQE', title: '45 Degree Back Raise', channel: 'Renaissance Periodization', durationSec: 12 },
-    'seated-calf-raise': { youtubeId: '3ZRe_QpvRPg', title: 'How To Do A Seated Calf Raise', channel: 'PureGym', durationSec: 15 },
+    'seated-calf-raise': { youtubeId: 'N3awlEyTY98', title: 'Calf Machine', channel: 'Renaissance Periodization', durationSec: 12 },
     'incline-dumbbell-press': { youtubeId: '5CECBjd7HLQ', title: 'Incline Dumbbell Press', channel: 'Renaissance Periodization', durationSec: 12 },
-    'machine-chest-press': { youtubeId: 'sqNwDkUU_Ps', title: 'How To Use The Chest Press Machine', channel: 'PureGym', durationSec: 60 },
-    'assisted-dip': { youtubeId: 'yZ83t4mrPrI', title: 'Assisted Dip', channel: 'Renaissance Periodization', durationSec: 11 },
-    'pec-deck': { youtubeId: 'FDay9wFe5uE', title: 'Machine Flye', channel: 'Renaissance Periodization', durationSec: 16 },
-    'cable-fly': { youtubeId: 'PRw7ieDBLl4', title: 'STANDING CABLE FLY', channel: 'James Harrison', durationSec: 66 },
-    'cable-crunch': { youtubeId: 'ToJeyhydUxU', title: 'Cable Crunch: Do It Right!', channel: 'Testosterone Nation', durationSec: 26 },
+    'machine-chest-press': { youtubeId: 'NwzUje3z0qY', title: 'Machine Chest Press', channel: 'Renaissance Periodization', durationSec: 11 },
+    'assisted-dip': { youtubeId: 'yZ83t4mrPrI', title: 'Assisted Dip', channel: 'Renaissance Periodization', durationSec: 12 },
+    'pec-deck': { youtubeId: 'FDay9wFe5uE', title: 'Machine Flye', channel: 'Renaissance Periodization', durationSec: 17, startSec: 0, endSec: 12 },
+    'cable-fly': { youtubeId: '4mfLHnFL0Uw', title: 'Cable Flye', channel: 'Renaissance Periodization', durationSec: 12 },
+    'cable-crunch': { youtubeId: '6GMKPQVERzw', title: 'Rope Crunch', channel: 'Renaissance Periodization', durationSec: 10 },
     'pallof-press': { youtubeId: 'HXrLaqNIkTs', title: 'How To Do A Pallof Press', channel: 'PureGym', durationSec: 11 },
-    'dead-bug': { youtubeId: 'xtTIb6dC-vI', title: 'How to Do a Dead Bug Exercise | 30 Seconds | Physical Therapy | MedBridge', channel: 'Medbridge', durationSec: 37 },
-    'plank': { youtubeId: 'mwlp75MS6Rg', title: 'How to do a Plank | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 14 },
-    'cable-woodchop': { youtubeId: 'Gwcf4TOj1hc', title: 'Cable Woodchop | Proper Form Tutorial for Core Rotation', channel: 'FIT.nl', durationSec: 19 },
-    'side-plank': { youtubeId: '44ND4bOB-T0', title: 'How to do a Side Plank  | Proper Form & Technique | NASM', channel: 'National Academy of Sports Medicine (NASM)', durationSec: 16 },
-    'bicycle-crunch': { youtubeId: 'wnuLak2onoA', title: 'AB EXERCISE - How to do a bicycle crunch', channel: 'PureGym', durationSec: 20 },
-    'reverse-crunch': { youtubeId: 'XY8KzdDcMFg', title: 'How To Do A Reverse Crunch', channel: 'PureGym', durationSec: 20 }
+    'dead-bug': { youtubeId: 'xtTIb6dC-vI', title: 'How to Do a Dead Bug Exercise | 30 Seconds | Physical Therapy | MedBridge', channel: 'Medbridge', durationSec: 37, startSec: 5, endSec: 17 },
+    'plank': { youtubeId: 'ao5nY7lb088', title: 'Forearm Plank - OPEX Exercise Library', channel: 'OPEX Fitness', durationSec: 9 },
+    'cable-woodchop': { youtubeId: 'Gwcf4TOj1hc', title: 'Cable Woodchop | Proper Form Tutorial for Core Rotation', channel: 'FIT.nl', durationSec: 20, startSec: 2, endSec: 14 },
+    'side-plank': { youtubeId: 'tbWPBOgju9g', title: 'Side Plank', channel: 'OPEX Fitness', durationSec: 10 },
+    'bicycle-crunch': { youtubeId: 'wnuLak2onoA', title: 'AB EXERCISE - How to do a bicycle crunch', channel: 'PureGym', durationSec: 21, startSec: 3, endSec: 15 },
+    'reverse-crunch': { youtubeId: 'QYNZwyDKmhk', title: 'Exercise Library: Reverse Crunches', channel: 'DAREBEE', durationSec: 10 }
   };
 
   function formVideo(slug) {
     const row = slug ? FORM_VIDEOS[slug] : null;
     if (!row || !/^[-A-Za-z0-9_]{11}$/.test(row.youtubeId)) return null;
+    const native = Number(row.durationSec);
+    if (!Number.isInteger(native) || native <= 0) return null;
+    const startSec = Number.isInteger(row.startSec) ? row.startSec : 0;
+    let endSec = Number.isInteger(row.endSec) ? row.endSec : native;
+    if (endSec > native) endSec = native;
+    if (startSec < 0 || endSec <= startSec) return null;
+    if (endSec - startSec > MAX_FORM_VIDEO_SEC) endSec = startSec + MAX_FORM_VIDEO_SEC;
+    const durationSec = endSec - startSec;
+    if (durationSec <= 0 || durationSec > MAX_FORM_VIDEO_SEC) return null;
+    const clipped = startSec > 0 || endSec < native;
     return {
       youtubeId: row.youtubeId,
       title: row.title,
       channel: row.channel,
-      durationSec: row.durationSec
+      durationSec,
+      startSec,
+      endSec,
+      clipped
     };
   }
 
@@ -1935,6 +1949,7 @@
     exerciseImage,
     formVideo,
     formVideoSlugs,
+    MAX_FORM_VIDEO_SEC,
     swapAlternates,
     swapPlanItemOps,
     swapSessionOps,

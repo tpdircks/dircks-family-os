@@ -1009,6 +1009,13 @@
     if (!photo || photo.querySelector('.wo-play-hit')) return block;
     block.dataset.formVideo = video.youtubeId;
     block.dataset.formTitle = video.title;
+    if (video.clipped) {
+      block.dataset.formStart = String(video.startSec);
+      block.dataset.formEnd = String(video.endSec);
+    } else {
+      delete block.dataset.formStart;
+      delete block.dataset.formEnd;
+    }
     block.classList.add('wo-has-video');
     const seconds = Number(video.durationSec) || 0;
     const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -1061,7 +1068,12 @@
     const player = el('div', 'wo-video-player');
     const frame = document.createElement('iframe');
     frame.className = 'wo-video-frame';
-    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
+    const startSec = host.dataset.formStart;
+    const endSec = host.dataset.formEnd;
+    const clip = (startSec !== undefined && endSec !== undefined && startSec !== '' && endSec !== '')
+      ? `&start=${startSec}&end=${endSec}`
+      : '';
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1${clip}`;
     frame.title = host.dataset.formTitle || t('playVideo');
     frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
     frame.setAttribute('allowfullscreen', '');

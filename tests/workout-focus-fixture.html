@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261219b">
-  <script src="../workout-model.js?v=20261219b"></script>
-  <script src="../workout.js?v=20261219b"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261219c">
+  <script src="../workout-model.js?v=20261219c"></script>
+  <script src="../workout.js?v=20261219c"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -56,7 +56,7 @@
         programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
         exercises: [
           { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
-          { id: 'fly', slug: 'cable-fly', name_en: 'Chest Fly Machine', name_pt: 'Voador', muscle_group: 'chest', equipment: 'machine' },
+          { id: 'fly', slug: 'seated-cable-row', name_en: 'Seated cable row', name_pt: 'Remada sentada', muscle_group: 'upper_back', equipment: 'cable' },
           { id: 'chest', slug: 'incline-machine-press', name_en: 'Chest Press', name_pt: 'Supino', muscle_group: 'chest', equipment: 'machine' },
           { id: 'tri', slug: 'dip', name_en: 'Triceps Press Machine', name_pt: 'Triceps', muscle_group: 'triceps', equipment: 'machine' }
         ],
@@ -110,7 +110,7 @@
       assert(document.querySelector('.wo-focus-top .wo-back'), 'focused Back button is in the sticky top bar');
       assert(viewText().includes('Exercise 1/4'), 'exercise counter shows 1/4');
       assert(document.querySelectorAll('.wo-focus-set').length === 2, 'only the current exercise sets are shown');
-      assert(!viewText().includes('Chest Fly Machine'), 'later exercises stay off the focused screen');
+      assert(!viewText().includes('Seated cable row'), 'later exercises stay off the focused screen');
       assert(viewText().includes('Seated Barbell Overhead Press'), 'current exercise name is shown');
       assert(viewText().includes('Exercise Warmup'), 'compound warmup card is shown');
       assert(viewText().includes('Did It'), 'warmup can be dismissed');
@@ -126,7 +126,18 @@
 
       click('[data-act="focus-next"]');
       assert(viewText().includes('Exercise 2/4'), 'next moves to the second exercise');
-      assert(viewText().includes('Chest Fly Machine'), 'second exercise is now focused');
+      assert(viewText().includes('Seated cable row'), 'second exercise is now focused');
+      const play = document.querySelector('.wo-play-hit');
+      assert(play, 'clipped form demo has a play button');
+      assert(/\(0:12\)$/.test(play.getAttribute('aria-label') || ''), 'play badge shows the clipped 0:12 duration');
+      play.click();
+      const frame = document.querySelector('.wo-video-frame');
+      assert(frame, 'play opens the form demo embed');
+      assert(/youtube-nocookie\.com\/embed\/UCXxvVItLoM/.test(frame.getAttribute('src') || ''), 'embed uses the seated cable row id');
+      assert(/[?&]start=0(?:&|$)/.test(frame.getAttribute('src') || ''), 'clipped embed includes start=');
+      assert(/[?&]end=12(?:&|$)/.test(frame.getAttribute('src') || ''), 'clipped embed includes end=');
+      document.querySelector('[data-act="close-video"]')?.click();
+      assert(!document.querySelector('.wo-video-frame'), 'closing the demo restores the photo');
       assert(document.querySelector('.wo-ss-chip'), 'superset partners can be switched');
       click('[data-act="focus-jump"][data-id="e-chest"]');
       assert(viewText().includes('Chest Press'), 'superset chip jumps to the paired exercise');

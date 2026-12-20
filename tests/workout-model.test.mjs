@@ -1002,3 +1002,67 @@ test('focused session helpers group supersets and total live volume', () => {
   assert.equal(stats.volumeKg, 500);
   assert.equal(model.copyHasDash(model.formatFocusTarget({ target_sets: 4, rep_min: 10, rep_max: 12 }, null, 'en')), false);
 });
+
+test('tracking types match the catalog and fall back from slug heuristics', () => {
+  assert.equal(model.trackingTypeOf({ slug: 'incline-walk', muscle_group: 'cardio' }), 'cardio_incline');
+  assert.equal(model.trackingTypeOf({ slug: 'stair-climber', muscle_group: 'cardio' }), 'cardio_stairs');
+  assert.equal(model.trackingTypeOf({ slug: 'plank', equipment: 'bodyweight' }), 'timed_hold');
+  assert.equal(model.trackingTypeOf({ slug: 'side-plank', equipment: 'bodyweight' }), 'timed_hold');
+  assert.equal(model.trackingTypeOf({ slug: 'push-up', equipment: 'bodyweight' }), 'bodyweight_reps');
+  assert.equal(model.trackingTypeOf({ slug: 'assisted-pull-up', equipment: 'machine' }), 'assisted_reps');
+  assert.equal(model.trackingTypeOf({ slug: 'barbell-bench-press', equipment: 'barbell' }), 'weighted_reps');
+  assert.equal(model.trackingTypeOf({ slug: 'incline-walk', tracking_type: 'weighted_reps' }), 'cardio_incline');
+  assert.equal(model.inferTrackingType({ name_en: 'Hotel treadmill', muscle_group: 'cardio' }), 'cardio_incline');
+  assert.equal(model.defaultSetCount('cardio_incline', 3), 1);
+  assert.equal(model.countUnitForTracking('timed_hold'), 'seconds');
+  assert.equal(model.countUnitForTracking('cardio_stairs'), 'minutes');
+});
+
+test('speed converts between mph and stored km/h', () => {
+  const kph = model.speedToKph('3.0', 'en');
+  assert.equal(kph, 4.83);
+  assert.equal(model.formatSpeed(kph, 'en'), '3 mph');
+  assert.equal(model.formatSpeed(4.83, 'pt'), '4.8 km/h');
+  assert.equal(model.speedToKph('8', 'pt'), 8);
+  assert.equal(model.displaySpeed(8, 'en'), 5);
+});
+
+test('logged lines format cardio, holds, bodyweight, assist, and loaded sets', () => {
+  const walk = { slug: 'incline-walk', muscle_group: 'cardio', tracking_type: 'cardio_incline' };
+  const stairs = { slug: 'stair-climber', muscle_group: 'cardio' };
+  const plank = { slug: 'plank', equipment: 'bodyweight' };
+  const push = { slug: 'push-up', equipment: 'bodyweight' };
+  const assist = { slug: 'assisted-dip', equipment: 'machine' };
+  const bench = { slug: 'barbell-bench-press', equipment: 'barbell' };
+  assert.equal(
+    model.formatTrackedSet({ duration_seconds: 1800, speed_kph: model.speedToKph(3, 'en'), incline_pct: 2 }, 'en', walk, 'minutes'),
+    '30 min · 3 mph · 2% incline'
+  );
+  assert.equal(
+    model.formatTrackedSet({ duration_seconds: 1200, level: 6 }, 'en', stairs, 'minutes'),
+    '20 min · level 6'
+  );
+  assert.equal(model.formatPerformance([
+    { duration_seconds: 45, reps: 45 },
+    { duration_seconds: 40, reps: 40 },
+    { duration_seconds: 45, reps: 45 }
+  ], 'en', 'seconds', plank), '45 sec, 40 sec, 45 sec');
+  assert.equal(model.formatTrackedSet({ reps: 12, weight_kg: 0 }, 'en', push, 'reps'), '12 reps');
+  assert.equal(model.formatTrackedSet({ reps: 8, weight_kg: model.weightToKg(40, 'en') }, 'en', assist, 'reps'), '40 lb assist x 8');
+  assert.equal(model.formatTrackedSet({ reps: 8, weight_kg: model.weightToKg(135, 'en') }, 'en', bench, 'reps'), '135 lb x 8');
+  assert.equal(model.formatFocusTarget({ target_sets: 1, rep_min: 20, rep_max: 30, count_unit: 'minutes' }, null, 'en', walk), '20-30 min');
+  assert.equal(model.formatFocusTarget({ target_sets: 3, rep_min: 30, rep_max: 45, count_unit: 'seconds' }, null, 'en', plank), '3 x 30-45 sec');
+  assert.equal(model.formatCycleLine({ target_sets: 3, rep_min: 8, rep_max: 12, count_unit: 'reps' }, 0, 'en', push).includes('0 lb'), false);
+  assert.equal(model.copyHasDash(model.formatTrackedSet({ duration_seconds: 1800, speed_kph: 4.83, incline_pct: 2 }, 'pt', walk, 'minutes')), false);
+});
+
+test('legacy cardio reps still format as minutes when duration is missing', () => {
+  const walk = { slug: 'incline-walk', muscle_group: 'cardio' };
+  assert.equal(model.durationSecondsOf({ reps: 30 }, 'cardio_incline', 'reps'), 1800);
+  assert.equal(model.formatTrackedSet({ reps: 30 }, 'en', walk, 'reps'), '30 min');
+  const parsed = model.parseTrackedDraft({ minutes: '25', speed: '3', incline: '2' }, 'en', walk);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.duration_seconds, 1500);
+  assert.equal(parsed.speed_kph, 4.83);
+  assert.equal(parsed.incline_pct, 2);
+});

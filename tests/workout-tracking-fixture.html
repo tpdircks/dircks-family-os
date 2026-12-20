@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tracking type fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261220b">
+  <script src="../workout-model.js?v=20261220b"></script>
+  <script src="../workout.js?v=20261220b"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-18';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function labels() {
+      return [...document.querySelectorAll('input')].map((node) => node.getAttribute('aria-label') || '');
+    }
+
+    const exercises = [
+      { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' },
+      { id: 'stairs', slug: 'stair-climber', name_en: 'Stair climber', name_pt: 'Escada', muscle_group: 'cardio', equipment: 'machine' },
+      { id: 'plank', slug: 'plank', name_en: 'Plank', name_pt: 'Prancha', muscle_group: 'core', equipment: 'bodyweight' },
+      { id: 'push', slug: 'push-up', name_en: 'Push-up', name_pt: 'Flexao', muscle_group: 'chest', equipment: 'bodyweight' },
+      { id: 'assist', slug: 'assisted-dip', name_en: 'Assisted dip', name_pt: 'Paralelas assistidas', muscle_group: 'chest', equipment: 'machine' },
+      { id: 'bench', slug: 'barbell-bench-press', name_en: 'Barbell bench press', name_pt: 'Supino reto com barra', muscle_group: 'chest', equipment: 'barbell' }
+    ];
+
+    function bundleFor(exerciseId, set, countUnit) {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'demo', name_en: 'Demo', name_pt: 'Demo', days_per_week: 7, is_active: true }],
+        exercises,
+        routines: [{ id: 'day', program_id: 'prog', slug: 'day-7', kind: 'plan', day_index: 6, name_en: 'Day 7', name_pt: 'Dia 7', sort_order: 6 }],
+        routineItems: [{ id: 'ri', routine_id: 'day', exercise_id: exerciseId, sort_order: 0, target_sets: exerciseId === 'walk' || exerciseId === 'stairs' ? 1 : 3, rep_min: exerciseId === 'plank' ? 30 : 8, rep_max: exerciseId === 'plank' ? 45 : 12, rest_seconds: 45, count_unit: countUnit }],
+        sessions: [{ id: 'live', status: 'active', routine_id: 'day', title: 'Day 7', performed_on: today, started_at: '2026-12-18T16:00:00Z', paused_seconds: 0 }],
+        sessionExercises: [{ id: 'entry', session_id: 'live', exercise_id: exerciseId, sort_order: 0, rest_seconds: 45, count_unit: countUnit }],
+        sets: [{ id: 'set-1', session_exercise_id: 'entry', set_index: 0, is_done: false, is_warmup: false, ...set }],
+        absChecks: [],
+        weighins: []
+      });
+    }
+
+    function paint(exerciseId, set, countUnit, lang) {
+      window.FamilyOSWorkout.preview({
+        bundle: bundleFor(exerciseId, set, countUnit),
+        today,
+        selectedDay: today,
+        lang: lang || 'en',
+        view: 'train',
+        loggerOpen: true,
+        focusId: 'entry',
+        warmupHidden: { entry: true }
+      });
+    }
+
+    try {
+      paint('walk', { duration_seconds: 1500, speed_kph: model.speedToKph(3, 'en'), incline_pct: 2, reps: 25 }, 'minutes');
+      assert(viewText().includes('Incline walk'), 'incline walk is focused');
+      assert(labels().includes('Duration (min)'), 'incline walk shows duration minutes');
+      assert(labels().includes('Speed'), 'incline walk shows speed');
+      assert(labels().includes('Incline'), 'incline walk shows incline');
+      assert(!labels().includes('Reps'), 'incline walk does not ask for reps');
+      assert(viewText().includes('Start'), 'incline walk has a start timer');
+      assert(viewText().includes('+ Add interval'), 'incline walk can add an interval');
+      assert(!viewText().includes('3 sets'), 'incline walk is not logged as sets and reps');
+
+      paint('stairs', { duration_seconds: 900, level: 5 }, 'minutes');
+      assert(labels().includes('Duration (min)'), 'stair climber shows duration');
+      assert(labels().includes('Level'), 'stair climber shows level');
+      assert(!labels().includes('Reps'), 'stair climber does not ask for reps');
+
+      paint('plank', { duration_seconds: 40, reps: 40 }, 'seconds');
+      assert(labels().includes('Duration (sec)'), 'plank shows duration seconds');
+      assert(viewText().includes('Start'), 'plank has a hold timer');
+      assert(labels().includes('Weight (optional)'), 'plank weight stays optional');
+
+      paint('push', { reps: 12 }, 'reps');
+      assert(labels().includes('Reps'), 'push-up shows reps');
+      assert(document.querySelector('input[data-field="weight"]')?.placeholder === 'BW', 'push-up weight placeholder is BW');
+      assert(document.querySelector('input[data-field="weight"]')?.value === '', 'push-up weight stays blank instead of 0 lb');
+      assert(![...document.querySelectorAll('.wo-focus-set, .wo-set')].some((node) => /0 lb/.test(node.textContent)), 'push-up set card does not show 0 lb');
+
+      paint('assist', { reps: 8, weight_kg: model.weightToKg(40, 'en') }, 'reps');
+      assert(viewText().includes('Assist') || labels().includes('Assist'), 'assisted dip labels assistance weight');
+      assert(labels().includes('Reps'), 'assisted dip still logs reps');
+
+      paint('bench', { reps: 8, weight_kg: model.weightToKg(135, 'en') }, 'reps');
+      assert(labels().includes('lb') || viewText().includes('lb'), 'bench still uses loaded weight');
+      assert(labels().includes('Reps'), 'bench still logs reps');
+
+      paint('walk', { duration_seconds: 1500, speed_kph: 4.83, incline_pct: 2, reps: 25 }, 'minutes', 'pt');
+      assert(viewText().includes('km/h') || [...document.querySelectorAll('.wo-spin span, .wo-focus-value em')].some((node) => /km\/h/.test(node.textContent)), 'Portuguese speed uses km/h');
+
+      window.FamilyOSWorkout.preview({
+        bundle: model.prepareBundle({
+          programs: [{ id: 'prog', slug: 'demo', name_en: 'Demo', name_pt: 'Demo', days_per_week: 7, is_active: true }],
+          exercises,
+          routines: [{ id: 'day', program_id: 'prog', slug: 'day-7', kind: 'plan', day_index: 6, name_en: 'Day 7', name_pt: 'Dia 7', sort_order: 6 }],
+          routineItems: [{ id: 'ri', routine_id: 'day', exercise_id: 'walk', sort_order: 0, target_sets: 1, rep_min: 20, rep_max: 30, rest_seconds: 0, count_unit: 'minutes' }],
+          sessions: [],
+          sessionExercises: [],
+          sets: [],
+          absChecks: [],
+          weighins: []
+        }),
+        today,
+        lang: 'en',
+        view: 'train',
+        loggerOpen: false,
+        selectedRoutineId: 'day'
+      });
+      assert(viewText().includes('20-30 min'), 'train preview shows incline walk in minutes');
+      assert(!viewText().includes('1 x 30 reps'), 'train preview does not show incline walk as reps');
+
+      window.FamilyOSWorkout.preview({
+        bundle: model.prepareBundle({
+          programs: [],
+          exercises,
+          routines: [],
+          routineItems: [],
+          sessions: [{ id: 'done', status: 'completed', title: 'Cardio', performed_on: today, started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T16:30:00Z', did_cardio: true }],
+          sessionExercises: [{ id: 'entry', session_id: 'done', exercise_id: 'walk', sort_order: 0, count_unit: 'minutes' }],
+          sets: [{ id: 'set-1', session_exercise_id: 'entry', set_index: 0, duration_seconds: 1800, speed_kph: model.speedToKph(3, 'en'), incline_pct: 2, reps: 30, is_done: true }],
+          absChecks: [],
+          weighins: []
+        }),
+        today,
+        lang: 'en',
+        view: 'history',
+        historyId: 'done',
+        loggerOpen: false
+      });
+      assert(document.querySelector('input[data-field="minutes"]')?.value === '30', 'history shows cardio duration');
+      assert(document.querySelector('input[data-field="speed"]')?.value === '3', 'history shows cardio speed');
+      assert(document.querySelector('input[data-field="incline"]')?.value === '2', 'history shows incline');
+      assert(!viewText().includes('1 x 30 reps'), 'history does not show cardio as reps');
+    } catch (error) {
+      errors.push(error.message || String(error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

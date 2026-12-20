@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tracking type fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261220b">
-  <script src="../workout-model.js?v=20261220b"></script>
-  <script src="../workout.js?v=20261220b"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261220c">
+  <script src="../workout-model.js?v=20261220c"></script>
+  <script src="../workout.js?v=20261220c"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -52,6 +52,11 @@
     function labels() {
       return [...document.querySelectorAll('input')].map((node) => node.getAttribute('aria-label') || '');
     }
+    function boxed(node) {
+      if (!node) return false;
+      const style = getComputedStyle(node);
+      return parseFloat(style.borderTopWidth) >= 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
+    }
 
     const exercises = [
       { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' },
@@ -95,6 +100,7 @@
       assert(labels().includes('Duration (min)'), 'incline walk shows duration minutes');
       assert(labels().includes('Speed'), 'incline walk shows speed');
       assert(labels().includes('Incline'), 'incline walk shows incline');
+      assert([...document.querySelectorAll('.wo-spin input')].every(boxed), 'cardio numeric inputs render as visible boxes');
       assert(!labels().includes('Reps'), 'incline walk does not ask for reps');
       assert(viewText().includes('Start'), 'incline walk has a start timer');
       assert(viewText().includes('+ Add interval'), 'incline walk can add an interval');
@@ -109,6 +115,7 @@
       assert(labels().includes('Duration (sec)'), 'plank shows duration seconds');
       assert(viewText().includes('Start'), 'plank has a hold timer');
       assert(labels().includes('Weight (optional)'), 'plank weight stays optional');
+      assert([...document.querySelectorAll('.wo-spin input')].every(boxed), 'hold numeric inputs render as visible boxes');
 
       paint('push', { reps: 12 }, 'reps');
       assert(labels().includes('Reps'), 'push-up shows reps');
@@ -119,10 +126,21 @@
       paint('assist', { reps: 8, weight_kg: model.weightToKg(40, 'en') }, 'reps');
       assert(viewText().includes('Assist') || labels().includes('Assist'), 'assisted dip labels assistance weight');
       assert(labels().includes('Reps'), 'assisted dip still logs reps');
+      assert([...document.querySelectorAll('.wo-focus-value')].every((node) => parseFloat(getComputedStyle(node).borderTopWidth) >= 1), 'assist weight and reps render as visible boxes');
 
       paint('bench', { reps: 8, weight_kg: model.weightToKg(135, 'en') }, 'reps');
       assert(labels().includes('lb') || viewText().includes('lb'), 'bench still uses loaded weight');
       assert(labels().includes('Reps'), 'bench still logs reps');
+      const weightBox = document.querySelector('.wo-focus-value');
+      const weightStyle = weightBox ? getComputedStyle(weightBox) : null;
+      assert(weightBox && parseFloat(weightStyle.borderTopWidth) >= 1, 'weight field has a visible border');
+      assert(weightStyle && weightStyle.backgroundColor !== 'rgba(0, 0, 0, 0)', 'weight field has a contrasting fill');
+      assert(parseFloat(weightStyle.minHeight) >= 48, 'weight field keeps a generous tap target');
+      assert(weightBox.querySelector('em')?.textContent === 'lb', 'weight unit stays aligned inside the box');
+      const repsBox = [...document.querySelectorAll('.wo-focus-value')].find((node) => node.querySelector('input[data-field="reps"]'));
+      assert(repsBox?.querySelector('em')?.textContent === 'Reps', 'reps unit stays aligned inside the box');
+      document.querySelector('input[data-field="weight"]')?.focus();
+      assert(document.activeElement?.dataset.field === 'weight', 'weight field can take focus');
 
       paint('walk', { duration_seconds: 1500, speed_kph: 4.83, incline_pct: 2, reps: 25 }, 'minutes', 'pt');
       assert(viewText().includes('km/h') || [...document.querySelectorAll('.wo-spin span, .wo-focus-value em')].some((node) => /km\/h/.test(node.textContent)), 'Portuguese speed uses km/h');

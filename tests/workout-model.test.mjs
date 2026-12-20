@@ -1056,6 +1056,37 @@ test('logged lines format cardio, holds, bodyweight, assist, and loaded sets', (
   assert.equal(model.copyHasDash(model.formatTrackedSet({ duration_seconds: 1800, speed_kph: 4.83, incline_pct: 2 }, 'pt', walk, 'minutes')), false);
 });
 
+test('completed exercises and the next remaining lift follow checked sets', () => {
+  const bundle = model.prepareBundle({
+    exercises: [
+      { id: 'curl', slug: 'seated-leg-curl', name_en: 'Seated Leg Curl', name_pt: 'Mesa flexora', muscle_group: 'hamstrings', equipment: 'machine' },
+      { id: 'press', slug: 'leg-press-45', name_en: 'Leg Press', name_pt: 'Leg press', muscle_group: 'quads', equipment: 'machine' },
+      { id: 'ext', slug: 'leg-extension', name_en: 'Leg Extension', name_pt: 'Cadeira extensora', muscle_group: 'quads', equipment: 'machine' }
+    ],
+    sessions: [{ id: 'live', status: 'active', started_at: '2026-12-19T16:00:00Z', performed_on: '2026-12-19' }],
+    sessionExercises: [
+      { id: 'e-curl', session_id: 'live', exercise_id: 'curl', sort_order: 0 },
+      { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 1 },
+      { id: 'e-ext', session_id: 'live', exercise_id: 'ext', sort_order: 2 }
+    ],
+    sets: [
+      { id: 'c1', session_exercise_id: 'e-curl', set_index: 0, weight_kg: 30, reps: 10, is_done: true },
+      { id: 'c2', session_exercise_id: 'e-curl', set_index: 1, weight_kg: 30, reps: 10, is_done: true },
+      { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 80, reps: 10, is_done: false },
+      { id: 'x1', session_exercise_id: 'e-ext', set_index: 0, weight_kg: 25, reps: 12, is_done: true },
+      { id: 'x2', session_exercise_id: 'e-ext', set_index: 1, weight_kg: 25, reps: 12, is_done: false }
+    ]
+  });
+  const entries = model.sessionExercisesFor(bundle, 'live');
+  assert.equal(model.entryIsComplete(bundle, 'e-curl'), true);
+  assert.equal(model.entryIsComplete(bundle, 'e-press'), false);
+  assert.equal(model.entryIsComplete(bundle, 'e-ext'), false);
+  assert.equal(model.entryIsComplete(bundle, 'missing'), false);
+  assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-curl')?.id, 'e-press');
+  assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-ext')?.id, 'e-press');
+  assert.deepEqual(model.sessionExerciseProgress(bundle, 'live'), { total: 3, completed: 1, remaining: 2 });
+});
+
 test('legacy cardio reps still format as minutes when duration is missing', () => {
   const walk = { slug: 'incline-walk', muscle_group: 'cardio' };
   assert.equal(model.durationSecondsOf({ reps: 30 }, 'cardio_incline', 'reps'), 1800);

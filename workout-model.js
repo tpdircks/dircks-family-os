@@ -2279,6 +2279,29 @@
     return list[index + (direction < 0 ? -1 : 1)] || null;
   }
 
+  function entryIsComplete(bundle, entryId) {
+    const sets = setsFor(bundle, entryId);
+    return sets.length > 0 && sets.every((row) => flag(row.is_done));
+  }
+
+  function nextUncompletedEntry(bundle, entries, fromId) {
+    const list = [...(entries || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    if (!list.length) return null;
+    const start = Math.max(0, list.findIndex((row) => row.id === fromId));
+    for (let step = 1; step <= list.length; step += 1) {
+      const entry = list[(start + step) % list.length];
+      if (entry.id === fromId) continue;
+      if (!entryIsComplete(bundle, entry.id)) return entry;
+    }
+    return null;
+  }
+
+  function sessionExerciseProgress(bundle, sessionId) {
+    const entries = sessionExercisesFor(bundle, sessionId);
+    const completed = entries.filter((entry) => entryIsComplete(bundle, entry.id)).length;
+    return { total: entries.length, completed, remaining: Math.max(0, entries.length - completed) };
+  }
+
   function muscleBadge(muscle) {
     const key = String(muscle || '');
     if (key === 'upper_back' || key === 'lower_back') return { view: 'back', region: 'back', muscle: key };
@@ -2472,6 +2495,9 @@
     formatFocusTarget,
     sessionExerciseGroups,
     neighborEntry,
+    entryIsComplete,
+    nextUncompletedEntry,
+    sessionExerciseProgress,
     muscleBadge,
     isWarmupExercise,
     warmupSteps,

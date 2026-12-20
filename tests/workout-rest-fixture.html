@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rest timer fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261220c">
+  <script>
+    window.__restTones = 0;
+    window.__restResumes = 0;
+    class FakeAudioContext {
+      constructor() {
+        this.state = 'running';
+        this.currentTime = 0;
+        this.destination = {};
+      }
+      resume() {
+        window.__restResumes += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      createBuffer() { return {}; }
+      createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
+      createOscillator() {
+        window.__restTones += 1;
+        return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+      }
+      createGain() {
+        return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+      }
+    }
+    window.AudioContext = FakeAudioContext;
+    window.webkitAudioContext = FakeAudioContext;
+  </script>
+  <script src="../workout-model.js?v=20261220c"></script>
+  <script src="../workout.js?v=20261220c"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="wo-rest is-hidden" role="timer" aria-live="polite">
+      <div class="wo-rest-progress" aria-hidden="true">
+        <div id="workout-rest-ring" class="wo-rest-progress-fill"></div>
+      </div>
+      <div class="wo-rest-row">
+        <div class="wo-rest-meta">
+          <span id="workout-rest-label"></span>
+          <strong id="workout-rest-clock"></strong>
+        </div>
+        <div class="wo-rest-actions">
+          <button id="workout-rest-minus" type="button"></button>
+          <button id="workout-rest-skip" type="button"></button>
+          <button id="workout-rest-plus" type="button"></button>
+          <button id="workout-rest-mute" type="button"></button>
+        </div>
+      </div>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav" class="wo-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-19';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function click(selector) { document.querySelector(selector)?.click(); }
+
+    function liveBundle() {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+        exercises: [
+          { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
+          { id: 'row', slug: 'seated-cable-row', name_en: 'Seated cable row', name_pt: 'Remada sentada', muscle_group: 'upper_back', equipment: 'cable' }
+        ],
+        routines: [
+          { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 0, name_en: 'Day 1: Push', name_pt: 'Dia 1', sort_order: 0 }
+        ],
+        routineItems: [
+          { id: 'ri1', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 10, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'ri2', routine_id: 'push', exercise_id: 'row', sort_order: 1, target_sets: 3, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps' }
+        ],
+        sessions: [{
+          id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push',
+          performed_on: today, started_at: new Date(Date.now() - 90000).toISOString(), paused_seconds: 0
+        }],
+        sessionExercises: [
+          { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'e-row', session_id: 'live', exercise_id: 'row', sort_order: 1, rest_seconds: 60, count_unit: 'reps' }
+        ],
+        sets: [
+          { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 40, reps: 8, is_done: true, is_warmup: false },
+          { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 40, reps: 8, is_done: false, is_warmup: false },
+          { id: 'p3', session_exercise_id: 'e-press', set_index: 2, weight_kg: 40, reps: 8, is_done: false, is_warmup: false },
+          { id: 'r1', session_exercise_id: 'e-row', set_index: 0, weight_kg: 25, reps: 10, is_done: false, is_warmup: false }
+        ],
+        absChecks: [],
+        weighins: []
+      });
+    }
+
+    function paint(extra) {
+      window.FamilyOSWorkout.preview({
+        bundle: liveBundle(),
+        today,
+        selectedDay: today,
+        lang: 'en',
+        view: 'train',
+        ...(extra || {})
+      });
+    }
+
+    try {
+      localStorage.removeItem('family-os-rest-sound');
+      paint();
+      const restBox = document.getElementById('workout-rest');
+      assert(restBox.classList.contains('is-hidden'), 'rest timer stays hidden before a set is logged');
+
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(!restBox.classList.contains('is-hidden'), 'logging a set starts the rest timer');
+      assert(document.body.classList.contains('wo-resting'), 'active rest adds bottom padding class');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'rest clock starts from the exercise rest seconds');
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Skip', 'running timer shows Skip');
+      assert(document.getElementById('workout-rest-mute')?.textContent === 'Mute', 'sound toggle defaults to on');
+
+      const style = getComputedStyle(restBox);
+      const rect = restBox.getBoundingClientRect();
+      assert(style.position === 'fixed', 'rest timer is docked as a floating bar');
+      assert(rect.height > 0 && rect.height < 80, `compact rest bar stays low profile, got ${rect.height}`);
+      assert(style.pointerEvents === 'none', 'rest shell does not trap taps meant for the page');
+      assert(getComputedStyle(document.querySelector('.wo-rest-row')).pointerEvents === 'auto', 'rest controls stay tappable');
+
+      const nextReps = document.querySelector('[data-field="reps"][data-id="p3"]');
+      const nextWeight = document.querySelector('[data-field="weight"][data-id="p3"]');
+      assert(nextReps && nextWeight, 'next set inputs stay on screen while resting');
+      assert(!nextReps.disabled && !nextWeight.disabled, 'next set inputs stay enabled while resting');
+      nextReps.focus();
+      assert(document.activeElement === nextReps, 'user can focus the next set while the timer runs');
+      nextReps.value = '9';
+      nextReps.dispatchEvent(new Event('input', { bubbles: true }));
+      click('[data-act="focus-next"]');
+      assert(document.getElementById('workout-view')?.textContent.includes('Seated cable row'), 'user can look ahead to the next exercise while resting');
+      assert(!restBox.classList.contains('is-hidden'), 'looking ahead does not dismiss the rest timer');
+
+      click('#workout-rest-plus');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:45', 'plus adds 15 seconds');
+      click('#workout-rest-minus');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'minus removes 15 seconds');
+
+      click('#workout-rest-mute');
+      assert(localStorage.getItem('family-os-rest-sound') === 'off', 'mute persists in localStorage');
+      assert(document.getElementById('workout-rest-mute')?.textContent === 'Sound', 'muted toggle offers Sound');
+      click('#workout-rest-mute');
+      assert(localStorage.getItem('family-os-rest-sound') === 'on', 'sound can be turned back on');
+
+      click('#workout-rest-skip');
+      assert(restBox.classList.contains('is-hidden'), 'Skip dismisses the rest timer');
+      assert(!document.body.classList.contains('wo-resting'), 'dismissing rest removes extra bottom padding');
+
+      window.__restTones = 0;
+      paint({
+        rest: { deadline: Date.now() - 250, total: 90, label: 'Seated Barbell Overhead Press', fired: false }
+      });
+      assert(document.getElementById('workout-rest-clock')?.textContent === '0:00', 'expired rest shows 0:00 from wall clock time');
+      assert(document.getElementById('workout-rest-label')?.textContent === 'Rest done', 'expired rest shows the done label');
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Dismiss', 'finished rest offers Dismiss');
+      assert(window.__restTones === 2, `zero completion plays the double chime once, got ${window.__restTones}`);
+      document.dispatchEvent(new Event('visibilitychange'));
+      assert(window.__restTones === 2, 'zero completion alert does not fire again');
+
+      window.__restTones = 0;
+      localStorage.setItem('family-os-rest-sound', 'off');
+      paint({
+        rest: { deadline: Date.now() - 250, total: 60, label: 'Seated cable row', fired: false }
+      });
+      assert(window.__restTones === 0, 'muted rest timer stays silent at zero');
+
+      localStorage.setItem('family-os-rest-sound', 'on');
+      paint({ lang: 'pt', rest: { deadline: Date.now() + 45000, total: 45, label: 'Desenvolvimento', fired: false } });
+      assert(document.getElementById('workout-rest-label')?.textContent.includes('Descanso'), 'Portuguese rest label is shown');
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Pular', 'Portuguese skip label is shown');
+      assert(document.getElementById('workout-rest-mute')?.textContent === 'Silenciar', 'Portuguese mute label is shown');
+      paint({ lang: 'pt', rest: { deadline: Date.now() - 10, total: 45, fired: false } });
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Fechar', 'Portuguese dismiss label is shown');
+      assert(document.getElementById('workout-rest-label')?.textContent === 'Descanso feito', 'Portuguese done label is shown');
+    } catch (error) {
+      errors.push(String(error && error.message ? error.message : error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

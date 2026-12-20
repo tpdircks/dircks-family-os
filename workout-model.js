@@ -821,6 +821,120 @@
     });
   }
 
+  function cycleDayLabel(index, lang) {
+    const day = (Number(index) || 0) + 1;
+    return lang === 'pt' ? `Dia ${day}` : `Day ${day}`;
+  }
+
+  function completedPlanSessions(bundle) {
+    const ids = new Set(planDays(bundle).map((row) => row.id));
+    return [...(bundle?.sessions || [])]
+      .filter((row) => isRecordedSession(row) && ids.has(row.routine_id))
+      .sort((a, b) => String(a.started_at || a.performed_on).localeCompare(String(b.started_at || b.performed_on)));
+  }
+
+  function currentCycleSessions(bundle) {
+    const days = planDays(bundle);
+    if (!days.length) return [];
+    const lastDayId = days[days.length - 1].id;
+    const sessions = completedPlanSessions(bundle);
+    let start = 0;
+    for (let index = 0; index < sessions.length; index += 1) {
+      if (sessions[index].routine_id === lastDayId) start = index + 1;
+    }
+    return sessions.slice(start);
+  }
+
+  function cycleCompletedRoutineIds(bundle) {
+    return [...new Set(currentCycleSessions(bundle).map((row) => row.routine_id))];
+  }
+
+  function estimatedWorkoutMinutes(items) {
+    let seconds = 90;
+    for (const item of items || []) {
+      const sets = Math.max(1, num(item.target_sets) || 1);
+      const rest = Math.max(0, num(item.rest_seconds) || 60);
+      let work = 45;
+      if (item.count_unit === 'seconds') {
+        const min = num(item.rep_min) || 30;
+        const max = num(item.rep_max) || min;
+        work = (min + max) / 2;
+      } else if (item.count_unit === 'minutes') {
+        const min = num(item.rep_min) || 20;
+        const max = num(item.rep_max) || min;
+        work = ((min + max) / 2) * 60;
+      }
+      seconds += sets * work + Math.max(0, sets - 1) * rest;
+    }
+    return Math.max(1, Math.round(seconds / 60));
+  }
+
+  function routinePlanStats(bundle, routine) {
+    const items = routine ? itemsFor(bundle, routine.id) : [];
+    return {
+      exerciseCount: items.length,
+      setCount: items.reduce((sum, item) => sum + (num(item.target_sets) || 0), 0),
+      minutes: estimatedWorkoutMinutes(items)
+    };
+  }
+
+  function completedTodayForRoutine(bundle, routineId, today) {
+    if (!routineId || !today) return null;
+    return historySessions(bundle?.sessions).find((row) => row.routine_id === routineId && row.performed_on === today) || null;
+  }
+
+  function formatCycleLine(item, lastKg, lang) {
+    const target = formatFocusTarget(item, null, lang);
+    const weight = num(lastKg);
+    if (weight == null || weight <= 0) return target;
+    return `${target} x ${formatWeight(weight, lang)}`;
+  }
+
+  function selectedPlanRoutine(bundle, selectedId) {
+    const days = planDays(bundle);
+    if (!days.length) return null;
+    return days.find((row) => row.id === selectedId) || nextPlanRoutine(bundle) || days[0];
+  }
+
+  function planCycleView(bundle, selectedId, today, lang) {
+    const days = planDays(bundle);
+    const next = nextPlanRoutine(bundle);
+    const selected = selectedPlanRoutine(bundle, selectedId);
+    const completed = new Set(cycleCompletedRoutineIds(bundle));
+    const program = activeProgram(bundle?.programs);
+    const items = selected ? itemsFor(bundle, selected.id) : [];
+    const map = exerciseMap(bundle);
+    return {
+      days: days.map((routine, index) => ({
+        id: routine.id,
+        index,
+        label: cycleDayLabel(index, lang),
+        name: nameOf(routine, lang),
+        completed: completed.has(routine.id),
+        selected: Boolean(selected && routine.id === selected.id),
+        isNext: Boolean(next && routine.id === next.id)
+      })),
+      selected,
+      next,
+      program,
+      programName: program ? nameOf(program, lang) : '',
+      workoutName: selected ? nameOf(selected, lang) : '',
+      stats: routinePlanStats(bundle, selected),
+      items: items.map((item) => {
+        const exercise = map.get(item.exercise_id) || null;
+        const lastKg = exercise ? peakWeight(lastWorkingSets(bundle, exercise.id)) : null;
+        return {
+          item,
+          exercise,
+          lastKg,
+          line: formatCycleLine(item, lastKg, lang)
+        };
+      }),
+      completedToday: selected ? completedTodayForRoutine(bundle, selected.id, today) : null,
+      canStart: Boolean(selected)
+    };
+  }
+
   function trainDayView(bundle, today, selected, lang) {
     const range = weekRange(today);
     const day = selected && selected >= range.start && selected <= range.end ? selected : today;
@@ -1609,7 +1723,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261219d';
+  const IMAGE_VERSION = '20261219e';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
 
   function photoSlug(exercise) {
@@ -1931,6 +2045,15 @@
     sessionHasCardio,
     shortDayTag,
     sessionCardLines,
+    cycleDayLabel,
+    currentCycleSessions,
+    cycleCompletedRoutineIds,
+    estimatedWorkoutMinutes,
+    routinePlanStats,
+    completedTodayForRoutine,
+    formatCycleLine,
+    selectedPlanRoutine,
+    planCycleView,
     trainDayView,
     recentWeeks,
     latestWeighin,

@@ -38,7 +38,12 @@
     addSet: { en: 'Add set', pt: 'Adicionar série' },
     addFinisher: { en: 'Add today\'s core', pt: 'Adicionar o core de hoje' },
     start: { en: 'Start', pt: 'Começar' },
+    startWorkout: { en: 'Start Workout', pt: 'Começar treino' },
     startEmpty: { en: 'Freestyle / Cardio', pt: 'Livre / Cardio' },
+    completedToday: { en: 'Completed today', pt: 'Feito hoje' },
+    minutesShort: { en: 'Min', pt: 'Min' },
+    plannedSets: { en: 'Sets', pt: 'Séries' },
+    cycleDays: { en: 'Workout days', pt: 'Dias de treino' },
     addWorkout: { en: '+ Add workout', pt: '+ Adicionar' },
     logWorkout: { en: '+ Log workout', pt: '+ Registrar' },
     upNext: { en: 'Up next', pt: 'A seguir' },
@@ -220,6 +225,7 @@
   let inspect = null;
   let recap = null;
   let selectedDay = null;
+  let selectedRoutineId = null;
   let previewNext = false;
   let historyReturn = 'history';
   let clockToday = null;
@@ -770,6 +776,59 @@
     const wrap = el('div', 'history-chart wo-chart');
     wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(aria)}">${grid}${line}${markers}<text x="${left}" y="${height - 8}">${escapeXml(first)}</text><text x="${width - right}" y="${height - 8}" text-anchor="end">${escapeXml(last)}</text></svg>`;
     return wrap;
+  }
+
+  function cyclePills(view) {
+    const row = el('div', 'wo-cycle-pills');
+    row.setAttribute('role', 'tablist');
+    row.setAttribute('aria-label', t('cycleDays'));
+    for (const day of view.days) {
+      const cell = actionButton(`wo-cycle-pill${day.completed ? ' is-done' : ''}${day.selected ? ' is-selected' : ''}${day.isNext ? ' is-next' : ''}`, '', 'select-cycle-day', { id: day.id });
+      cell.setAttribute('role', 'tab');
+      cell.setAttribute('aria-selected', day.selected ? 'true' : 'false');
+      cell.setAttribute('aria-label', `${day.label}${day.completed ? `, ${t('doneDay')}` : ''}: ${day.name}`);
+      cell.append(el('span', '', day.label));
+      if (day.completed) cell.append(el('em', 'wo-cycle-check', '✓'));
+      row.append(cell);
+    }
+    return row;
+  }
+
+  function cyclePhoto(exercise) {
+    const box = el('div', 'wo-cycle-photo');
+    if (!exercise) return box;
+    const visual = model().exerciseImage(exercise);
+    if (visual.kind === 'custom') {
+      const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, true);
+      box.append(img);
+      attachCustomPhoto(visual.path, img);
+      return box;
+    }
+    const src = visual.kind === 'photo' ? visual.primary : visual.fallback;
+    box.append(exerciseImg(src, visual.fallback, visual.alt || model().nameOf(exercise, lang), true));
+    return box;
+  }
+
+  function cycleExerciseCard(row) {
+    const card = el('article', 'wo-cycle-card');
+    const open = actionButton('wo-cycle-open', '', 'inspect', { kind: 'plan', id: row.item.id });
+    open.append(cyclePhoto(row.exercise));
+    const shade = el('div', 'wo-cycle-shade');
+    const copy = el('div', 'wo-cycle-copy');
+    const name = row.exercise ? model().nameOf(row.exercise, lang) : '';
+    copy.append(el('strong', '', name));
+    if (row.exercise?.muscle_group) copy.append(el('span', 'wo-muscle', model().muscleLabel(row.exercise.muscle_group, lang)));
+    if (row.line) copy.append(el('p', 'wo-cycle-line', row.line));
+    shade.append(copy);
+    open.append(shade);
+    open.setAttribute('aria-label', name ? `${t('details')}: ${name}` : t('details'));
+    card.append(open);
+    if (row.exercise) {
+      const swapBtn = actionButton('wo-cycle-swap', '⇄', 'open-plan-swap', { id: row.item.id });
+      swapBtn.setAttribute('aria-label', `${t('swap')}: ${name}`);
+      card.append(swapBtn);
+    }
+    return card;
   }
 
   function weekDots(interactive) {
@@ -1846,35 +1905,47 @@
   }
 
   function paintTrain() {
-    const root = el('div', 'wo-stack');
+    const root = el('div', 'wo-stack wo-cycle');
     const session = active();
     if (!session || !loggerOpen) {
       if (recap) root.append(recapCard());
-      root.append(weekDots(true));
-      const state = model().trainDayView(bundle, today(), viewDay(), lang);
-      if (state.kind === 'today-done' || state.kind === 'past-done') {
-        for (const card of state.cards) root.append(doneCard(card));
-        if (state.kind === 'today-done') {
-          if (state.next) root.append(upNextRow(state.next));
-          root.append(actionButton('button secondary wo-go', t('addWorkout'), 'start-empty'));
-        }
-      } else if (state.kind === 'today-open') {
-        if (state.next) root.append(openRoutineCard(state.next));
-        else root.append(el('p', 'small muted', t('noPlan')));
-        root.append(actionButton('button secondary wo-go', t('startEmpty'), 'start-empty'));
-        if (state.showFinisher) root.append(absCard(null));
-      } else if (state.kind === 'past-rest') {
-        const rest = el('section', 'card wo-rest-day');
-        rest.append(el('h2', '', t('restDay')));
-        rest.append(actionButton('button secondary wo-go', t('logWorkout'), 'start-empty'));
-        root.append(rest);
-      } else if (state.kind === 'future') {
-        if (state.next) root.append(futurePreview(state.next));
-        else root.append(el('p', 'small muted', t('noPlan')));
+      const view = model().planCycleView(bundle, selectedRoutineId, today(), lang);
+      if (view.days.length) root.append(cyclePills(view));
+      const head = el('header', 'wo-cycle-head');
+      if (view.programName) head.append(el('p', 'wo-cycle-program', view.programName));
+      head.append(el('h2', 'wo-cycle-title', view.workoutName || t('noPlan')));
+      root.append(head);
+      if (view.selected) {
+        const stats = el('div', 'wo-cycle-stats');
+        stats.append(cycleStat(String(view.stats.exerciseCount), t('exercises')));
+        stats.append(cycleStat(String(view.stats.minutes), t('minutesShort')));
+        stats.append(cycleStat(String(view.stats.setCount), t('plannedSets')));
+        root.append(stats);
+      }
+      if (view.completedToday) {
+        const banner = actionButton('wo-cycle-done', t('completedToday'), 'open-history', { id: view.completedToday.id });
+        banner.setAttribute('aria-label', `${t('completedToday')}: ${view.completedToday.title || view.workoutName}`);
+        root.append(banner);
+      }
+      const list = el('div', 'wo-cycle-list');
+      if (!view.selected) list.append(el('p', 'small muted', t('noPlan')));
+      for (const row of view.items) list.append(cycleExerciseCard(row));
+      root.append(list);
+      root.append(absCard(null));
+      root.append(actionButton('button secondary wo-cycle-free', t('startEmpty'), 'start-empty'));
+      if (view.canStart) {
+        const start = actionButton('button primary wo-cycle-start', t('startWorkout'), 'start', { id: view.selected.id });
+        root.append(start);
       }
       return root;
     }
     return paintFocus(session);
+  }
+
+  function cycleStat(value, label) {
+    const node = el('div', 'wo-cycle-stat');
+    node.append(el('strong', '', value), el('span', '', label));
+    return node;
   }
 
   function doneCard(card) {
@@ -2432,6 +2503,7 @@
     const focused = Boolean(onLogger && !picker && !swap);
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(onLogger && !picker));
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-focus', focused);
+    document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-cycle', Boolean(viewName === 'train' && !onLogger && !picker && !swap));
     document.body.classList.toggle('wo-focus-session', focused);
     document.documentElement.classList.toggle('wo-focus-session', focused);
     const bar = $('workout-livebar');
@@ -2578,8 +2650,6 @@
     if (loggingBlocksStart(null)) return;
     recap = null;
     const now = nowIso();
-    const day = viewDay();
-    if (day > today()) return;
     const session = {
       id: newId(),
       routine_id: null,
@@ -2588,7 +2658,7 @@
       ended_at: null,
       notes: '',
       status: 'active',
-      performed_on: day,
+      performed_on: today(),
       did_cardio: false,
       paused_at: null,
       paused_seconds: 0,
@@ -2922,6 +2992,7 @@
     }
     mutate(ops);
     const next = model().nextPlanRoutine(bundle);
+    selectedRoutineId = null;
     recap = {
       saved: true,
       title,
@@ -3218,6 +3289,14 @@
       previewNext = false;
       recap = null;
       paint();
+    } else if (act === 'select-cycle-day') {
+      selectedRoutineId = button.dataset.id || null;
+      recap = null;
+      inspect = null;
+      paint();
+    } else if (act === 'open-plan-swap') {
+      inspect = { kind: 'plan', id, swapId: null };
+      paint();
     } else if (act === 'preview-next') {
       previewNext = !previewNext;
       paint();
@@ -3430,7 +3509,7 @@
     const ctx = inspectContext();
     const title = el('h2', '', ctx?.exercise ? model().nameOf(ctx.exercise, lang) : t('details'));
     title.id = 'wo-inspect-title';
-    const inspectBack = inspect?.swapId ? t('backToExercise') : (inspect?.kind === 'plan' ? t('backToPlan') : (loggerVisible() ? t('backToWorkout') : t('back')));
+    const inspectBack = inspect?.swapId ? t('backToExercise') : (inspect?.kind === 'plan' ? (viewName === 'train' ? t('backToToday') : t('backToPlan')) : (loggerVisible() ? t('backToWorkout') : t('back')));
     head.append(backButton(inspectBack, inspect?.swapId ? 'inspect-back' : 'close-inspect'), title);
     sheet.append(head);
     if (!ctx?.exercise) {
@@ -3638,6 +3717,7 @@
     restoreLocal();
     navReady = false;
     selectedDay = null;
+    selectedRoutineId = null;
     clockToday = null;
     previewNext = false;
     showError('');
@@ -3704,6 +3784,7 @@
     inspect = null;
     recap = null;
     selectedDay = null;
+    selectedRoutineId = null;
     previewNext = false;
     historyReturn = 'history';
     clockToday = null;
@@ -3740,7 +3821,7 @@
     $('workout-progress')?.classList.add('is-hidden');
     document.body.classList.remove('wo-typing', 'wo-sheet-open', 'wo-focus-session');
     document.documentElement.classList.remove('wo-focus-session');
-    document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging', 'is-focus');
+    document.querySelector('[data-tab-panel="workouts"]')?.classList.remove('is-logging', 'is-focus', 'is-cycle');
   }
 
   function preview(options) {
@@ -3756,6 +3837,7 @@
     recap = null;
     clockToday = options?.today || null;
     selectedDay = options?.selectedDay || clockToday || null;
+    selectedRoutineId = options?.selectedRoutineId || null;
     previewNext = false;
     historyReturn = 'history';
     outbox = [];

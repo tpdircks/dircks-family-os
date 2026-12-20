@@ -2,10 +2,11 @@
 <html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <title>Train day fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261219d">
-  <script src="../workout-model.js?v=20261219d"></script>
-  <script src="../workout.js?v=20261219d"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Train cycle fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261219e">
+  <script src="../workout-model.js?v=20261219e"></script>
+  <script src="../workout.js?v=20261219e"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -48,8 +49,9 @@
     const errors = [];
     function assert(ok, message) { if (!ok) errors.push(message); }
     function viewText() { return document.getElementById('workout-view').textContent; }
-    function clickDate(day) {
-      document.querySelector(`[data-date="${day}"]`)?.click();
+    function pills() { return [...document.querySelectorAll('#workout-view .wo-cycle-pill')]; }
+    function clickDay(id) {
+      document.querySelector(`[data-act="select-cycle-day"][data-id="${id}"]`)?.click();
     }
     function baseBundle() {
       return model.prepareBundle({
@@ -84,79 +86,63 @@
       bundle.sets.push({ id: session.id + '-s', session_exercise_id: session.id + '-e', set_index: 0, weight_kg: extra?.kg || 0, reps: extra?.reps || 12, is_done: true, is_warmup: false });
       return model.prepareBundle(bundle);
     }
-    function paint(bundle, selectedDay) {
-      window.FamilyOSWorkout.preview({ bundle, today, selectedDay: selectedDay || today, lang: 'en', view: 'train' });
+    function paint(bundle, selectedRoutineId) {
+      window.FamilyOSWorkout.preview({ bundle, today, selectedRoutineId: selectedRoutineId || null, lang: 'en', view: 'train' });
     }
 
     try {
-      const buttons = () => [...document.querySelectorAll('#workout-view .wo-dot')];
       paint(baseBundle());
-      assert(buttons().length === 7, 'week strip has 7 days');
-      assert(buttons().every((node) => node.tagName === 'BUTTON' && node.dataset.date), 'each day is a button with data-date');
-      assert(document.querySelector('.wo-dot.is-today.is-selected'), 'today starts selected');
-      assert(viewText().includes('Day 1: Back'), 'today open shows routine');
-      assert(viewText().includes('Start'), 'today open shows Start');
-      assert(viewText().includes('Freestyle / Cardio'), 'today open shows freestyle');
-      assert(viewText().includes('Core'), 'today open shows core');
-      assert(!viewText().includes('Start workout'), 'no long start label');
+      assert(pills().length === 2, 'cycle strip lists each plan day');
+      assert(pills().every((node) => node.tagName === 'BUTTON' && node.dataset.id), 'each cycle day is a button');
+      assert(pills()[0].textContent.includes('Day 1'), 'first pill is Day 1');
+      assert(pills()[1].textContent.includes('Day 2'), 'second pill is Day 2');
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'back', 'up next day starts selected');
+      assert(!document.querySelector('.wo-dot'), 'calendar date strip is gone from Train');
+      assert(viewText().includes('Six day'), 'program name is the subtitle');
+      assert(viewText().includes('Day 1: Back'), 'selected workout name is shown');
+      assert(viewText().includes('Start Workout'), 'open day shows Start Workout');
+      assert(viewText().includes('Freestyle / Cardio'), 'open day shows freestyle');
+      assert(viewText().includes('Barbell row'), 'selected day lists exercises');
+      assert(document.querySelector('.wo-cycle-start'), 'sticky start button is present');
+      const photo = document.querySelector('.wo-cycle-photo img');
+      assert(photo && /barbell-row\/eos\.webp/.test(photo.getAttribute('src') || ''), 'exercise card loads the EOS gym photo');
+      assert(document.querySelector('.wo-cycle-swap'), 'exercise card has a Swap button');
+
+      document.querySelector('.wo-cycle-open')?.click();
+      assert(document.querySelector('.wo-sheet'), 'tapping an exercise opens the detail sheet');
+      assert(viewText().includes('Swap options'), 'detail sheet keeps the plan swap flow');
+      document.querySelector('[data-act="close-inspect"]')?.click();
+      assert(!document.querySelector('.wo-sheet'), 'closing detail returns to the cycle home');
+
+      document.querySelector('.wo-cycle-swap')?.click();
+      assert(document.querySelector('.wo-sheet'), 'Swap opens the plan item swap sheet');
+      document.querySelector('[data-act="close-inspect"]')?.click();
+
+      clickDay('quads');
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'quads', 'tapping Day 2 selects that pill');
+      assert(viewText().includes('Day 2: Quads and Calves'), 'tapping a day previews that workout');
+      assert(viewText().includes('Smith machine squat'), 'preview lists the selected day exercises');
+      assert(viewText().includes('Start Workout'), 'every selected day can start');
 
       let done = addDone(baseBundle(), {
-        id: 'free', status: 'completed', routine_id: null, title: 'Treadmill and Abs',
-        performed_on: today, started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T16:40:00Z',
-        notes: 'Incline 8, 24 min', did_cardio: true
-      }, 'walk', { notes: 'Incline 8, 24 min', reps: 24, unit: 'minutes' });
-      done.sessionExercises.push({ id: 'free-e2', session_id: 'free', exercise_id: 'crunch', sort_order: 1, notes: '', count_unit: 'reps' });
-      done.sets.push({ id: 'free-s2', session_exercise_id: 'free-e2', set_index: 0, weight_kg: 40, reps: 12, is_done: true, is_warmup: false });
-      done = model.prepareBundle(done);
-      paint(done);
-      assert(viewText().includes('Done'), 'today done leads with Done');
-      assert(viewText().includes('Treadmill and Abs'), 'today done shows saved title');
-      assert(viewText().includes('Incline 8'), 'today done shows cardio note');
-      assert(viewText().includes('24 min'), 'today done shows cardio minutes');
-      assert(viewText().includes('Up next'), 'today done shows compact up next');
-      assert(viewText().includes('+ Add workout'), 'today done shows add workout');
-      assert(!viewText().includes('Core'), 'today done hides core finisher');
-      assert(!document.querySelector('.wo-start-sticky'), 'today done has no hero start');
-      assert(document.querySelector('.wo-dot.is-hit .wo-dot-check'), 'completed day shows a check');
-      assert(document.querySelector('.wo-dot.is-hit .wo-dot-tag')?.textContent === 'Cardio', 'completed day shows Cardio tag');
-      const photo = document.querySelector('.wo-done-card img');
-      assert(photo && /incline-walk\/eos\.webp/.test(photo.getAttribute('src') || ''), 'done card loads treadmill hero');
-
-      document.querySelector('.wo-done-card')?.click();
-      assert(document.getElementById('workout-view').textContent.includes('Treadmill and Abs'), 'done card opens session detail');
-      assert(document.querySelector('[data-act="history-back"].wo-back'), 'history detail has a Back button');
-      assert(viewText().includes('Back to Today'), 'history detail opened from Today says Back to Today');
-      document.querySelector('[data-act="history-back"]')?.click();
-      assert(viewText().includes('Done'), 'back from detail returns to train');
-
-      let multi = addDone(baseBundle(), {
-        id: 'am', status: 'completed', routine_id: null, title: 'Treadmill and Abs',
-        performed_on: today, started_at: '2026-12-18T14:00:00Z', ended_at: '2026-12-18T14:30:00Z'
-      }, 'walk', { reps: 20 });
-      multi = addDone(multi, {
-        id: 'pm', status: 'completed', routine_id: 'back', title: 'Day 1: Back',
-        performed_on: today, started_at: '2026-12-18T18:00:00Z', ended_at: '2026-12-18T19:00:00Z'
-      }, 'row', { kg: 50, reps: 8 });
-      paint(multi);
-      assert(document.querySelectorAll('.wo-done-card').length === 2, 'multi session day stacks cards');
-
-      let past = addDone(baseBundle(), {
-        id: 'past', status: 'completed', routine_id: 'back', title: 'Day 1: Back',
-        performed_on: '2026-12-16', started_at: '2026-12-16T16:00:00Z', ended_at: '2026-12-16T17:00:00Z'
+        id: 'plan', status: 'completed', routine_id: 'back', title: 'Day 1: Back',
+        performed_on: today, started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T16:40:00Z'
       }, 'row', { kg: 50, reps: 10 });
-      paint(past);
-      clickDate('2026-12-16');
-      assert(viewText().includes('Day 1: Back'), 'past done shows that workout');
-      assert(document.querySelector('.wo-done-card'), 'past done card is tappable');
-      clickDate('2026-12-15');
-      assert(viewText().includes('Rest'), 'past empty day shows Rest');
-      assert(viewText().includes('+ Log workout'), 'past empty day can log');
-      clickDate('2026-12-19');
-      assert(document.querySelector('.wo-dot.is-future'), 'future days are dimmed');
-      assert(viewText().includes('Up next'), 'future day shows up next');
-      assert(viewText().includes('Day 2: Quads and Calves'), 'future day shows the queued routine');
-      assert(viewText().includes('Smith machine squat'), 'future day lists exercises');
-      assert(!viewText().includes('Start'), 'future day has no Start');
+      paint(done);
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'quads', 'after Day 1 the queue defaults to Day 2');
+      assert(document.querySelector('.wo-cycle-pill.is-done[data-id="back"] .wo-cycle-check'), 'finished cycle day shows a check');
+      clickDay('back');
+      assert(viewText().includes('Completed today'), 'completed selected day shows the banner');
+      assert(viewText().includes('Start Workout'), 'completed day can still start again');
+      document.querySelector('.wo-cycle-done')?.click();
+      assert(viewText().includes('Day 1: Back'), 'completed banner opens that session in History');
+      assert(document.querySelector('[data-act="history-back"].wo-back'), 'history detail has a Back button');
+      document.querySelector('[data-act="history-back"]')?.click();
+      assert(viewText().includes('Completed today'), 'back from history returns to the cycle home');
+
+      paint(done, 'quads');
+      document.querySelector('.wo-cycle-start')?.click();
+      assert(document.querySelector('.wo-focus'), 'Start Workout opens the focused session');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

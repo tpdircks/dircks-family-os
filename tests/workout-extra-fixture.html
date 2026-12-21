@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extra work fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261221e">
+  <script src="../workout-model.js?v=20261221e"></script>
+  <script src="../workout.js?v=20261221e"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="is-hidden">
+      <span id="workout-live-kicker"></span>
+      <strong id="workout-live-title"></strong>
+      <strong id="workout-elapsed"></strong>
+      <button id="workout-pause" type="button"></button>
+      <button id="workout-finish" type="button"></button>
+      <button id="workout-open" type="button"></button>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-18';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function click(selector) { document.querySelector(selector)?.click(); }
+    function fill(selector, value) {
+      const node = document.querySelector(selector);
+      if (!node) return;
+      node.value = value;
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function baseBundle(extra) {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-7', name_en: 'Seven day', name_pt: 'Sete dias', days_per_week: 7, is_active: true }],
+        exercises: [
+          { id: 'row', slug: 'barbell-row', name_en: 'Barbell row', name_pt: 'Remada', muscle_group: 'upper_back', equipment: 'barbell' },
+          { id: 'squat', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento', muscle_group: 'quads', equipment: 'machine' },
+          { id: 'pull', slug: 'pull-up', name_en: 'Pull-up', name_pt: 'Barra fixa', muscle_group: 'upper_back', equipment: 'bodyweight' },
+          { id: 'push', slug: 'push-up', name_en: 'Push-up', name_pt: 'Flexao', muscle_group: 'chest', equipment: 'bodyweight' },
+          { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' },
+          { id: 'stairs', slug: 'stair-climber', name_en: 'Stair climber', name_pt: 'Escada', muscle_group: 'cardio', equipment: 'machine' },
+          { id: 'plank', slug: 'plank', name_en: 'Plank', name_pt: 'Prancha', muscle_group: 'core', equipment: 'bodyweight' },
+          { id: 'assist', slug: 'assisted-pull-up', name_en: 'Assisted pull-up', name_pt: 'Barra assistida', muscle_group: 'upper_back', equipment: 'machine' }
+        ],
+        routines: [
+          { id: 'back', program_id: 'prog', slug: 'bb-back', kind: 'plan', day_index: 0, name_en: 'Day 1: Back', name_pt: 'Dia 1: Costas', sort_order: 0 },
+          { id: 'quads', program_id: 'prog', slug: 'bb-quads', kind: 'plan', day_index: 1, name_en: 'Day 2: Quads and Calves', name_pt: 'Dia 2', sort_order: 1 }
+        ],
+        routineItems: [
+          { id: 'ri1', routine_id: 'back', exercise_id: 'row', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+          { id: 'riq', routine_id: 'quads', exercise_id: 'squat', sort_order: 0, target_sets: 3, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' }
+        ],
+        sessions: extra?.sessions || [],
+        sessionExercises: extra?.sessionExercises || [],
+        sets: extra?.sets || [],
+        absChecks: [],
+        weighins: []
+      });
+    }
+    function paint(bundle, options) {
+      window.FamilyOSWorkout.preview({
+        bundle,
+        today,
+        lang: options?.lang || 'en',
+        view: 'train',
+        loggerOpen: Boolean(options?.loggerOpen),
+        selectedRoutineId: options?.selectedRoutineId || null
+      });
+    }
+
+    try {
+      document.documentElement.style.width = '390px';
+      paint(baseBundle());
+      assert(viewText().includes('+ Log extra work'), 'today shows the extra work button');
+      assert(document.querySelector('[data-act="open-extra"]'), 'extra work button is tappable');
+      assert(viewText().includes('Day 1: Back'), 'planned day stays visible');
+      assert(!viewText().includes('Extra work today'), 'empty extra section stays hidden');
+
+      click('[data-act="open-extra"]');
+      assert(document.querySelector('.wo-extra-sheet'), 'extra work opens a sheet');
+      assert(viewText().includes('Log extra work'), 'sheet title is Log extra work');
+      assert(document.querySelector('#workout-extra-search'), 'sheet has exercise search');
+      assert([...document.querySelectorAll('.wo-extra-quick .wo-chip')].some((node) => node.textContent === 'Pull-up'), 'quick chips include Pull-up');
+      assert(viewText().includes('Push-up') && viewText().includes('Incline walk') && viewText().includes('Stair climber') && viewText().includes('Plank'), 'quick chips cover the bonus moves');
+      assert(viewText().includes('New exercise'), 'sheet can create a custom exercise');
+
+      click('[data-act="extra-pick"][data-id="pull"]');
+      assert(document.querySelector('input[data-field="extra-reps"]'), 'pull-up logs reps');
+      assert(viewText().includes('+ Add set'), 'strength extra work can add a set');
+      fill('input[data-field="extra-reps"][data-index="0"]', '8');
+      click('[data-act="save-extra"]');
+      assert(!document.querySelector('.wo-extra-sheet'), 'saving closes the extra sheet');
+      assert(viewText().includes('Extra work today'), 'saved extra work appears on Today');
+      assert(viewText().includes('Extra: Pull-up'), 'extra session uses a clean title');
+      assert(viewText().includes("Today's totals"), 'today totals appear after extra work');
+      assert(viewText().includes('Day 1: Back'), 'extra pull-ups do not advance the split');
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'back', 'Day 1 stays up next after extra work');
+
+      click('[data-act="open-extra"]');
+      click('[data-act="extra-pick"][data-id="walk"]');
+      assert(document.querySelector('input[data-field="extra-minutes"]'), 'incline walk logs minutes');
+      assert(document.querySelector('input[data-field="extra-speed"]'), 'incline walk logs speed');
+      assert(viewText().includes('mph'), 'English extra cardio uses mph');
+      fill('input[data-field="extra-minutes"][data-index="0"]', '40');
+      fill('input[data-field="extra-speed"][data-index="0"]', '3');
+      fill('input[data-field="extra-incline"][data-index="0"]', '8');
+      click('[data-act="save-extra"]');
+      assert(viewText().includes('Extra: Incline walk'), 'cardio extra work stacks on Today');
+      assert(viewText().includes('40'), 'today totals include cardio minutes');
+
+      const historyBtn = [...document.querySelectorAll('[data-act="open-history"]')].find((node) => node.textContent.includes('Extra: Pull-up'));
+      historyBtn?.click();
+      assert(viewText().includes('Extra: Pull-up'), 'history can inspect extra work');
+      click('[data-act="history-back"]');
+      assert(viewText().includes('Extra work today'), 'back from history returns to Today');
+
+      const pullDelete = [...document.querySelectorAll('.wo-extra-row')].find((node) => node.textContent.includes('Extra: Pull-up'))?.querySelector('[data-act="ask-delete"]');
+      pullDelete?.click();
+      assert(viewText().includes('Delete this extra work?'), 'deleting extra work asks for confirmation');
+      click('[data-act="confirm-delete"]');
+      assert(!viewText().includes('Extra: Pull-up'), 'confirmed delete removes the extra entry');
+      assert(viewText().includes('Extra: Incline walk'), 'other extra work stays after one delete');
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'back', 'deleting extra work still leaves Day 1 up next');
+
+      const done = baseBundle({
+        sessions: [{ id: 'plan', status: 'completed', routine_id: 'back', title: 'Day 1: Back', performed_on: today, started_at: '2026-12-18T16:00:00Z', ended_at: '2026-12-18T17:00:00Z' }],
+        sessionExercises: [{ id: 'plan-e', session_id: 'plan', exercise_id: 'row', sort_order: 0, count_unit: 'reps' }],
+        sets: [{ id: 'plan-s', session_exercise_id: 'plan-e', set_index: 0, weight_kg: 50, reps: 10, is_done: true, is_warmup: false }]
+      });
+      paint(done);
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'quads', 'completed Day 1 advances to Day 2');
+      click('[data-act="open-extra"]');
+      click('[data-act="extra-pick"][data-id="push"]');
+      fill('input[data-field="extra-reps"][data-index="0"]', '12');
+      click('[data-act="save-extra"]');
+      assert(viewText().includes('Extra: Push-up'), 'extra work can be logged after the planned workout');
+      assert(document.querySelector('.wo-cycle-pill.is-selected')?.dataset.id === 'quads', 'extra work after Day 1 does not skip Day 2');
+      assert(viewText().includes("Today's totals"), 'totals include the planned workout and extra work');
+
+      const live = baseBundle({
+        sessions: [{ id: 'live', status: 'active', routine_id: 'back', title: 'Day 1: Back', performed_on: today, started_at: '2026-12-18T18:00:00Z', paused_seconds: 0 }],
+        sessionExercises: [{ id: 'live-e', session_id: 'live', exercise_id: 'row', sort_order: 0, rest_seconds: 90, count_unit: 'reps' }],
+        sets: [{ id: 'live-s', session_exercise_id: 'live-e', set_index: 0, weight_kg: 40, reps: 8, is_done: false, is_warmup: false }]
+      });
+      paint(live, { loggerOpen: true });
+      assert(document.querySelector('.wo-focus'), 'planned session stays in the logger');
+      click('[data-act="open-extra"]');
+      assert(document.querySelector('.wo-extra-sheet'), 'extra work can open during an active session');
+      assert(viewText().includes('Your current workout stays open.'), 'sheet explains the active session is untouched');
+      click('[data-act="extra-pick"][data-id="plank"]');
+      assert(document.querySelector('input[data-field="extra-seconds"]'), 'plank logs seconds');
+      fill('input[data-field="extra-seconds"][data-index="0"]', '45');
+      click('[data-act="save-extra"]');
+      assert(document.querySelector('.wo-focus'), 'saving extra work returns to the active session');
+      assert(viewText().includes('Barbell row'), 'active planned exercise is still on screen');
+
+      paint(baseBundle(), { lang: 'pt' });
+      assert(viewText().includes('+ Registrar atividade extra'), 'Portuguese today button is localized');
+      click('[data-act="open-extra"]');
+      click('[data-act="extra-pick"][data-id="walk"]');
+      assert(viewText().includes('km/h'), 'Portuguese extra cardio uses km/h');
+      click('[data-act="close-extra"]');
+    } catch (error) {
+      errors.push(String(error && error.message ? error.message : error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

@@ -241,7 +241,23 @@
     resetTimer: { en: 'Reset', pt: 'Zerar' },
     addInterval: { en: '+ Add interval', pt: '+ Adicionar intervalo' },
     trackingColumn: { en: 'Cardio fields stay on this phone until supabase/021_workout_tracking_types.sql is applied.', pt: 'Os campos de cardio ficam neste telefone até aplicar supabase/021_workout_tracking_types.sql.' },
-    checkCardio: { en: 'Check the duration, speed, incline, and level.', pt: 'Confira a duração, a velocidade, a inclinação e o nível.' }
+    checkCardio: { en: 'Check the duration, speed, incline, and level.', pt: 'Confira a duração, a velocidade, a inclinação e o nível.' },
+    logExtra: { en: '+ Log extra work', pt: '+ Registrar atividade extra' },
+    extraWork: { en: 'Log extra work', pt: 'Registrar atividade extra' },
+    extraToday: { en: 'Extra work today', pt: 'Atividade extra de hoje' },
+    todayTotals: { en: "Today's totals", pt: 'Totais de hoje' },
+    saveExtra: { en: 'Save extra work', pt: 'Salvar atividade extra' },
+    extraNote: { en: 'Note (optional)', pt: 'Nota (opcional)' },
+    extraNeedSet: { en: 'Log at least one complete set or cardio block.', pt: 'Registre pelo menos uma série ou um bloco de cardio.' },
+    extraHint: { en: 'This stays off the Day 1 to Day 7 split.', pt: 'Isso não mexe na sequência do Dia 1 ao Dia 7.' },
+    extraActive: { en: 'Your current workout stays open.', pt: 'Seu treino atual continua aberto.' },
+    extraRecent: { en: 'Recent', pt: 'Recentes' },
+    extraBrowse: { en: 'All exercises', pt: 'Todos os exercícios' },
+    repsTotal: { en: 'Reps', pt: 'Reps' },
+    cardioMin: { en: 'Cardio min', pt: 'Min cardio' },
+    deleteExtra: { en: 'Delete extra work', pt: 'Apagar atividade extra' },
+    deleteExtraAsk: { en: 'Delete this extra work?', pt: 'Apagar esta atividade extra?' },
+    extraAddSet: { en: '+ Add set', pt: '+ Adicionar série' }
   };
 
   let client = null;
@@ -256,6 +272,7 @@
   let picker = null;
   let pickerQuery = '';
   let pickerMuscle = '';
+  let extraLog = null;
   let composer = null;
   let pendingDelete = null;
   let swap = null;
@@ -364,6 +381,7 @@
     inspect = null;
     swap = null;
     picker = null;
+    extraLog = null;
     listOpen = false;
     exitOpen = false;
     restPrefOpen = false;
@@ -2024,6 +2042,10 @@
       pendingDelete = null;
       return true;
     }
+    if (extraLog) {
+      extraLog = null;
+      return true;
+    }
     if (startConflict) {
       startConflict = null;
       return true;
@@ -2640,6 +2662,7 @@
     if (!entry) {
       root.append(el('p', 'small muted', t('emptySession')));
       root.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
+      root.append(extraWorkButton());
       if (listOpen) root.append(paintExerciseList(session));
       if (exitOpen) root.append(paintExitSheet(session));
       if (restPrefOpen) root.append(paintRestPrefSheet());
@@ -2693,6 +2716,7 @@
     } else nav.append(actionButton('button primary', t('nextExercise'), 'focus-next'));
     root.append(nav);
     if (pendingFinish && !listOpen && !exitOpen) root.append(finishConfirm());
+    root.append(extraWorkButton());
     const toolsToggle = actionButton('text-button wo-tools-toggle', t('sessionTools'), 'toggle-tools');
     root.append(toolsToggle);
     if (toolsOpen) {
@@ -2753,6 +2777,11 @@
         banner.setAttribute('aria-label', `${t('completedToday')}: ${view.completedToday.title || view.workoutName}`);
         root.append(banner);
       }
+      root.append(extraWorkButton());
+      const extras = extraTodayCard();
+      if (extras) root.append(extras);
+      const totals = todayTotalsCard();
+      if (totals) root.append(totals);
       const list = el('div', 'wo-cycle-list');
       if (!view.selected) list.append(el('p', 'small muted', t('noPlan')));
       for (const row of view.items) list.append(cycleExerciseCard(row));
@@ -2766,6 +2795,252 @@
       return root;
     }
     return paintFocus(session);
+  }
+
+  function extraWorkButton() {
+    const button = actionButton('button secondary wo-cycle-extra', t('logExtra'), 'open-extra');
+    button.setAttribute('aria-label', t('extraWork'));
+    return button;
+  }
+
+  function extraTodayCard() {
+    const extras = model().extraSessionsOnDate(bundle, today());
+    if (!extras.length) return null;
+    const card = el('section', 'card wo-extra-today');
+    card.append(el('p', 'eyebrow', t('extraToday')));
+    for (const session of extras) {
+      const summary = model().sessionSummary(bundle, session, clockNow());
+      const lines = model().sessionCardLines(bundle, session, lang);
+      const row = el('article', 'wo-extra-row');
+      const open = actionButton('wo-extra-open', '', 'open-history', { id: session.id });
+      open.append(el('strong', '', session.title || t('emptyTitle')));
+      const detail = lines.map((line) => line.sets).filter(Boolean).join(' · ');
+      open.append(el('span', '', detail || `${summary.setCount} ${t('doneSets')}`));
+      row.append(open);
+      row.append(actionButton('text-button wo-danger', t('deleteExtra'), 'ask-delete', { id: session.id, kind: 'session' }));
+      if (pendingDelete?.id === session.id) row.append(confirmRow(session.id, 'session'));
+      card.append(row);
+    }
+    return card;
+  }
+
+  function todayTotalsCard() {
+    const totals = model().todayTotals(bundle, today());
+    if (!totals.sessionCount) return null;
+    const card = el('section', 'card wo-today-totals');
+    card.append(el('p', 'eyebrow', t('todayTotals')));
+    const grid = el('div', 'wo-today-totals-grid');
+    grid.append(cycleStat(String(totals.setCount), t('setsLabel')));
+    grid.append(cycleStat(String(totals.reps), t('repsTotal')));
+    grid.append(cycleStat(model().formatVolume(totals.volumeKg, lang), t('volumeLabel')));
+    grid.append(cycleStat(model().formatNumber(totals.cardioMinutes), t('cardioMin')));
+    card.append(grid);
+    return card;
+  }
+
+  function blankExtraLog() {
+    return {
+      step: 'pick',
+      exerciseId: null,
+      query: '',
+      muscle: '',
+      browseAll: true,
+      sets: [],
+      note: '',
+      error: ''
+    };
+  }
+
+  function extraExercise() {
+    return extraLog?.exerciseId ? model().exerciseMap(bundle).get(extraLog.exerciseId) : null;
+  }
+
+  function seedExtraSets(exercise) {
+    const last = model().lastWorkingSets(bundle, exercise.id)[0] || null;
+    return [model().extraDraftFromLast(exercise, last, lang)];
+  }
+
+  function pickExtraExercise(exerciseId) {
+    const exercise = model().exerciseMap(bundle).get(exerciseId);
+    if (!exercise || !extraLog) return;
+    extraLog = {
+      ...extraLog,
+      step: 'log',
+      exerciseId,
+      sets: seedExtraSets(exercise),
+      error: ''
+    };
+    paint();
+  }
+
+  function captureExtraDraft() {
+    if (!extraLog) return;
+    const note = document.querySelector('[data-field="extra-note"]');
+    if (note) extraLog.note = note.value;
+    extraLog.sets = extraLog.sets.map((draft, index) => {
+      const next = { ...draft };
+      for (const field of ['weight', 'reps', 'seconds', 'minutes', 'speed', 'incline', 'level']) {
+        const input = document.querySelector(`[data-field="extra-${field}"][data-index="${index}"]`);
+        if (input) next[field] = input.value;
+      }
+      return next;
+    });
+  }
+
+  function extraField(field, index, value, label, mode) {
+    const input = fieldInput(`extra-${field}`, String(index), value, label, mode);
+    input.dataset.index = String(index);
+    return input;
+  }
+
+  function extraLabeled(label, input) {
+    const wrap = el('label', 'wo-extra-field');
+    wrap.append(el('span', '', label), input);
+    return wrap;
+  }
+
+  function paintExtraPick() {
+    const wrap = el('div', 'wo-extra-pick');
+    const search = el('input');
+    search.id = 'workout-extra-search';
+    search.placeholder = t('search');
+    search.value = extraLog.query || '';
+    search.dataset.field = 'extra-search';
+    search.autocomplete = 'off';
+    search.enterKeyHint = 'search';
+    wrap.append(search);
+    const quick = el('div', 'wo-chips wo-extra-quick');
+    for (const exercise of model().extraQuickExercises(bundle.exercises)) {
+      quick.append(actionButton('wo-chip', model().nameOf(exercise, lang), 'extra-pick', { id: exercise.id }));
+    }
+    wrap.append(quick);
+    const recentIds = model().recentExtraExerciseIds(bundle, 5);
+    if (recentIds.length) {
+      wrap.append(el('p', 'small muted', t('extraRecent')));
+      const recent = el('div', 'wo-chips');
+      for (const id of recentIds) {
+        const exercise = model().exerciseMap(bundle).get(id);
+        if (exercise) recent.append(actionButton('wo-chip', model().nameOf(exercise, lang), 'extra-pick', { id }));
+      }
+      wrap.append(recent);
+    }
+    const chips = el('div', 'wo-chips');
+    chips.append(chip(t('all'), '', extraLog.muscle === ''));
+    for (const muscle of model().MUSCLE_ORDER) chips.append(chip(model().muscleLabel(muscle, lang), muscle, extraLog.muscle === muscle));
+    wrap.append(chips);
+    wrap.append(el('p', 'small muted', t('extraBrowse')));
+    const list = el('div', 'wo-picker');
+    list.id = 'workout-extra-list';
+    const rows = model().filterExercises(bundle.exercises, {
+      query: extraLog.query,
+      muscle: extraLog.muscle,
+      lang,
+      includeArchived: false
+    });
+    if (!rows.length) list.append(el('p', 'small muted', t('noChart')));
+    for (const exercise of rows) {
+      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
+      list.append(button);
+    }
+    wrap.append(list);
+    wrap.append(customForm());
+    return wrap;
+  }
+
+  function paintExtraSet(exercise, draft, index) {
+    const type = model().trackingTypeOf(exercise);
+    const row = el('div', 'wo-extra-set');
+    row.append(el('span', 'wo-extra-set-index', String(index + 1)));
+    const grid = el('div', 'wo-extra-set-grid');
+    if (model().isCardioType(type)) {
+      grid.append(extraLabeled(t('durationMin'), extraField('minutes', index, draft.minutes, t('durationMin'))));
+      if (type === 'cardio_incline') {
+        grid.append(extraLabeled(`${t('speed')} (${lang === 'en' ? 'mph' : 'km/h'})`, extraField('speed', index, draft.speed, t('speed'))));
+        grid.append(extraLabeled(`${t('incline')} (%)`, extraField('incline', index, draft.incline, t('incline'))));
+      } else {
+        grid.append(extraLabeled(t('level'), extraField('level', index, draft.level, t('level'))));
+      }
+    } else if (type === 'timed_hold') {
+      grid.append(extraLabeled(t('durationSec'), extraField('seconds', index, draft.seconds, t('durationSec'), 'numeric')));
+      grid.append(extraLabeled(t('optionalWeight'), extraField('weight', index, draft.weight, t('optionalWeight'))));
+    } else {
+      const unit = lang === 'en' ? 'lb' : 'kg';
+      const weightLabel = type === 'assisted_reps' ? t('assist') : (type === 'bodyweight_reps' ? t('optionalWeight') : unit);
+      const weight = extraField('weight', index, draft.weight, weightLabel);
+      if (type === 'bodyweight_reps') weight.placeholder = t('bw');
+      grid.append(extraLabeled(weightLabel, weight));
+      grid.append(extraLabeled(t('reps'), extraField('reps', index, draft.reps, t('reps'), 'numeric')));
+    }
+    row.append(grid);
+    if (extraLog.sets.length > 1) row.append(actionButton('text-button wo-remove', t('deleteSet'), 'extra-remove-set', { index: String(index) }));
+    return row;
+  }
+
+  function paintExtraLog() {
+    const exercise = extraExercise();
+    const wrap = el('div', 'wo-extra-log');
+    if (!exercise) return wrap;
+    wrap.append(el('h3', '', model().nameOf(exercise, lang)));
+    wrap.append(el('p', 'small muted', t('extraHint')));
+    extraLog.sets.forEach((draft, index) => wrap.append(paintExtraSet(exercise, draft, index)));
+    const type = model().trackingTypeOf(exercise);
+    if (!model().isCardioType(type)) {
+      wrap.append(actionButton('button secondary wo-go', t('extraAddSet'), 'extra-add-set'));
+    }
+    const note = el('input', 'wo-extra-note');
+    note.dataset.field = 'extra-note';
+    note.placeholder = t('extraNote');
+    note.value = extraLog.note || '';
+    note.maxLength = 160;
+    note.autocomplete = 'off';
+    wrap.append(note);
+    if (extraLog.error) wrap.append(el('p', 'small wo-extra-error', extraLog.error));
+    wrap.append(actionButton('button primary wo-go', t('saveExtra'), 'save-extra'));
+    wrap.append(actionButton('button secondary wo-go', t('back'), 'extra-back'));
+    return wrap;
+  }
+
+  function paintExtraSheet() {
+    const back = el('div', 'wo-sheet-back');
+    const sheet = el('section', 'wo-sheet wo-extra-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.append(el('div', 'wo-sheet-grab'));
+    const head = el('div', 'wo-sheet-head');
+    head.append(backButton(t('close'), 'close-extra', null, t('close')));
+    head.append(el('h2', '', t('extraWork')));
+    sheet.append(head);
+    if (active()) sheet.append(el('p', 'small muted', t('extraActive')));
+    sheet.append(extraLog.step === 'log' ? paintExtraLog() : paintExtraPick());
+    back.append(sheet);
+    return back;
+  }
+
+  function saveExtraWork() {
+    if (!extraLog) return;
+    captureExtraDraft();
+    const exercise = extraExercise();
+    const built = model().buildExtraWorkSession({
+      exercise,
+      sets: extraLog.sets,
+      note: extraLog.note,
+      lang,
+      now: clockNow(),
+      idFactory: newId,
+      performedOn: today()
+    });
+    if (built.errors.length) {
+      extraLog.error = t('extraNeedSet');
+      paint();
+      return;
+    }
+    extraLog = null;
+    mutate(model().sessionToOps(built, clockNow().toISOString()));
   }
 
   function cycleStat(value, label) {
@@ -2908,7 +3183,8 @@
     const row = el('div', 'confirm-delete');
     const session = kind === 'session' ? (bundle.sessions || []).find((item) => item.id === id) : null;
     const live = session?.status === 'active';
-    const ask = kind === 'set' ? t('removeAsk') : (live ? t('discardAsk') : t('confirmDelete'));
+    const extra = Boolean(session && model().isExtraSession(session));
+    const ask = kind === 'set' ? t('removeAsk') : (live ? t('discardAsk') : (extra ? t('deleteExtraAsk') : t('confirmDelete')));
     row.append(el('span', '', ask));
     row.append(actionButton('button primary', kind === 'set' ? t('deleteSet') : (live ? t('discardYes') : t('confirmDelete')), 'confirm-delete', { id, kind }));
     row.append(actionButton('button secondary', live ? t('keep') : t('cancel'), 'cancel-delete'));
@@ -3397,6 +3673,7 @@
     if (!bundle) bundle = model().emptyBundle();
     const y = window.scrollY;
     captureFocus();
+    if (extraLog) captureExtraDraft();
     paintChrome();
     const root = $('workout-view');
     if (!root) return;
@@ -3411,7 +3688,8 @@
     if (inspect && !picker && !swap) root.append(paintInspect());
     if (startConflict && !picker && !swap) root.append(paintStartConflict());
     if (restPrefOpen && !picker && !swap && !root.querySelector('.wo-rest-pref-sheet')) root.append(paintRestPrefSheet());
-    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen || restPrefOpen || startConflict) && !picker && !swap));
+    if (extraLog && !picker && !swap) root.append(paintExtraSheet());
+    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen || restPrefOpen || startConflict || extraLog) && !picker && !swap));
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
@@ -3902,6 +4180,10 @@
     const row = { ...draft.row, id, photo_path: photoPath, is_custom: true, slug: existing?.slug || null };
     editor = null;
     mutate([upsertOp('workout_exercises', row)]);
+    if (!existing && extraLog) {
+      pickExtraExercise(row.id);
+      return;
+    }
     if (!existing && picker?.mode === 'add') addExercise(row.id);
     else if (!existing && picker?.mode === 'routine' && composer) {
       composer.exerciseIds.push(row.id);
@@ -3956,6 +4238,7 @@
 
   function removeRow(kind, id) {
     const at = nowIso();
+    const deletedSession = kind === 'session' ? (bundle.sessions || []).find((row) => row.id === id) : null;
     if (kind === 'session') {
       outbox = model().queueSessionDelete(outbox, bundle, id, at);
       bundle = model().applyOp(bundle, { kind: 'delete', table: 'workout_sessions', rowId: id, at });
@@ -3970,7 +4253,7 @@
       return;
     }
     pendingDelete = null;
-    if (kind === 'session') {
+    if (kind === 'session' && deletedSession?.status === 'active') {
       clearLiveSessionState();
       loggerOpen = false;
     }
@@ -4412,8 +4695,37 @@
       button.parentElement?.querySelector('input[type="file"]')?.click();
       return;
     } else if (act === 'muscle') {
-      pickerMuscle = button.dataset.muscle || '';
+      if (extraLog) extraLog.muscle = button.dataset.muscle || '';
+      else pickerMuscle = button.dataset.muscle || '';
       paint();
+    } else if (act === 'open-extra') {
+      extraLog = blankExtraLog();
+      picker = null;
+      inspect = null;
+      paint();
+    } else if (act === 'close-extra') {
+      extraLog = null;
+      paint();
+    } else if (act === 'extra-browse') {
+      if (extraLog) extraLog.browseAll = !extraLog.browseAll;
+      paint();
+    } else if (act === 'extra-pick') {
+      pickExtraExercise(id);
+    } else if (act === 'extra-back') {
+      if (extraLog) extraLog = { ...blankExtraLog(), query: extraLog.query, muscle: extraLog.muscle, browseAll: extraLog.browseAll };
+      paint();
+    } else if (act === 'extra-add-set') {
+      captureExtraDraft();
+      const exercise = extraExercise();
+      if (extraLog && exercise) extraLog.sets.push(model().extraDraftFromLast(exercise, null, lang));
+      paint();
+    } else if (act === 'extra-remove-set') {
+      captureExtraDraft();
+      const index = Number(button.dataset.index);
+      if (extraLog && extraLog.sets.length > 1 && Number.isInteger(index)) extraLog.sets.splice(index, 1);
+      paint();
+    } else if (act === 'save-extra') {
+      saveExtraWork();
     } else if (act === 'pick') {
       if (picker?.mode === 'add') addExercise(id);
       else if (picker?.mode === 'routine' && composer && !composer.exerciseIds.includes(id)) {
@@ -4524,6 +4836,32 @@
       pickerQuery = event.target.value;
       const list = $('workout-picker-list');
       if (list) list.replaceChildren(...pickerRows());
+      return;
+    }
+    if (field === 'extra-search' && extraLog) {
+      extraLog.query = event.target.value;
+      extraLog.browseAll = true;
+      const list = $('workout-extra-list');
+      if (list) {
+        paint();
+        const next = $('workout-extra-search');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(next.value.length, next.value.length);
+        }
+      } else paint();
+      return;
+    }
+    if (field === 'extra-note' && extraLog) {
+      extraLog.note = event.target.value;
+      return;
+    }
+    if (extraLog && String(field).startsWith('extra-')) {
+      const index = Number(event.target.dataset.index);
+      const key = String(field).slice(6);
+      if (extraLog.sets[index] && ['weight', 'reps', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(key)) {
+        extraLog.sets[index][key] = event.target.value;
+      }
       return;
     }
     if (field === 'routine-name' && composer) {
@@ -4986,6 +5324,7 @@
     historyId = null;
     progressId = null;
     picker = null;
+    extraLog = null;
     swap = null;
     inspect = null;
     recap = null;
@@ -5051,6 +5390,7 @@
     focusVisitId = null;
     focusVisitWasComplete = false;
     picker = null;
+    extraLog = null;
     inspect = null;
     recap = null;
     clockToday = options?.today || null;

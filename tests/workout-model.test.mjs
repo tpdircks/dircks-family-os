@@ -1155,6 +1155,23 @@ test('stale overnight sessions finish with a sensible duration and block a silen
   assert.equal(model.startConflictsWithActive(sameDay, 'glutes', '2026-12-21', new Date('2026-12-21T16:50:00.000Z')), true);
 });
 
+test('user rest preference defaults to 90 seconds and ignores cardio', () => {
+  assert.equal(model.REST_DEFAULT_SECONDS, 90);
+  assert.equal(model.clampRestSeconds(null), 90);
+  assert.equal(model.clampRestSeconds(5), 15);
+  assert.equal(model.clampRestSeconds(900), 600);
+  assert.equal(model.clampRestSeconds(120), 120);
+  assert.deepEqual(model.REST_PRESETS, [45, 60, 90, 120, 150, 180]);
+  const press = { slug: 'barbell-overhead-press', equipment: 'barbell' };
+  const walk = { slug: 'incline-walk', muscle_group: 'cardio' };
+  const stairs = { slug: 'stair-climber', muscle_group: 'cardio' };
+  assert.equal(model.restSecondsForLoggedSet({ mode: 'user', userSeconds: 90, entry: { rest_seconds: 60 }, exercise: press }), 90);
+  assert.equal(model.restSecondsForLoggedSet({ mode: 'user', userSeconds: 120, entry: { rest_seconds: 60 }, exercise: press }), 120);
+  assert.equal(model.restSecondsForLoggedSet({ mode: 'exercise', userSeconds: 90, entry: { rest_seconds: 60 }, exercise: press }), 60);
+  assert.equal(model.restSecondsForLoggedSet({ mode: 'user', userSeconds: 90, entry: { rest_seconds: 0 }, exercise: walk }), 0);
+  assert.equal(model.restSecondsForLoggedSet({ mode: 'exercise', userSeconds: 90, entry: { rest_seconds: 45 }, exercise: stairs }), 0);
+});
+
 test('legacy cardio reps still format as minutes when duration is missing', () => {
   const walk = { slug: 'incline-walk', muscle_group: 'cardio' };
   assert.equal(model.durationSecondsOf({ reps: 30 }, 'cardio_incline', 'reps'), 1800);

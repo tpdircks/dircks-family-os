@@ -154,6 +154,32 @@
     return `${minutes}:${String(remain).padStart(2, '0')}`;
   }
 
+  const REST_DEFAULT_SECONDS = 90;
+  const REST_MIN_SECONDS = 15;
+  const REST_MAX_SECONDS = 600;
+  const REST_PRESETS = [45, 60, 90, 120, 150, 180];
+
+  function clampRestSeconds(value) {
+    const parsed = num(value);
+    const seconds = parsed == null ? REST_DEFAULT_SECONDS : Math.round(parsed);
+    if (!Number.isFinite(seconds)) return REST_DEFAULT_SECONDS;
+    return Math.min(REST_MAX_SECONDS, Math.max(REST_MIN_SECONDS, seconds));
+  }
+
+  function restModeOf(value) {
+    return value === 'exercise' ? 'exercise' : 'user';
+  }
+
+  function restSecondsForLoggedSet(options) {
+    const exercise = options?.exercise || null;
+    const type = trackingTypeOf(exercise);
+    if (isCardioType(type)) return 0;
+    if (restModeOf(options?.mode) === 'exercise') {
+      return Math.max(0, num(options?.entry?.rest_seconds) || 0);
+    }
+    return clampRestSeconds(options?.userSeconds == null ? REST_DEFAULT_SECONDS : options.userSeconds);
+  }
+
   function formatDuration(seconds) {
     const total = Math.max(0, Math.floor(num(seconds) || 0));
     const hours = Math.floor(total / 3600);
@@ -2457,6 +2483,13 @@
     dayOfYear,
     friendlyDay,
     formatRest,
+    REST_DEFAULT_SECONDS,
+    REST_MIN_SECONDS,
+    REST_MAX_SECONDS,
+    REST_PRESETS,
+    clampRestSeconds,
+    restModeOf,
+    restSecondsForLoggedSet,
     formatDuration,
     durationSeconds,
     weightToKg,

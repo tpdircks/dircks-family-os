@@ -8,21 +8,52 @@
   <script>
     window.__restTones = 0;
     window.__restResumes = 0;
+    window.__audioCreates = 0;
+    window.__audioSessionAtCreate = '';
+    window.__audioSessionAtResume = '';
+    window.__audioSessionAtChime = '';
+    window.__notes = [];
+    window.__notePrompts = 0;
+    window.Notification = class FakeNotification {
+      static permission = 'granted';
+      static requestPermission() {
+        window.__notePrompts += 1;
+        return Promise.resolve('granted');
+      }
+      constructor(title, options) {
+        window.__notes.push({ title, body: options?.body || '' });
+      }
+      close() {}
+    };
+    const fakeAudioSession = { type: 'auto' };
+    try {
+      Object.defineProperty(navigator, 'audioSession', { configurable: true, get() { return fakeAudioSession; } });
+    } catch (error) {
+      navigator.audioSession = fakeAudioSession;
+    }
     class FakeAudioContext {
       constructor() {
+        window.__audioCreates += 1;
+        window.__audioSessionAtCreate = navigator.audioSession?.type || '';
         this.state = 'running';
         this.currentTime = 0;
         this.destination = {};
       }
       resume() {
         window.__restResumes += 1;
+        window.__audioSessionAtResume = navigator.audioSession?.type || '';
         this.state = 'running';
+        return Promise.resolve();
+      }
+      suspend() {
+        this.state = 'suspended';
         return Promise.resolve();
       }
       createBuffer() { return {}; }
       createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
       createOscillator() {
         window.__restTones += 1;
+        window.__audioSessionAtChime = navigator.audioSession?.type || '';
         return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
       }
       createGain() {
@@ -42,6 +73,9 @@
     <p id="workout-lead" class="muted is-hidden"></p>
     <p id="workout-sync"></p>
     <p id="workout-error" class="is-hidden"></p>
+    <div class="health-actions">
+      <button id="workout-rest-pref" class="button secondary" type="button">Rest 1:30</button>
+    </div>
     <div id="workout-livebar" class="is-hidden">
       <span id="workout-live-kicker"></span>
       <strong id="workout-live-title"></strong>
@@ -66,6 +100,7 @@
         <div class="wo-rest-actions">
           <button id="workout-rest-minus" type="button"></button>
           <button id="workout-rest-skip" type="button"></button>
+          <button id="workout-rest-dismiss" class="is-hidden" type="button"></button>
           <button id="workout-rest-plus" type="button"></button>
           <button id="workout-rest-mute" type="button"></button>
         </div>
@@ -132,18 +167,48 @@
       });
     }
 
-    try {
-      localStorage.removeItem('family-os-rest-sound');
+    const params = new URLSearchParams(location.search);
+    const manual = params.get('manual') === '1';
+    if (manual) {
+      if (params.get('keep') !== '1') {
+        localStorage.removeItem('family-os-rest-sound');
+        localStorage.removeItem('family-os-rest-seconds');
+        localStorage.removeItem('family-os-rest-mode');
+      }
+      paint();
+      document.getElementById('dom-result').textContent = 'MANUAL';
+    } else try {
+      const keepPref = new URLSearchParams(location.search).get('keep') === '1';
+      if (!keepPref) {
+        localStorage.removeItem('family-os-rest-sound');
+        localStorage.removeItem('family-os-rest-seconds');
+        localStorage.removeItem('family-os-rest-mode');
+      }
       paint();
       const restBox = document.getElementById('workout-rest');
       assert(restBox.classList.contains('is-hidden'), 'rest timer stays hidden before a set is logged');
+      assert(window.__audioCreates === 0, 'opening the logger does not create an AudioContext');
+      assert(window.__notePrompts === 0, 'opening the logger does not prompt for notification permission');
+      assert(document.getElementById('workout-rest-pref')?.textContent === 'Rest 1:30', 'header rest preference defaults to 1:30');
+      assert(document.querySelector('[data-act="open-rest-pref"]')?.textContent === '1:30', 'active workout shows the rest preference clock');
+
+      localStorage.setItem('family-os-rest-sound', 'off');
+      paint();
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(!restBox.classList.contains('is-hidden'), 'muted mode still starts the rest timer');
+      assert(window.__audioCreates === 0, 'muted mode never creates an AudioContext');
+      click('#workout-rest-skip');
+      localStorage.removeItem('family-os-rest-sound');
+      paint();
 
       click('[data-act="set-done"][data-id="p2"]');
       assert(!restBox.classList.contains('is-hidden'), 'logging a set starts the rest timer');
       const saved = JSON.parse(localStorage.getItem('family-os-workout-mirror') || '{}');
       assert(saved.ui?.rest?.deadline, 'rest timer deadline is saved on this phone');
       assert(document.body.classList.contains('wo-resting'), 'active rest adds bottom padding class');
-      assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'rest clock starts from the exercise rest seconds');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'rest clock starts from the user default of 1:30');
+      assert(window.__audioCreates >= 1, 'sound on unlocks audio after a set is logged');
+      assert(window.__audioSessionAtCreate === 'ambient', 'AudioContext is created only after the audio session is ambient');
       assert(document.getElementById('workout-rest-skip')?.textContent === 'Skip', 'running timer shows Skip');
       assert(document.getElementById('workout-rest-mute')?.textContent === 'Mute', 'sound toggle defaults to on');
 
@@ -188,11 +253,20 @@
         rest: { deadline: Date.now() - 250, total: 90, label: 'Seated Barbell Overhead Press', fired: false }
       });
       assert(document.getElementById('workout-rest-clock')?.textContent === '0:00', 'expired rest shows 0:00 from wall clock time');
-      assert(document.getElementById('workout-rest-label')?.textContent === 'Rest done', 'expired rest shows the done label');
-      assert(document.getElementById('workout-rest-skip')?.textContent === 'Dismiss', 'finished rest offers Dismiss');
+      assert(document.getElementById('workout-rest-label')?.textContent === 'Rest done. Time for your next set.', 'expired rest shows the resume workout alert');
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Next set', 'finished rest offers Next set');
+      assert(!document.getElementById('workout-rest-dismiss')?.classList.contains('is-hidden'), 'finished rest offers Dismiss');
       assert(window.__restTones === 2, `zero completion plays the double chime once, got ${window.__restTones}`);
+      assert(window.__audioSessionAtChime === 'transient', 'completion chime uses a transient audio session');
+      assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
+      assert(window.__notes[0].body === 'Time for your next set', 'rest notification asks to resume the next set');
+      assert(window.__notePrompts === 0, 'rest completion does not prompt for notification permission');
       document.dispatchEvent(new Event('visibilitychange'));
       assert(window.__restTones === 2, 'zero completion alert does not fire again');
+      assert(window.__notes.length === 1, 'zero completion notification does not fire again');
+      click('#workout-rest-skip');
+      assert(restBox.classList.contains('is-hidden'), 'Next set clears the rest bar');
+      assert(document.activeElement?.dataset?.id === 'p2', 'Next set focuses the next open set');
 
       window.__restTones = 0;
       localStorage.setItem('family-os-rest-sound', 'off');
@@ -202,13 +276,82 @@
       assert(window.__restTones === 0, 'muted rest timer stays silent at zero');
 
       localStorage.setItem('family-os-rest-sound', 'on');
+      localStorage.removeItem('family-os-rest-seconds');
+      localStorage.setItem('family-os-rest-mode', 'user');
+      paint();
+      click('[data-act="focus-next"]');
+      click('[data-act="set-done"][data-id="r1"]');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'a 60 second exercise rest still starts at the user default of 1:30');
+      click('#workout-rest-skip');
+
+      click('#workout-rest-pref');
+      assert(document.querySelector('.wo-rest-pref-sheet'), 'header rest button opens the rest preference sheet');
+      assert(document.getElementById('workout-rest-pref-clock')?.textContent === '1:30', 'rest preference sheet shows the default 1:30');
+      click('[data-act="rest-preset"][data-seconds="120"]');
+      assert(localStorage.getItem('family-os-rest-seconds') === '120', 'choosing 2:00 saves the rest preference');
+      assert(document.getElementById('workout-rest-pref')?.textContent === 'Rest 2:00', 'header rest label updates to 2:00');
+      click('[data-act="close-rest-pref"]');
+      paint();
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '2:00', 'logging a set starts rest at the saved 2:00 preference');
+      click('#workout-rest-skip');
+      paint();
+      assert(document.querySelector('[data-act="open-rest-pref"]')?.textContent === '2:00', 'reloading the logger keeps the 2:00 rest preference');
+
+      click('[data-act="open-rest-pref"]');
+      click('[data-act="rest-mode"][data-mode="exercise"]');
+      click('[data-act="close-rest-pref"]');
+      paint();
+      click('[data-act="focus-next"]');
+      click('[data-act="set-done"][data-id="r1"]');
+      assert(document.getElementById('workout-rest-clock')?.textContent === '1:00', 'exercise default mode uses the plan rest for that lift');
+      click('#workout-rest-skip');
+      localStorage.setItem('family-os-rest-mode', 'user');
+      localStorage.setItem('family-os-rest-seconds', '90');
+
+      window.FamilyOSWorkout.preview({
+        bundle: model.prepareBundle({
+          programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+          exercises: [{ id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' }],
+          routines: [{ id: 'day', program_id: 'prog', slug: 'bb-cardio', kind: 'plan', day_index: 0, name_en: 'Day 1', name_pt: 'Dia 1', sort_order: 0 }],
+          routineItems: [{ id: 'riw', routine_id: 'day', exercise_id: 'walk', sort_order: 0, target_sets: 1, rep_min: 20, rep_max: 30, rest_seconds: 0, count_unit: 'minutes' }],
+          sessions: [{ id: 'live', status: 'active', routine_id: 'day', title: 'Day 1', performed_on: today, started_at: new Date(Date.now() - 90000).toISOString(), paused_seconds: 0 }],
+          sessionExercises: [{ id: 'e-walk', session_id: 'live', exercise_id: 'walk', sort_order: 0, rest_seconds: 0, count_unit: 'minutes' }],
+          sets: [{ id: 'w1', session_exercise_id: 'e-walk', set_index: 0, duration_seconds: 1200, speed_kph: 4.8, incline_pct: 2, reps: 20, is_done: false, is_warmup: false }],
+          absChecks: [],
+          weighins: []
+        }),
+        today,
+        lang: 'en',
+        view: 'train'
+      });
+      click('[data-act="set-done"][data-id="w1"]');
+      assert(document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'logging a cardio set does not start the lifting rest timer');
+
+      const mutedCreates = window.__audioCreates;
+      localStorage.setItem('family-os-rest-sound', 'off');
+      paint({
+        rest: { deadline: Date.now() - 250, total: 90, label: 'Seated Barbell Overhead Press', fired: false }
+      });
+      assert(window.__audioCreates === mutedCreates, 'muted completion does not create another AudioContext');
+      document.dispatchEvent(new Event('visibilitychange'));
+      assert(window.__audioCreates === mutedCreates, 'returning to a muted workout does not create an AudioContext');
+
+      localStorage.setItem('family-os-rest-sound', 'on');
       paint({ lang: 'pt', rest: { deadline: Date.now() + 45000, total: 45, label: 'Desenvolvimento', fired: false } });
       assert(document.getElementById('workout-rest-label')?.textContent.includes('Descanso'), 'Portuguese rest label is shown');
       assert(document.getElementById('workout-rest-skip')?.textContent === 'Pular', 'Portuguese skip label is shown');
       assert(document.getElementById('workout-rest-mute')?.textContent === 'Silenciar', 'Portuguese mute label is shown');
       paint({ lang: 'pt', rest: { deadline: Date.now() - 10, total: 45, fired: false } });
-      assert(document.getElementById('workout-rest-skip')?.textContent === 'Fechar', 'Portuguese dismiss label is shown');
-      assert(document.getElementById('workout-rest-label')?.textContent === 'Descanso feito', 'Portuguese done label is shown');
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Próxima série', 'Portuguese next set label is shown');
+      assert(document.getElementById('workout-rest-dismiss')?.textContent === 'Fechar', 'Portuguese dismiss label is shown');
+      assert(document.getElementById('workout-rest-label')?.textContent === 'Descanso concluído. Hora da próxima série.', 'Portuguese done label is shown');
+      paint({ lang: 'pt' });
+      assert(document.getElementById('workout-rest-pref')?.textContent.includes('Descanso'), 'Portuguese header rest label is shown');
+      click('[data-act="open-rest-pref"]');
+      assert(document.getElementById('wo-rest-pref-title')?.textContent === 'Tempo de descanso', 'Portuguese rest preference title is shown');
+      assert(document.body.textContent.includes('Meu padrão'), 'Portuguese my default label is shown');
+      assert(document.body.textContent.includes('Padrão do exercício'), 'Portuguese exercise default label is shown');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

@@ -128,13 +128,16 @@
       click('[data-act="focus-next"]');
       assert(viewText().includes('Exercise 2/4'), 'next moves to the second exercise');
       assert(viewText().includes('Seated cable row'), 'second exercise is now focused');
+      assert(!document.querySelector('.wo-video-frame'), 'form demo stays closed until the user taps play');
       const play = document.querySelector('.wo-play-hit');
       assert(play, 'clipped form demo has a play button');
       assert(/\(0:12\)$/.test(play.getAttribute('aria-label') || ''), 'play badge shows the clipped 0:12 duration');
       play.click();
       const frame = document.querySelector('.wo-video-frame');
       assert(frame, 'play opens the form demo embed');
+      assert(frame.hasAttribute('playsinline'), 'form demo iframe is playsinline');
       assert(/youtube-nocookie\.com\/embed\/UCXxvVItLoM/.test(frame.getAttribute('src') || ''), 'embed uses the seated cable row id');
+      assert(/playsinline=1/.test(frame.getAttribute('src') || ''), 'form demo embed requests playsinline');
       assert(/[?&]start=0(?:&|$)/.test(frame.getAttribute('src') || ''), 'clipped embed includes start=');
       assert(/[?&]end=12(?:&|$)/.test(frame.getAttribute('src') || ''), 'clipped embed includes end=');
       document.querySelector('[data-act="close-video"]')?.click();

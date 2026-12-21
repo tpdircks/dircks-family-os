@@ -160,6 +160,18 @@
     setDone: { en: 'set done', pt: 'série feita' },
     setsDone: { en: 'sets done', pt: 'séries feitas' },
     endFirst: { en: 'End or discard the workout in progress before starting another.', pt: 'Encerre ou descarte o treino em andamento antes de começar outro.' },
+    stillOpenYesterday: { en: 'Still open from yesterday', pt: 'Ainda aberto desde ontem' },
+    stillOpen: { en: 'Still open', pt: 'Ainda aberto' },
+    unfinishedYesterday: { en: 'Unfinished workout from yesterday', pt: 'Treino inacabado de ontem' },
+    openFromYesterday: { en: '{name} from yesterday is still open.', pt: '{name} de ontem ainda está aberto.' },
+    openFromDay: { en: '{name} from {day} is still open.', pt: '{name} de {day} ainda está aberto.' },
+    openStill: { en: '{name} is still open.', pt: '{name} ainda está aberto.' },
+    startedAt: { en: 'Started {time}', pt: 'Começou {time}' },
+    finishAndStart: { en: 'Finish {old} and start {next}', pt: 'Encerrar {old} e começar {next}' },
+    resumeOld: { en: 'Resume {old}', pt: 'Continuar {old}' },
+    discardAndStart: { en: 'Discard {old} and start {next}', pt: 'Descartar {old} e começar {next}' },
+    finishStale: { en: 'Finish', pt: 'Encerrar' },
+    closeConflict: { en: 'Not now', pt: 'Agora não' },
     target: { en: 'Target', pt: 'Meta' },
     inProgressBanner: { en: 'Workout in progress', pt: 'Treino em andamento' },
     cancelWorkout: { en: 'Cancel workout', pt: 'Cancelar treino' },
@@ -267,6 +279,8 @@
   let rewindingNav = false;
   let pendingNavSync = false;
   let pendingFinish = null;
+  let startConflict = null;
+  let clockAt = null;
   let advanceTimer = null;
   let advanceNotice = '';
   let advanceNextId = null;
@@ -314,7 +328,54 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
   function nowIso() { return new Date().toISOString(); }
-  function today() { return clockToday || model().denverDate(new Date()); }
+  function clockNow() { return clockAt ? new Date(clockAt) : new Date(); }
+  function today() { return clockToday || model().denverDate(clockNow()); }
+  function staleSession(session) {
+    return Boolean(session && model().sessionIsStale(session, clockNow(), today()));
+  }
+  function sessionClockSeconds(session) {
+    if (!session) return 0;
+    return model().sessionDurationSeconds(bundle, session, clockNow());
+  }
+  function clearLiveSessionState() {
+    rest = null;
+    restoreTimers(holdTimers, {});
+    restoreTimers(cardioTimers, {});
+    pendingFinish = null;
+    pendingDelete = null;
+    keepFocus = null;
+    clearAdvance();
+    inspect = null;
+    swap = null;
+    picker = null;
+    listOpen = false;
+    exitOpen = false;
+    focusId = null;
+  }
+  function formatStartedAt(iso) {
+    const stamp = Date.parse(iso || '');
+    if (!Number.isFinite(stamp)) return '';
+    return new Intl.DateTimeFormat(lang === 'pt' ? 'pt-BR' : 'en-US', {
+      timeZone: 'America/Denver',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date(stamp));
+  }
+  function openSessionCopy(session) {
+    const name = session?.title || t('emptyTitle');
+    const day = session?.performed_on || '';
+    if (day && day < today()) {
+      if (day === model().addDays(today(), -1)) return fillCopy('openFromYesterday', { name });
+      return fillCopy('openFromDay', { name, day: model().friendlyDay(day, lang) });
+    }
+    return fillCopy('openStill', { name });
+  }
+  function shortSessionName(session) {
+    return session?.title || t('emptyTitle');
+  }
   function viewDay() {
     const day = today();
     const range = model().weekRange(day);
@@ -465,6 +526,7 @@
       restoreRest(mirror.ui?.rest);
       restoreTimers(holdTimers, mirror.ui?.holdTimers);
       restoreTimers(cardioTimers, mirror.ui?.cardioTimers);
+      if (staleSession(active())) loggerOpen = false;
     } else {
       bundle = model().emptyBundle();
     }
@@ -659,16 +721,15 @@
   }
 
   function paintElapsed(session) {
-    const label = session
-      ? model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session))
-      : '00:00';
+    const seconds = session ? sessionClockSeconds(session) : 0;
+    const label = session ? model().formatDuration(seconds) : '00:00';
     for (const id of ['workout-elapsed', 'workout-elapsed-live']) {
       const node = $(id);
       if (node) node.textContent = label;
     }
     const focusClock = $('workout-focus-time');
     if (focusClock && session) {
-      focusClock.textContent = model().formatSessionClock(model().durationSeconds(session.started_at, null, new Date(), session));
+      focusClock.textContent = model().formatSessionClock(seconds);
     }
     if (session) paintFocusStats(session);
     paintLiveClocks();
@@ -1114,7 +1175,7 @@
     const session = active();
     if (!session) return;
     const progress = model().sessionExerciseProgress(bundle, session.id);
-    if (progress.remaining > 0) {
+    if (progress.remaining > 0 && !staleSession(session)) {
       pendingFinish = progress;
       paint();
       return;
@@ -1789,6 +1850,10 @@
       pendingDelete = null;
       return true;
     }
+    if (startConflict) {
+      startConflict = null;
+      return true;
+    }
     if (recap) {
       recap = null;
       return true;
@@ -2021,7 +2086,7 @@
     const box = el('div', `wo-timer${session?.paused_at ? ' is-paused' : ''}`);
     box.append(el('span', '', session?.paused_at ? t('paused') : t('elapsed')));
     const clock = el('strong', '', session
-      ? model().formatDuration(model().durationSeconds(session.started_at, null, new Date(), session))
+      ? model().formatDuration(sessionClockSeconds(session))
       : '00:00');
     clock.id = 'workout-elapsed-live';
     box.append(clock);
@@ -2167,7 +2232,7 @@
     sheet.append(navBar(t('backToWorkout'), 'close-exit', session.title || t('emptyTitle')));
     sheet.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
     sheet.append(actionButton('button secondary wo-go', t('backToToday'), 'focus-leave'));
-    sheet.append(actionButton('button secondary wo-go', t('finishWorkout'), 'end-workout'));
+    sheet.append(actionButton('button secondary wo-go', staleSession(session) ? t('finishStale') : t('finishWorkout'), 'end-workout'));
     if (pendingFinish) sheet.append(finishConfirm());
     const logged = model().loggedSets(bundle, session.id).length;
     sheet.append(actionButton('button secondary wo-go', logged ? t('discard') : t('cancelWorkout'), 'focus-cancel'));
@@ -2721,7 +2786,7 @@
         historyId = null;
       } else {
         root.append(navBar(historyReturn === 'train' ? t('backToToday') : t('backToHistory'), 'history-back', session.title || t('emptyTitle')));
-        root.append(el('p', 'small muted', `${model().friendlyDay(session.performed_on, lang)} · ${model().formatDuration(model().durationSeconds(session.started_at, session.ended_at, new Date(), session))}`));
+        root.append(el('p', 'small muted', `${model().friendlyDay(session.performed_on, lang)} · ${model().formatDuration(sessionClockSeconds(session))}`));
         root.append(exerciseBlocks(session, session.status === 'active'));
         root.append(checkRow(t('cardio'), session.did_cardio, 'cardio', session.id));
         const note = el('textarea', 'wo-note');
@@ -3003,6 +3068,7 @@
       button.classList.toggle('selected', on);
     }
     const session = active();
+    const stale = staleSession(session);
     const onLogger = Boolean(session && viewName === 'train' && loggerOpen);
     const focused = Boolean(onLogger && !picker && !swap);
     document.querySelector('[data-tab-panel="workouts"]')?.classList.toggle('is-logging', Boolean(onLogger && !picker));
@@ -3016,17 +3082,32 @@
       const logged = session ? model().loggedSets(bundle, session.id).length : 0;
       bar.classList.toggle('is-hidden', !session || focused);
       bar.classList.toggle('is-paused', paused);
+      bar.classList.toggle('is-stale', Boolean(stale));
       bar.classList.toggle('is-banner', Boolean(session) && !onLogger);
       if ($('workout-live-kicker')) {
-        $('workout-live-kicker').textContent = paused ? t('paused') : (onLogger ? t('inProgress') : t('inProgressBanner'));
+        if (stale) {
+          const prior = Boolean(session?.performed_on && session.performed_on < today());
+          $('workout-live-kicker').textContent = prior && session.performed_on === model().addDays(today(), -1)
+            ? t('stillOpenYesterday')
+            : t('stillOpen');
+        } else {
+          $('workout-live-kicker').textContent = paused ? t('paused') : (onLogger ? t('inProgress') : t('inProgressBanner'));
+        }
       }
-      if ($('workout-live-title')) $('workout-live-title').textContent = session ? (session.title || t('emptyTitle')) : '';
+      if ($('workout-live-title')) {
+        $('workout-live-title').textContent = session
+          ? (stale && !onLogger ? openSessionCopy(session) : (session.title || t('emptyTitle')))
+          : '';
+      }
       paintElapsed(session);
       if ($('workout-pause')) {
         $('workout-pause').textContent = paused ? t('resume') : t('pause');
         $('workout-pause').classList.toggle('is-hidden', !onLogger);
       }
-      if ($('workout-finish')) $('workout-finish').classList.toggle('is-hidden', !onLogger);
+      if ($('workout-finish')) {
+        $('workout-finish').textContent = stale && !onLogger ? t('finishStale') : t('end');
+        $('workout-finish').classList.toggle('is-hidden', !(onLogger || (stale && session && !focused)));
+      }
       if ($('workout-live-tools')) $('workout-live-tools').classList.toggle('is-hidden', !onLogger);
       if ($('workout-open')) $('workout-open').classList.toggle('is-hidden', onLogger || !session);
       if ($('workout-cancel')) $('workout-cancel').textContent = logged ? t('discard') : t('cancelWorkout');
@@ -3066,7 +3147,8 @@
     }[viewName]());
     root.replaceChildren(view);
     if (inspect && !picker && !swap) root.append(paintInspect());
-    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen) && !picker && !swap));
+    if (startConflict && !picker && !swap) root.append(paintStartConflict());
+    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen || startConflict) && !picker && !swap));
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
@@ -3087,7 +3169,7 @@
     if (name !== 'history') historyId = null;
     if (name === 'train') {
       previewNext = false;
-      if (active()) loggerOpen = true;
+      if (active() && !staleSession(active())) loggerOpen = true;
     }
     pendingDelete = null;
     persist();
@@ -3105,8 +3187,7 @@
       changed = true;
     }
     if (!changed) return;
-    rest = null;
-    pendingDelete = null;
+    clearLiveSessionState();
     persist();
     scheduleFlush();
   }
@@ -3115,16 +3196,91 @@
     discardEmptyActives();
     const current = active();
     if (!current) return false;
+    if (model().startConflictsWithActive(current, routineId, today(), clockNow())) {
+      startConflict = { routineId: routineId || null, empty: !routineId };
+      viewName = 'train';
+      loggerOpen = false;
+      picker = null;
+      swap = null;
+      inspect = null;
+      recap = null;
+      paint();
+      window.scrollTo(0, 0);
+      return true;
+    }
     viewName = 'train';
     loggerOpen = true;
     picker = null;
     swap = null;
     inspect = null;
-    if (routineId && current.routine_id === routineId) recap = null;
-    else setSync(t('endFirst'));
+    recap = null;
     paint();
     window.scrollTo(0, 0);
     return true;
+  }
+
+  function paintStartConflict() {
+    const session = active();
+    if (!session || !startConflict) return el('div');
+    const targetName = startConflict.empty
+      ? t('emptyTitle')
+      : model().nameOf((bundle.routines || []).find((row) => row.id === startConflict.routineId), lang) || t('emptyTitle');
+    const oldName = shortSessionName(session);
+    const back = el('div', 'wo-sheet-back');
+    back.dataset.act = 'close-conflict';
+    const sheet = el('section', 'wo-sheet wo-conflict-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'wo-conflict-title');
+    sheet.append(el('div', 'wo-sheet-grab'));
+    const title = el('h2', '', openSessionCopy(session));
+    title.id = 'wo-conflict-title';
+    sheet.append(title);
+    const started = formatStartedAt(session.started_at);
+    if (started) sheet.append(el('p', 'muted', fillCopy('startedAt', { time: started })));
+    const actions = el('div', 'wo-conflict-actions');
+    actions.append(actionButton('button primary wo-go', fillCopy('finishAndStart', { old: oldName, next: targetName }), 'conflict-finish'));
+    actions.append(actionButton('button secondary wo-go', fillCopy('resumeOld', { old: oldName }), 'conflict-resume'));
+    actions.append(actionButton('button secondary wo-go', fillCopy('discardAndStart', { old: oldName, next: targetName }), 'conflict-discard'));
+    actions.append(actionButton('button secondary wo-go', t('closeConflict'), 'close-conflict'));
+    sheet.append(actions);
+    if (pendingDelete?.kind === 'session' && pendingDelete.id === session.id) sheet.append(confirmRow(session.id, 'session'));
+    back.append(sheet);
+    return back;
+  }
+
+  function startRequestedWorkout() {
+    const pending = startConflict;
+    startConflict = null;
+    pendingDelete = null;
+    if (!pending) return;
+    if (pending.empty) startEmpty();
+    else startRoutine(pending.routineId);
+  }
+
+  function finishOldAndStart() {
+    const pending = startConflict;
+    startConflict = null;
+    finishWorkout({ skipRecap: true });
+    startConflict = pending;
+    startRequestedWorkout();
+  }
+
+  function discardOldAndStart() {
+    const session = active();
+    if (!session) {
+      startRequestedWorkout();
+      return;
+    }
+    if (model().loggedSets(bundle, session.id).length) {
+      pendingDelete = { id: session.id, kind: 'session' };
+      paint();
+      return;
+    }
+    clearLiveSessionState();
+    loggerOpen = false;
+    removeRow('session', session.id);
+    startRequestedWorkout();
   }
 
   function startRoutine(routineId) {
@@ -3132,11 +3288,12 @@
     if (!routine) return;
     if (loggingBlocksStart(routineId)) return;
     recap = null;
+    startConflict = null;
     const built = model().buildSessionFromRoutine({
       routine,
       bundle,
       lang,
-      now: new Date(),
+      now: clockNow(),
       idFactory: newId,
       performedOn: today()
     });
@@ -3145,7 +3302,7 @@
     picker = null;
     swap = null;
     inspect = null;
-    mutate(model().sessionToOps(built, nowIso()));
+    mutate(model().sessionToOps(built, clockNow().toISOString()));
     focusId = built.sessionExercises[0]?.id || null;
     persist();
     window.scrollTo(0, 0);
@@ -3154,7 +3311,8 @@
   function startEmpty() {
     if (loggingBlocksStart(null)) return;
     recap = null;
-    const now = nowIso();
+    startConflict = null;
+    const now = clockNow().toISOString();
     const session = {
       id: newId(),
       routine_id: null,
@@ -3548,6 +3706,10 @@
       return;
     }
     pendingDelete = null;
+    if (kind === 'session') {
+      clearLiveSessionState();
+      loggerOpen = false;
+    }
     persist();
     scheduleFlush();
     paint();
@@ -3566,29 +3728,19 @@
     URL.revokeObjectURL(url);
   }
 
-  function finishWorkout() {
+  function finishWorkout(options) {
     const session = active();
     if (!session) return;
-    rest = null;
-    restoreTimers(holdTimers, {});
-    restoreTimers(cardioTimers, {});
-    pendingFinish = null;
-    keepFocus = null;
-    clearAdvance();
-    pendingDelete = null;
-    inspect = null;
-    swap = null;
-    picker = null;
-    listOpen = false;
-    exitOpen = false;
+    const skipRecap = Boolean(options?.skipRecap);
+    clearLiveSessionState();
     loggerOpen = false;
-    focusId = null;
-    const summary = model().sessionSummary(bundle, session, new Date());
+    const summary = model().sessionSummary(bundle, session, clockNow());
     const title = session.title || t('emptyTitle');
-    const ops = model().finishSessionOps(bundle, session, new Date());
+    const ops = model().finishSessionOps(bundle, session, clockNow());
     viewName = 'train';
+    recap = null;
     if (ops.length === 1 && ops[0].kind === 'delete') {
-      recap = { saved: false, title, duration: summary.duration, sets: 0, volumeKg: 0, nextName: '' };
+      if (!skipRecap) recap = { saved: false, title, duration: summary.duration, sets: 0, volumeKg: 0, nextName: '' };
       removeRow('session', session.id);
       window.scrollTo(0, 0);
       return;
@@ -3596,14 +3748,16 @@
     mutate(ops);
     const next = model().nextPlanRoutine(bundle);
     selectedRoutineId = null;
-    recap = {
-      saved: true,
-      title,
-      duration: summary.duration,
-      sets: summary.setCount,
-      volumeKg: summary.volumeKg,
-      nextName: next ? model().nameOf(next, lang) : ''
-    };
+    if (!skipRecap) {
+      recap = {
+        saved: true,
+        title,
+        duration: summary.duration,
+        sets: summary.setCount,
+        volumeKg: summary.volumeKg,
+        nextName: next ? model().nameOf(next, lang) : ''
+      };
+    }
     paint();
     window.scrollTo(0, 0);
   }
@@ -3611,7 +3765,7 @@
   function togglePause() {
     const session = active();
     if (!session) return;
-    const now = new Date();
+    const now = clockNow();
     const next = session.paused_at ? model().resumeSession(session, now) : model().pauseSession(session, now);
     if (session.paused_at) {
       releaseRest();
@@ -3706,6 +3860,31 @@
       exitOpen = false;
       pendingDelete = null;
       paint();
+      return;
+    }
+    if (act === 'close-conflict') {
+      if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
+      startConflict = null;
+      pendingDelete = null;
+      paint();
+      return;
+    }
+    if (act === 'conflict-resume') {
+      startConflict = null;
+      pendingDelete = null;
+      loggerOpen = true;
+      viewName = 'train';
+      persist();
+      paint();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (act === 'conflict-finish') {
+      finishOldAndStart();
+      return;
+    }
+    if (act === 'conflict-discard') {
+      discardOldAndStart();
       return;
     }
     if (act === 'focus-jump' || act === 'focus-up-next') {
@@ -4018,7 +4197,11 @@
     } else if (act === 'cancel-delete') {
       pendingDelete = null;
       paint();
-    } else if (act === 'confirm-delete') removeRow(button.dataset.kind, id);
+    } else if (act === 'confirm-delete') {
+      const startAfter = Boolean(startConflict && button.dataset.kind === 'session');
+      removeRow(button.dataset.kind, id);
+      if (startAfter) startRequestedWorkout();
+    }
     else if (act === 'open-history') {
       historyReturn = viewName === 'train' ? 'train' : 'history';
       historyId = id;
@@ -4444,6 +4627,8 @@
     selectedDay = null;
     selectedRoutineId = null;
     clockToday = null;
+    clockAt = null;
+    startConflict = null;
     previewNext = false;
     showError('');
     paint();
@@ -4491,6 +4676,7 @@
     bundle = model().mergeSessionPauses(model().applyOps(server, outbox), pauses);
     bundle.weighins = server.weighins;
     bundle.programs = server.programs;
+    if (staleSession(active())) loggerOpen = false;
     persist();
     paint();
     await flush();
@@ -4515,6 +4701,8 @@
     previewNext = false;
     historyReturn = 'history';
     clockToday = null;
+    clockAt = null;
+    startConflict = null;
     editor = null;
     plateSetId = null;
     pendingPhoto = null;
@@ -4562,6 +4750,7 @@
     restoreTimers(holdTimers, options?.holdTimers);
     restoreTimers(cardioTimers, options?.cardioTimers);
     pendingFinish = null;
+    startConflict = null;
     keepFocus = null;
     pendingDelete = null;
     clearAdvance();
@@ -4571,6 +4760,7 @@
     inspect = null;
     recap = null;
     clockToday = options?.today || null;
+    clockAt = options?.now || (clockToday ? `${clockToday}T18:00:00.000Z` : null);
     selectedDay = options?.selectedDay || clockToday || null;
     selectedRoutineId = options?.selectedRoutineId || null;
     previewNext = false;
@@ -4583,6 +4773,7 @@
     toolsOpen = Boolean(options?.toolsOpen);
     warmupHidden = options?.warmupHidden && typeof options.warmupHidden === 'object' ? options.warmupHidden : {};
     loggerOpen = options?.loggerOpen !== false;
+    if (options?.loggerOpen !== true && staleSession(active())) loggerOpen = false;
     navReady = false;
     poppingNav = false;
     rewindingNav = false;

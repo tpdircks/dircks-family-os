@@ -297,7 +297,7 @@ node --check book-model.js
 node --check book.js
 node --check workout-model.js
 node --check workout.js
-node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs tests/workout-nav-dom.test.mjs tests/workout-tracking-dom.test.mjs tests/workout-rest-dom.test.mjs
+node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs tests/workout-nav-dom.test.mjs tests/workout-tracking-dom.test.mjs tests/workout-rest-dom.test.mjs tests/workout-stale-dom.test.mjs
 ```
 
 The unit tests use invented demo numbers only.

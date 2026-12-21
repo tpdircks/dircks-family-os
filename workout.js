@@ -113,6 +113,7 @@
     archive: { en: 'Hide', pt: 'Ocultar' },
     all: { en: 'All', pt: 'Todos' },
     deleteSet: { en: 'Remove set', pt: 'Remover série' },
+    removeAsk: { en: 'Remove this set?', pt: 'Remover esta série?' },
     deleteWorkout: { en: 'Delete workout', pt: 'Apagar treino' },
     confirmDelete: { en: 'Delete', pt: 'Apagar' },
     cancel: { en: 'Cancel', pt: 'Cancelar' },
@@ -268,6 +269,10 @@
   let pendingFinish = null;
   let advanceTimer = null;
   let advanceNotice = '';
+  let advanceNextId = null;
+  let keepFocus = null;
+  let restoringFocus = false;
+  let restAlarmDeadline = null;
   let focusVisitId = null;
   let focusVisitWasComplete = false;
 
@@ -355,6 +360,71 @@
     return map;
   }
 
+  function snapshotRest() {
+    if (!rest) return null;
+    return {
+      deadline: rest.deadline == null ? null : rest.deadline,
+      frozen: rest.frozen == null ? null : rest.frozen,
+      total: rest.total,
+      label: rest.label || '',
+      fired: Boolean(rest.fired)
+    };
+  }
+
+  function snapshotTimers(bag) {
+    const out = {};
+    for (const [id, state] of Object.entries(bag || {})) {
+      if (!state) continue;
+      out[id] = {
+        elapsed: Math.max(0, Number(state.elapsed) || 0),
+        running: Boolean(state.running),
+        startedAt: state.running ? Number(state.startedAt) || Date.now() : null,
+        held: Boolean(state.held)
+      };
+    }
+    return out;
+  }
+
+  function restoreTimers(bag, source) {
+    for (const key of Object.keys(bag)) delete bag[key];
+    if (!source || typeof source !== 'object') return;
+    for (const [id, state] of Object.entries(source)) {
+      bag[id] = {
+        elapsed: Math.max(0, Number(state?.elapsed) || 0),
+        running: Boolean(state?.running),
+        startedAt: state?.running ? Number(state.startedAt) || Date.now() : null,
+        held: Boolean(state?.held)
+      };
+    }
+  }
+
+  function restoreRest(saved) {
+    rest = null;
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.frozen != null) {
+      rest = {
+        frozen: Math.max(0, Number(saved.frozen) || 0),
+        total: Number(saved.total) || 0,
+        label: saved.label || '',
+        fired: Boolean(saved.fired)
+      };
+      return;
+    }
+    const deadline = Number(saved.deadline);
+    if (!Number.isFinite(deadline)) return;
+    if (deadline < Date.now() - 10 * 60 * 1000) return;
+    rest = {
+      deadline,
+      total: Number(saved.total) || 0,
+      label: saved.label || '',
+      fired: Boolean(saved.fired)
+    };
+  }
+
+  function persistRest() {
+    persist();
+  }
+
   function persist() {
     try {
       localStorage.setItem(model().STORAGE_OUTBOX, JSON.stringify(outbox));
@@ -362,7 +432,18 @@
         version: 1,
         savedAt: nowIso(),
         bundle,
-        ui: { view: viewName, historyId, progressId, pauses: pauseMap(bundle), focusId, warmupHidden, loggerOpen }
+        ui: {
+          view: viewName,
+          historyId,
+          progressId,
+          pauses: pauseMap(bundle),
+          focusId,
+          warmupHidden,
+          loggerOpen,
+          rest: snapshotRest(),
+          holdTimers: snapshotTimers(holdTimers),
+          cardioTimers: snapshotTimers(cardioTimers)
+        }
       }));
     } catch (error) {
       setSync(t('phone'));
@@ -381,6 +462,9 @@
       focusId = mirror.ui?.focusId || null;
       warmupHidden = mirror.ui?.warmupHidden && typeof mirror.ui.warmupHidden === 'object' ? mirror.ui.warmupHidden : {};
       loggerOpen = mirror.ui?.loggerOpen !== false;
+      restoreRest(mirror.ui?.rest);
+      restoreTimers(holdTimers, mirror.ui?.holdTimers);
+      restoreTimers(cardioTimers, mirror.ui?.cardioTimers);
     } else {
       bundle = model().emptyBundle();
     }
@@ -705,14 +789,21 @@
     if (!restAlarmTimer) return;
     clearTimeout(restAlarmTimer);
     restAlarmTimer = null;
+    restAlarmDeadline = null;
   }
 
   function scheduleRestAlarm() {
+    if (!rest || rest.frozen != null || rest.fired || rest.deadline == null) {
+      clearRestAlarm();
+      return;
+    }
+    if (restAlarmTimer && restAlarmDeadline === rest.deadline) return;
     clearRestAlarm();
-    if (!rest || rest.frozen != null || rest.fired || rest.deadline == null) return;
     const wait = Math.max(0, rest.deadline - Date.now());
+    restAlarmDeadline = rest.deadline;
     restAlarmTimer = setTimeout(() => {
       restAlarmTimer = null;
+      restAlarmDeadline = null;
       paintRest();
     }, wait);
   }
@@ -740,12 +831,14 @@
       label: rest.label,
       fired: rest.fired
     };
+    persistRest();
   }
 
   function releaseRest() {
     if (!rest || rest.frozen == null) return;
     if (rest.frozen <= 0) {
       rest = null;
+      persistRest();
       paintRest();
       return;
     }
@@ -755,6 +848,7 @@
       label: rest.label,
       fired: rest.fired
     };
+    persistRest();
     scheduleRestAlarm();
   }
 
@@ -787,6 +881,15 @@
       box.classList.remove('is-done');
       return;
     }
+    if (!active()) {
+      rest = null;
+      persistRest();
+      clearRestAlarm();
+      box.classList.add('is-hidden');
+      box.classList.remove('is-done');
+      document.body.classList.remove('wo-resting');
+      return;
+    }
     box.classList.remove('is-hidden');
     const clock = $('workout-rest-clock');
     const label = $('workout-rest-label');
@@ -808,6 +911,7 @@
       syncRestChrome(true);
       if (!rest.fired) {
         rest.fired = true;
+        persistRest();
         beep();
       }
     } else {
@@ -827,6 +931,7 @@
       rest.frozen = Math.max(0, rest.frozen + delta);
       rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
       rest.fired = false;
+      persistRest();
       paintRest();
       return;
     }
@@ -834,6 +939,7 @@
     const remain = Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000));
     rest.total = Math.max(Number(rest.total) || 0, remain);
     rest.fired = false;
+    persistRest();
     paintRest();
   }
 
@@ -874,8 +980,10 @@
       fired: false
     };
     primeAudio();
+    persistRest();
     paintRest();
     scheduleRestAlarm();
+    ensureTicks();
   }
 
   function focusEntry(id) {
@@ -907,10 +1015,30 @@
     focusVisitWasComplete = model().entryIsComplete(bundle, entry.id);
   }
 
+  function userIsEditing() {
+    const node = document.activeElement;
+    return Boolean(node && node.matches && node.matches('input, textarea, select'));
+  }
+
   function clearAdvance() {
     if (advanceTimer) clearTimeout(advanceTimer);
     advanceTimer = null;
     advanceNotice = '';
+    advanceNextId = null;
+  }
+
+  function finishAutoAdvance() {
+    if (!advanceNextId) return;
+    if (userIsEditing() || listOpen || exitOpen) {
+      advanceTimer = setTimeout(finishAutoAdvance, 280);
+      return;
+    }
+    const nextId = advanceNextId;
+    clearAdvance();
+    focusId = nextId;
+    persist();
+    paint();
+    window.scrollTo(0, 0);
   }
 
   function scheduleAutoAdvance(session, entry) {
@@ -925,15 +1053,61 @@
       name: exercise ? model().nameOf(exercise, lang) : t('name'),
       next: nextExercise ? model().nameOf(nextExercise, lang) : t('name')
     });
+    advanceNextId = next.id;
     if (advanceTimer) clearTimeout(advanceTimer);
     advanceTimer = setTimeout(() => {
       advanceTimer = null;
-      advanceNotice = '';
-      focusId = next.id;
-      persist();
-      paint();
-      window.scrollTo(0, 0);
-    }, 800);
+      finishAutoAdvance();
+    }, userIsEditing() ? 280 : 800);
+  }
+
+  function captureFocus() {
+    const node = document.activeElement;
+    if (node?.dataset?.field && node.dataset.id) {
+      keepFocus = {
+        field: node.dataset.field,
+        id: node.dataset.id,
+        start: node.selectionStart,
+        end: node.selectionEnd
+      };
+      return;
+    }
+    if (!keepFocus) keepFocus = null;
+  }
+
+  function restoreFocus() {
+    if (!keepFocus?.field || !keepFocus.id) {
+      keepFocus = null;
+      return false;
+    }
+    const next = document.querySelector(`[data-field="${CSS.escape(keepFocus.field)}"][data-id="${CSS.escape(keepFocus.id)}"]`);
+    const saved = keepFocus;
+    keepFocus = null;
+    if (!next) return false;
+    restoringFocus = true;
+    next.focus({ preventScroll: true });
+    restoringFocus = false;
+    if (typeof saved.start === 'number' && typeof saved.end === 'number' && next.setSelectionRange) {
+      try { next.setSelectionRange(saved.start, saved.end); } catch (error) { /* some inputs skip selection */ }
+    }
+    return document.activeElement === next;
+  }
+
+  function revealNextWork(entryId) {
+    const sets = entryId ? model().setsFor(bundle, entryId) : [];
+    const next = sets.find((row) => !row.is_done);
+    const node = next
+      ? (document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`)?.closest('.wo-focus-set, .wo-set')
+        || document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`))
+      : document.querySelector('.wo-focus-nav');
+    if (!node) return;
+    const restBox = $('workout-rest');
+    const floor = restBox && !restBox.classList.contains('is-hidden')
+      ? restBox.getBoundingClientRect().top - 12
+      : window.innerHeight - 12;
+    const box = node.getBoundingClientRect();
+    if (box.bottom > floor) window.scrollBy(0, box.bottom - floor + 8);
+    else if (box.top < 72) window.scrollBy(0, box.top - 80);
   }
 
   function requestFinishWorkout() {
@@ -1766,14 +1940,18 @@
 
   function holdFields(set, entry, exercise) {
     const wrap = el('div', 'wo-hold');
-    const state = holdTimers[set.id] || { elapsed: 0, running: false, startedAt: null };
+    const seeded = set.is_done ? (model().durationSecondsOf(set, 'timed_hold', entry.count_unit) || 0) : 0;
+    const state = holdTimers[set.id] || { elapsed: seeded, running: false, startedAt: null };
     holdTimers[set.id] = state;
     const clock = el('strong', 'wo-hold-clock', model().formatClock(timerSeconds(state)));
     clock.dataset.holdClock = set.id;
-    wrap.append(spin(t('durationSec'), fieldInput('seconds', set.id, secondsField(set, exercise, entry.count_unit), t('durationSec'), 'numeric'), 'seconds-step', set.id));
     wrap.append(clock);
-    wrap.append(actionButton('button secondary', state.running ? t('pauseTimer') : t('startTimer'), state.running ? 'hold-pause' : 'hold-start', { id: set.id }));
-    wrap.append(actionButton('button secondary', t('finishTimer'), 'hold-finish', { id: set.id }));
+    const actions = el('div', 'wo-hold-actions');
+    actions.append(actionButton('button secondary', state.running ? t('pauseTimer') : t('startTimer'), state.running ? 'hold-pause' : 'hold-start', { id: set.id }));
+    actions.append(actionButton('button primary', t('finishTimer'), 'hold-finish', { id: set.id }));
+    actions.append(actionButton('button secondary', t('resetTimer'), 'hold-reset', { id: set.id }));
+    wrap.append(actions);
+    wrap.append(spin(t('durationSec'), fieldInput('seconds', set.id, secondsField(set, exercise, entry.count_unit), t('durationSec'), 'numeric'), 'seconds-step', set.id));
     wrap.append(spin(t('optionalWeight'), fieldInput('weight', set.id, weightField(set.weight_kg), t('optionalWeight')), 'weight-step', set.id));
     return wrap;
   }
@@ -1818,7 +1996,8 @@
     rpe.dataset.id = set.id;
     rpe.setAttribute('aria-label', t('rpe'));
     if (isPr) done.classList.add('is-pr');
-    meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
+    if (pendingDelete?.kind === 'set' && pendingDelete.id === set.id) meta.append(confirmRow(set.id, 'set'));
+    else meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'ask-delete', { id: set.id, kind: 'set' }));
     if (model().isPlateLoaded(exercise)) meta.append(actionButton('button secondary wo-plates-open', t('plates'), 'open-plates', { id: set.id }));
     if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
     row.append(meta);
@@ -2061,7 +2240,8 @@
     rpe.dataset.field = 'rpe';
     rpe.dataset.id = set.id;
     rpe.setAttribute('aria-label', t('rpe'));
-    meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'set-drop', { id: set.id }));
+    if (pendingDelete?.kind === 'set' && pendingDelete.id === set.id) meta.append(confirmRow(set.id, 'set'));
+    else meta.append(warm, rpe, actionButton('text-button wo-remove', t('deleteSet'), 'ask-delete', { id: set.id, kind: 'set' }));
     if (model().isPlateLoaded(exercise)) meta.append(actionButton('button secondary wo-plates-open', t('plates'), 'open-plates', { id: set.id }));
     if (isPr) meta.append(el('span', 'wo-pr', t('prBadge')));
     row.append(meta);
@@ -2406,8 +2586,9 @@
     const row = el('div', 'confirm-delete');
     const session = kind === 'session' ? (bundle.sessions || []).find((item) => item.id === id) : null;
     const live = session?.status === 'active';
-    row.append(el('span', '', live ? t('discardAsk') : t('confirmDelete')));
-    row.append(actionButton('button primary', live ? t('discardYes') : t('confirmDelete'), 'confirm-delete', { id, kind }));
+    const ask = kind === 'set' ? t('removeAsk') : (live ? t('discardAsk') : t('confirmDelete'));
+    row.append(el('span', '', ask));
+    row.append(actionButton('button primary', kind === 'set' ? t('deleteSet') : (live ? t('discardYes') : t('confirmDelete')), 'confirm-delete', { id, kind }));
     row.append(actionButton('button secondary', live ? t('keep') : t('cancel'), 'cancel-delete'));
     return row;
   }
@@ -2872,10 +3053,10 @@
     closeFormVideos();
     if (!bundle) bundle = model().emptyBundle();
     const y = window.scrollY;
+    captureFocus();
     paintChrome();
     const root = $('workout-view');
     if (!root) return;
-    const focused = document.activeElement?.dataset?.field;
     const view = picker ? paintPicker() : (swap ? paintSwap() : {
       plan: paintPlan,
       week: paintWeek,
@@ -2887,7 +3068,8 @@
     if (inspect && !picker && !swap) root.append(paintInspect());
     document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen) && !picker && !swap));
     paintElapsed(active());
-    if (!focused) window.scrollTo(0, y);
+    const kept = restoreFocus();
+    if (!kept) window.scrollTo(0, y);
     ensureTicks();
     syncWakeLock();
     syncNavHistory();
@@ -3181,7 +3363,10 @@
     if (done && session?.status === 'active') {
       move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
       if (move.rest) armRest(entry);
-      else rest = null;
+      else {
+        rest = null;
+        persistRest();
+      }
     }
     if (done && navigator.vibrate) navigator.vibrate(12);
     if (move && !move.rest && move.nextId) focusId = move.nextId;
@@ -3212,6 +3397,15 @@
     if (done && entry && session?.status === 'active' && !wasComplete) {
       scheduleAutoAdvance(session, entry);
       if (advanceNotice) paint();
+    }
+    if (done && entry) revealNextWork(entry.id);
+    if (!done && rest && entry) {
+      const stillOpen = model().setsFor(bundle, entry.id).some((row) => !row.is_done);
+      if (stillOpen && rest.label) {
+        rest = null;
+        persistRest();
+        paintRest();
+      }
     }
     if (done && model().prSetIds(bundle).has(id)) {
       prFlash = t('newPr');
@@ -3376,7 +3570,10 @@
     const session = active();
     if (!session) return;
     rest = null;
+    restoreTimers(holdTimers, {});
+    restoreTimers(cardioTimers, {});
     pendingFinish = null;
+    keepFocus = null;
     clearAdvance();
     pendingDelete = null;
     inspect = null;
@@ -3416,9 +3613,35 @@
     if (!session) return;
     const now = new Date();
     const next = session.paused_at ? model().resumeSession(session, now) : model().pauseSession(session, now);
-    if (session.paused_at) releaseRest();
-    else holdRest();
+    if (session.paused_at) {
+      releaseRest();
+      resumeLiveTimers();
+    } else {
+      holdRest();
+      pauseLiveTimers();
+    }
     mutate([upsertOp('workout_sessions', next)]);
+  }
+
+  function pauseLiveTimers() {
+    for (const bag of [holdTimers, cardioTimers]) {
+      for (const [id, state] of Object.entries(bag)) {
+        if (!state?.running) continue;
+        bag[id] = { elapsed: timerSeconds(state), running: false, startedAt: null, held: true };
+      }
+    }
+    persist();
+  }
+
+  function resumeLiveTimers() {
+    for (const bag of [holdTimers, cardioTimers]) {
+      for (const [id, state] of Object.entries(bag)) {
+        if (!state?.held) continue;
+        bag[id] = { elapsed: Math.max(0, Number(state.elapsed) || 0), running: true, startedAt: Date.now() };
+      }
+    }
+    persist();
+    ensureTicks();
   }
 
   function onClick(event) {
@@ -3445,6 +3668,10 @@
     primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
+    if (act.endsWith('-step') && id) {
+      const field = act.replace('-step', '');
+      keepFocus = { field, id };
+    }
     if (act === 'nav-back') {
       stepNavBack();
       return;
@@ -3592,27 +3819,41 @@
     else if (act === 'set-warm') {
       const set = bundle.sets.find((row) => row.id === id);
       if (set) mutate([upsertOp('workout_sets', { ...set, is_warmup: !set.is_warmup })]);
-    } else if (act === 'set-drop') removeRow('set', id);
+    } else if (act === 'set-drop') {
+      pendingDelete = { id, kind: 'set' };
+      paint();
+    }
     else if (act === 'weight-step' || act === 'reps-step' || act === 'minutes-step' || act === 'seconds-step' || act === 'speed-step' || act === 'incline-step' || act === 'level-step') stepSet(id, act, Number(button.dataset.dir));
     else if (act === 'cardio-start' || act === 'hold-start') {
       const bag = act === 'cardio-start' ? cardioTimers : holdTimers;
-      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
-      bag[id] = { ...current, running: true, startedAt: Date.now() };
+      const set = (bundle.sets || []).find((row) => row.id === id);
+      const entry = set ? (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id) : null;
+      const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+      const type = model().trackingTypeOf(exercise);
+      const seeded = set && (model().isCardioType(type) || set.is_done)
+        ? (model().durationSecondsOf(set, type, entry?.count_unit) || 0)
+        : 0;
+      const current = bag[id] || { elapsed: seeded, running: false, startedAt: null };
+      bag[id] = { ...current, running: true, startedAt: Date.now(), held: false };
+      persist();
       ensureTicks();
       paint();
     } else if (act === 'cardio-pause' || act === 'hold-pause') {
       const bag = act === 'cardio-pause' ? cardioTimers : holdTimers;
       const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
-      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null };
+      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null, held: false };
+      persist();
       paint();
-    } else if (act === 'cardio-reset') {
-      cardioTimers[id] = { elapsed: 0, running: false, startedAt: null };
+    } else if (act === 'cardio-reset' || act === 'hold-reset') {
+      const bag = act === 'cardio-reset' ? cardioTimers : holdTimers;
+      bag[id] = { elapsed: 0, running: false, startedAt: null, held: false };
+      persist();
       paint();
     } else if (act === 'cardio-finish' || act === 'hold-finish') {
       const bag = act === 'cardio-finish' ? cardioTimers : holdTimers;
       const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
       const seconds = timerSeconds(current);
-      bag[id] = { elapsed: seconds, running: false, startedAt: null };
+      bag[id] = { elapsed: seconds, running: false, startedAt: null, held: false };
       const set = (bundle.sets || []).find((row) => row.id === id);
       if (set) {
         const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
@@ -3623,7 +3864,10 @@
           duration_seconds: seconds,
           reps: model().isCardioType(type) ? Math.max(0, Math.round(seconds / 60)) : seconds
         };
-        mutate([upsertOp('workout_sets', next)]);
+        mutate([upsertOp('workout_sets', next)], { paintNow: false });
+        persist();
+        if (!set.is_done) toggleDone(id);
+        else paint();
       } else paint();
     }
     else if (act === 'cancel-finish') {
@@ -3768,9 +4012,13 @@
     } else if (act === 'cardio') {
       const session = bundle.sessions.find((row) => row.id === id) || active();
       if (session) mutate([upsertOp('workout_sessions', { ...session, did_cardio: !session.did_cardio, updated_at: nowIso() })]);
-    } else if (act === 'ask-delete') pendingDelete = { id, kind: button.dataset.kind };
-    else if (act === 'cancel-delete') pendingDelete = null;
-    else if (act === 'confirm-delete') removeRow(button.dataset.kind, id);
+    } else if (act === 'ask-delete') {
+      pendingDelete = { id, kind: button.dataset.kind };
+      paint();
+    } else if (act === 'cancel-delete') {
+      pendingDelete = null;
+      paint();
+    } else if (act === 'confirm-delete') removeRow(button.dataset.kind, id);
     else if (act === 'open-history') {
       historyReturn = viewName === 'train' ? 'train' : 'history';
       historyId = id;
@@ -4046,12 +4294,18 @@
     $('workout-view')?.addEventListener('change', onInput);
     $('workout-view')?.addEventListener('submit', onSubmit);
     $('workout-view')?.addEventListener('focusin', (event) => {
-      if (event.target.matches('input, textarea, select')) document.body.classList.add('wo-typing');
+      if (!event.target.matches('input, textarea, select')) return;
+      document.body.classList.add('wo-typing');
+      const field = event.target.dataset?.field;
+      if (!restoringFocus && field && ['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+        try { event.target.select(); } catch (error) { /* some mobile keyboards skip select */ }
+      }
     });
     $('workout-view')?.addEventListener('focusout', () => {
       setTimeout(() => {
         const activeNode = document.activeElement;
         if (!activeNode || !activeNode.matches?.('input, textarea, select')) document.body.classList.remove('wo-typing');
+        if (advanceNextId) finishAutoAdvance();
       }, 80);
     });
     document.querySelector('[data-tab-panel="workouts"]')?.addEventListener('pointerdown', primeAudio);
@@ -4088,20 +4342,25 @@
     });
     $('workout-rest-minus')?.addEventListener('click', () => shiftRest(-15));
     $('workout-rest-plus')?.addEventListener('click', () => shiftRest(15));
-    $('workout-rest-skip')?.addEventListener('click', () => { rest = null; paintRest(); });
+    $('workout-rest-skip')?.addEventListener('click', () => { rest = null; persistRest(); paintRest(); });
     $('workout-rest-mute')?.addEventListener('click', () => {
       try { localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on'); } catch (error) { /* storage off */ }
       primeAudio();
       syncRestChrome(Boolean($('workout-rest')?.classList.contains('is-done')));
     });
-    document.addEventListener('visibilitychange', () => {
+    function resumeVisibleClocks() {
       if (document.visibilityState !== 'visible') return;
       if (audioCtx && audioCtx.state === 'suspended' && audioCtx.resume) {
         const resumed = audioCtx.resume();
         if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
       }
+      paintElapsed(active());
       paintRest();
-    });
+      paintLiveClocks();
+      ensureTicks();
+    }
+    document.addEventListener('visibilitychange', resumeVisibleClocks);
+    window.addEventListener('pageshow', resumeVisibleClocks);
     window.addEventListener('online', () => flush());
     window.addEventListener('family-os-lang', (event) => {
       const next = event.detail === 'pt' ? 'pt' : 'en';
@@ -4241,6 +4500,8 @@
     token += 1;
     stopTimers();
     rest = null;
+    restoreTimers(holdTimers, {});
+    restoreTimers(cardioTimers, {});
     bundle = model() ? model().emptyBundle() : null;
     outbox = [];
     historyId = null;
@@ -4298,7 +4559,11 @@
     historyId = options?.historyId || null;
     progressId = options?.progressId || null;
     rest = options?.rest || null;
+    restoreTimers(holdTimers, options?.holdTimers);
+    restoreTimers(cardioTimers, options?.cardioTimers);
     pendingFinish = null;
+    keepFocus = null;
+    pendingDelete = null;
     clearAdvance();
     focusVisitId = null;
     focusVisitWasComplete = false;

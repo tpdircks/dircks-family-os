@@ -140,6 +140,8 @@
 
       click('[data-act="set-done"][data-id="p2"]');
       assert(!restBox.classList.contains('is-hidden'), 'logging a set starts the rest timer');
+      const saved = JSON.parse(localStorage.getItem('family-os-workout-mirror') || '{}');
+      assert(saved.ui?.rest?.deadline, 'rest timer deadline is saved on this phone');
       assert(document.body.classList.contains('wo-resting'), 'active rest adds bottom padding class');
       assert(document.getElementById('workout-rest-clock')?.textContent === '1:30', 'rest clock starts from the exercise rest seconds');
       assert(document.getElementById('workout-rest-skip')?.textContent === 'Skip', 'running timer shows Skip');
@@ -177,6 +179,8 @@
 
       click('#workout-rest-skip');
       assert(restBox.classList.contains('is-hidden'), 'Skip dismisses the rest timer');
+      const cleared = JSON.parse(localStorage.getItem('family-os-workout-mirror') || '{}');
+      assert(!cleared.ui?.rest, 'Skip clears the saved rest timer');
       assert(!document.body.classList.contains('wo-resting'), 'dismissing rest removes extra bottom padding');
 
       window.__restTones = 0;

@@ -11,6 +11,9 @@
   const LB_TO_KG = 0.45359237;
   const MPH_TO_KPH = 1.609344;
   const TRACKING_TYPES = ['cardio_incline', 'cardio_stairs', 'timed_hold', 'bodyweight_reps', 'assisted_reps', 'weighted_reps'];
+  const STALE_SESSION_SECONDS = 4 * 3600;
+  const STALE_FINISH_BUFFER_SECONDS = 5 * 60;
+  const STALE_IDLE_AFTER_SET_SECONDS = 90 * 60;
   const BODYWEIGHT_SLUGS = new Set([
     'push-up', 'dip', 'pull-up', 'ab-wheel', 'bicycle-crunch', 'dead-bug',
     'hanging-knee-raise', 'reverse-crunch', 'glute-bridge', 'back-extension'
@@ -196,6 +199,88 @@
     if (!session?.paused_at) return { ...session, paused_at: null, paused_seconds: pausedSeconds, updated_at: at };
     const added = durationSeconds(session.paused_at, at, atDate);
     return { ...session, paused_at: null, paused_seconds: pausedSeconds + added, updated_at: at };
+  }
+
+  function lastCompletedSetAt(bundle, sessionId) {
+    let latest = 0;
+    for (const set of loggedSets(bundle, sessionId)) {
+      const stamp = Date.parse(set.completed_at || '');
+      if (Number.isFinite(stamp) && stamp > latest) latest = stamp;
+    }
+    return latest || null;
+  }
+
+  function sessionDay(session) {
+    if (session?.performed_on) return String(session.performed_on).slice(0, 10);
+    if (session?.started_at) return denverDate(session.started_at);
+    return '';
+  }
+
+  function sessionIsStale(session, now, today) {
+    if (!session || session.status !== 'active') return false;
+    const at = new Date(clockMs(now || new Date()));
+    const dayToday = today || denverDate(at);
+    const day = sessionDay(session);
+    if (day && day < dayToday) return true;
+    return durationSeconds(session.started_at, null, at, session) > STALE_SESSION_SECONDS;
+  }
+
+  function needsSmartDuration(bundle, session, now) {
+    if (!session || session.status === 'completed') return false;
+    const at = new Date(clockMs(now || new Date()));
+    if (sessionIsStale(session, at, denverDate(at))) return true;
+    const last = lastCompletedSetAt(bundle, session.id);
+    if (!last) return false;
+    const start = Date.parse(session.started_at || '');
+    if (!Number.isFinite(start)) return false;
+    const idle = Math.floor((at.getTime() - last) / 1000);
+    const wall = Math.floor((at.getTime() - start) / 1000);
+    const worked = Math.max(0, Math.floor((last - start) / 1000));
+    return idle > STALE_IDLE_AFTER_SET_SECONDS && wall > worked + STALE_IDLE_AFTER_SET_SECONDS;
+  }
+
+  function finishInstant(bundle, session, now) {
+    const at = new Date(clockMs(now || new Date()));
+    if (!needsSmartDuration(bundle, session, at)) return at;
+    const start = Date.parse(session?.started_at || '');
+    if (!Number.isFinite(start)) return at;
+    const last = lastCompletedSetAt(bundle, session.id);
+    let endMs = 0;
+    if (last && last >= start) {
+      endMs = last + STALE_FINISH_BUFFER_SECONDS * 1000;
+    } else {
+      const updated = Date.parse(session?.updated_at || '');
+      if (Number.isFinite(updated) && updated > start && at.getTime() - updated > STALE_FINISH_BUFFER_SECONDS * 1000) {
+        endMs = updated + STALE_FINISH_BUFFER_SECONDS * 1000;
+      } else {
+        endMs = start + STALE_SESSION_SECONDS * 1000;
+      }
+    }
+    if (endMs < start) endMs = start;
+    if (endMs > at.getTime()) endMs = at.getTime();
+    return new Date(endMs);
+  }
+
+  function sessionDurationSeconds(bundle, session, now) {
+    if (!session) return 0;
+    const at = new Date(clockMs(now || new Date()));
+    if (session.status === 'completed' || session.ended_at) {
+      return durationSeconds(session.started_at, session.ended_at, at, session);
+    }
+    if (needsSmartDuration(bundle, session, at)) {
+      const ended = finishInstant(bundle, session, at);
+      return durationSeconds(session.started_at, ended.toISOString(), at, session);
+    }
+    return durationSeconds(session.started_at, null, at, session);
+  }
+
+  function startConflictsWithActive(session, targetRoutineId, today, now) {
+    if (!session || session.status !== 'active') return false;
+    const at = now || new Date();
+    const day = sessionDay(session);
+    if (today && day && day < today) return true;
+    if (sessionIsStale(session, at, today)) return true;
+    return (session.routine_id || null) !== (targetRoutineId || null);
   }
 
   function weightToKg(value, lang) {
@@ -921,7 +1006,7 @@
       exerciseCount: new Set(entries.map((row) => row.exercise_id)).size,
       setCount: done,
       volumeKg: volume,
-      duration: durationSeconds(session.started_at, session.ended_at, now, session)
+      duration: sessionDurationSeconds(bundle, session, now)
     };
   }
 
@@ -1476,9 +1561,11 @@
   }
 
   function finishSessionOps(bundle, session, now) {
-    const atDate = new Date(clockMs(now || new Date()));
-    const at = atDate.toISOString();
-    const settled = resumeSession(session, atDate);
+    const nowDate = new Date(clockMs(now || new Date()));
+    const endDate = finishInstant(bundle, session, nowDate);
+    const at = nowDate.toISOString();
+    const endedAt = endDate.toISOString();
+    const settled = resumeSession(session, endDate);
     const entries = sessionExercisesFor(bundle, session.id);
     const entryIds = new Set(entries.map((row) => row.id));
     const sets = (bundle.sets || []).filter((row) => entryIds.has(row.session_exercise_id));
@@ -1490,7 +1577,7 @@
       kind: 'upsert',
       table: 'workout_sessions',
       rowId: session.id,
-      row: { ...settled, status: 'completed', ended_at: at, paused_at: null, updated_at: at },
+      row: { ...settled, status: 'completed', ended_at: endedAt, paused_at: null, updated_at: at },
       at
     }];
     for (const set of sets) {
@@ -2467,6 +2554,14 @@
     finishSessionOps,
     pauseSession,
     resumeSession,
+    lastCompletedSetAt,
+    sessionIsStale,
+    needsSmartDuration,
+    finishInstant,
+    sessionDurationSeconds,
+    startConflictsWithActive,
+    STALE_SESSION_SECONDS,
+    STALE_FINISH_BUFFER_SECONDS,
     mergeSessionPauses,
     queueSessionDelete,
     buildSessionFromRoutine,

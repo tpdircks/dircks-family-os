@@ -803,6 +803,17 @@ html[data-theme="light"] .wo-rpe { background: #F4F7F5; border-color: rgba(18, 2
 .wo-chip { flex: 0 0 auto; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 8px 14px; font-size: .78rem; font-weight: 700; }
 .wo-livebar { position: sticky; top: 68px; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--forest); color: #fff; }
 .wo-livebar.is-paused { background: #243832; }
+.wo-livebar.is-stale { background: #3A2A12; }
+.wo-conflict-sheet h2 { margin: 0 0 8px; font-size: 1.25rem; line-height: 1.25; }
+.wo-conflict-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.wo-conflict-actions .button { width: 100%; min-height: 48px; white-space: normal; }
+.wo-conflict-actions .button.secondary,
+.wo-conflict-actions .button.secondary:hover,
+.wo-conflict-actions .button.secondary:focus {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
 .wo-livebar span { display: block; color: #d7e4d6; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 #workout-live-title { display: block; margin-top: 2px; font-size: 1rem; }
 #workout-elapsed { font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 400; }
@@ -933,6 +944,8 @@ html[data-theme="light"] .dock { background: rgba(255, 255, 255, 0.94); }
 .dock button[aria-current="page"] { color: var(--green); background: var(--green-light); }
 .wo-livebar { top: var(--header-h); background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .wo-livebar.is-paused { background: var(--surface-muted); }
+.wo-livebar.is-stale { background: #3A2A12; color: #F5F7FA; }
+html[data-theme="light"] .wo-livebar.is-stale { background: #F4E4C4; color: var(--ink); }
 .wo-livebar span, #workout-rest-label { color: var(--ink-soft); }
 .wo-livebar .button.secondary, .wo-live-confirm .button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
 #workout-finish, #workout-open, #workout-rest-skip { background: var(--forest); color: var(--on-accent); }

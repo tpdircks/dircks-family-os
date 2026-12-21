@@ -697,7 +697,7 @@ test('every form demo clip stays within the 12 second cap', () => {
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html', '../tests/workout-stale-fixture.html']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }
@@ -1085,6 +1085,74 @@ test('completed exercises and the next remaining lift follow checked sets', () =
   assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-curl')?.id, 'e-press');
   assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-ext')?.id, 'e-press');
   assert.deepEqual(model.sessionExerciseProgress(bundle, 'live'), { total: 3, completed: 1, remaining: 2 });
+});
+
+test('stale overnight sessions finish with a sensible duration and block a silent start hijack', () => {
+  const session = {
+    id: 'day2',
+    status: 'active',
+    routine_id: 'quads',
+    title: 'Day 2: Quads and Hamstrings',
+    started_at: '2026-12-20T16:00:00.000Z',
+    ended_at: null,
+    paused_at: null,
+    paused_seconds: 0,
+    performed_on: '2026-12-20',
+    updated_at: '2026-12-20T18:00:00.000Z'
+  };
+  const bundle = model.emptyBundle();
+  bundle.sessions.push(session);
+  bundle.sessionExercises.push({ id: 'e1', session_id: 'day2', exercise_id: 'squat', sort_order: 0 });
+  bundle.sets.push({
+    id: 's1',
+    session_exercise_id: 'e1',
+    set_index: 0,
+    weight_kg: 80,
+    reps: 8,
+    is_done: true,
+    is_warmup: false,
+    completed_at: '2026-12-20T18:00:00.000Z'
+  });
+  const now = new Date('2026-12-21T18:00:00.000Z');
+  assert.equal(model.sessionIsStale(session, now, '2026-12-21'), true);
+  assert.equal(model.startConflictsWithActive(session, 'glutes', '2026-12-21', now), true);
+  assert.equal(model.startConflictsWithActive(session, 'quads', '2026-12-21', now), true);
+  assert.equal(model.sessionDurationSeconds(bundle, session, now), 7500);
+  const finished = model.applyOps(bundle, model.finishSessionOps(bundle, session, now));
+  const saved = finished.sessions.find((row) => row.id === 'day2');
+  assert.equal(saved.status, 'completed');
+  assert.equal(saved.ended_at, '2026-12-20T18:05:00.000Z');
+  assert.equal(model.durationSeconds(saved.started_at, saved.ended_at, now, saved), 7500);
+  assert.equal(model.durationSeconds(saved.started_at, saved.ended_at, now, saved) < 4 * 3600, true);
+
+  const bare = model.emptyBundle();
+  const bareSession = { ...session, id: 'bare', updated_at: '2026-12-20T16:10:00.000Z' };
+  bare.sessions.push(bareSession);
+  bare.sessionExercises.push({ id: 'e2', session_id: 'bare', exercise_id: 'squat', sort_order: 0 });
+  bare.sets.push({
+    id: 's2',
+    session_exercise_id: 'e2',
+    set_index: 0,
+    weight_kg: 80,
+    reps: 8,
+    is_done: true,
+    is_warmup: false
+  });
+  const capped = model.applyOps(bare, model.finishSessionOps(bare, bareSession, now));
+  const cappedSaved = capped.sessions.find((row) => row.id === 'bare');
+  const cappedDuration = model.durationSeconds(cappedSaved.started_at, cappedSaved.ended_at, now, cappedSaved);
+  assert.equal(cappedDuration <= model.STALE_SESSION_SECONDS, true);
+  assert.equal(cappedDuration > 0, true);
+
+  const sameDay = {
+    ...session,
+    id: 'today',
+    performed_on: '2026-12-21',
+    started_at: '2026-12-21T16:00:00.000Z',
+    updated_at: '2026-12-21T16:40:00.000Z'
+  };
+  assert.equal(model.startConflictsWithActive(sameDay, 'quads', '2026-12-21', new Date('2026-12-21T16:50:00.000Z')), false);
+  assert.equal(model.startConflictsWithActive(sameDay, 'glutes', '2026-12-21', new Date('2026-12-21T16:50:00.000Z')), true);
 });
 
 test('legacy cardio reps still format as minutes when duration is missing', () => {

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-asset-root="../" data-app="workouts" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stale session fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261221b">
+  <script src="../workout-model.js?v=20261221b"></script>
+  <script src="../workout.js?v=20261221b"></script>
+</head>
+<body>
+  <section id="panel-workouts" data-tab-panel="workouts">
+    <p id="workout-today" class="eyebrow"></p>
+    <h1 id="workout-title">Workouts.</h1>
+    <p id="workout-lead" class="muted is-hidden"></p>
+    <p id="workout-sync"></p>
+    <p id="workout-error" class="is-hidden"></p>
+    <div id="workout-livebar" class="wo-livebar is-hidden">
+      <div>
+        <span id="workout-live-kicker"></span>
+        <strong id="workout-live-title"></strong>
+      </div>
+      <div class="wo-live-actions">
+        <strong id="workout-elapsed"></strong>
+        <button id="workout-pause" type="button"></button>
+        <button id="workout-finish" type="button"></button>
+        <button id="workout-open" type="button"></button>
+      </div>
+      <div id="workout-live-tools"></div>
+      <button id="workout-leave" type="button"></button>
+      <button id="workout-cancel" type="button"></button>
+      <div id="workout-live-confirm" class="is-hidden"></div>
+    </div>
+    <div id="workout-rest" class="is-hidden">
+      <span id="workout-rest-label"></span>
+      <button id="workout-rest-mute" type="button"></button>
+      <circle id="workout-rest-ring"></circle>
+      <strong id="workout-rest-clock"></strong>
+    </div>
+    <div id="workout-view"></div>
+    <nav id="workout-subnav">
+      <button type="button" data-workout-view="train">Train</button>
+      <button type="button" data-workout-view="plan">Plan</button>
+      <button type="button" data-workout-view="week">Week</button>
+      <button type="button" data-workout-view="history">History</button>
+      <button type="button" data-workout-view="progress">Progress</button>
+    </nav>
+  </section>
+  <pre id="dom-result">pending</pre>
+  <script>
+    const model = window.FamilyOSWorkoutModel;
+    const today = '2026-12-21';
+    const now = '2026-12-21T18:00:00.000Z';
+    const errors = [];
+    function assert(ok, message) { if (!ok) errors.push(message); }
+    function viewText() { return document.getElementById('workout-view').textContent; }
+    function clickDay(id) {
+      document.querySelector(`[data-act="select-cycle-day"][data-id="${id}"]`)?.click();
+    }
+    function liveBundle() {
+      return model.prepareBundle({
+        programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+        exercises: [
+          { id: 'squat', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento', muscle_group: 'quads', equipment: 'machine' },
+          { id: 'press', slug: 'barbell-bench-press', name_en: 'Barbell bench press', name_pt: 'Supino', muscle_group: 'chest', equipment: 'barbell' }
+        ],
+        routines: [
+          { id: 'quads', program_id: 'prog', slug: 'bb-quads', kind: 'plan', day_index: 1, name_en: 'Day 2: Quads and Hamstrings', name_pt: 'Dia 2: Quadriceps', sort_order: 1 },
+          { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 2, name_en: 'Day 3: Chest and Shoulders', name_pt: 'Dia 3: Peito', sort_order: 2 }
+        ],
+        routineItems: [
+          { id: 'riq', routine_id: 'quads', exercise_id: 'squat', sort_order: 0, target_sets: 3, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' },
+          { id: 'rip', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 3, rep_min: 5, rep_max: 8, rest_seconds: 180, count_unit: 'reps' }
+        ],
+        sessions: [{
+          id: 'day2',
+          status: 'active',
+          routine_id: 'quads',
+          title: 'Day 2: Quads and Hamstrings',
+          performed_on: '2026-12-20',
+          started_at: '2026-12-20T16:00:00.000Z',
+          paused_seconds: 0,
+          updated_at: '2026-12-20T18:00:00.000Z'
+        }],
+        sessionExercises: [
+          { id: 'e-day2', session_id: 'day2', exercise_id: 'squat', sort_order: 0, rest_seconds: 180, count_unit: 'reps' }
+        ],
+        sets: [
+          { id: 'q1', session_exercise_id: 'e-day2', set_index: 0, weight_kg: 80, reps: 8, is_done: true, is_warmup: false, completed_at: '2026-12-20T18:00:00.000Z' }
+        ],
+        absChecks: [],
+        weighins: []
+      });
+    }
+    function paint() {
+      window.FamilyOSWorkout.preview({
+        bundle: liveBundle(),
+        today,
+        now,
+        lang: 'en',
+        view: 'train'
+      });
+    }
+
+    try {
+      paint();
+      const bar = document.getElementById('workout-livebar');
+      assert(bar && !bar.classList.contains('is-hidden'), 'home keeps a banner for the unfinished workout');
+      assert(bar.classList.contains('is-stale'), 'yesterday session is marked stale');
+      assert((document.getElementById('workout-live-kicker')?.textContent || '').includes('Still open from yesterday'), 'banner says the workout is still open from yesterday');
+      assert((document.getElementById('workout-live-title')?.textContent || '').includes('Day 2: Quads and Hamstrings from yesterday is still open.'), 'banner names the open workout');
+      assert(!document.querySelector('.wo-focus'), 'home does not silently reopen yesterday logger');
+      const finish = document.getElementById('workout-finish');
+      assert(finish && !finish.classList.contains('is-hidden'), 'stale banner has a one-tap Finish button');
+      assert((finish?.textContent || '').includes('Finish'), 'stale Finish button is labeled Finish');
+      const elapsed = document.getElementById('workout-elapsed')?.textContent || '';
+      assert(elapsed === '2:05:00', `stale clock uses last set plus buffer, got ${elapsed}`);
+      assert(!elapsed.startsWith('22') && !elapsed.startsWith('26'), 'stale clock is not a runaway overnight timer');
+
+      clickDay('push');
+      assert(viewText().includes('Day 3: Chest and Shoulders'), 'Day 3 can be previewed');
+      document.querySelector('.wo-cycle-start')?.click();
+      assert(document.querySelector('.wo-conflict-sheet'), 'Start Workout on Day 3 opens the conflict sheet');
+      assert(!document.querySelector('.wo-focus'), 'Start Workout does not silently dump into Day 2');
+      assert(viewText().includes('Day 2: Quads and Hamstrings from yesterday is still open.'), 'sheet names the open workout');
+      assert(viewText().includes('Finish Day 2: Quads and Hamstrings and start Day 3: Chest and Shoulders'), 'sheet offers finish and start');
+      assert(viewText().includes('Resume Day 2: Quads and Hamstrings'), 'sheet offers resume');
+      assert(viewText().includes('Discard Day 2: Quads and Hamstrings and start Day 3: Chest and Shoulders'), 'sheet offers discard and start');
+
+      document.querySelector('[data-act="conflict-finish"]')?.click();
+      assert(document.querySelector('.wo-focus'), 'finishing Day 2 starts Day 3');
+      assert(viewText().includes('Barbell bench press') || viewText().includes('Day 3'), 'Day 3 logger is open');
+      const fresh = document.getElementById('workout-focus-time')?.textContent
+        || document.getElementById('workout-elapsed')?.textContent
+        || '';
+      assert(fresh === '0:00:00' || fresh === '00:00', `Day 3 starts with a fresh timer, got ${fresh}`);
+      assert(!document.querySelector('.wo-conflict-sheet'), 'conflict sheet closes after finish and start');
+
+      document.querySelector('[data-act="focus-leave"]')?.click();
+      document.querySelector('[data-workout-view="history"]')?.click();
+      const historyText = viewText();
+      assert(historyText.includes('Day 2: Quads and Hamstrings'), 'finished Day 2 is in History');
+      document.querySelector('[data-act="open-history"]')?.click();
+      const detail = viewText();
+      assert(detail.includes('2:05:00') || detail.includes('02:05:00'), `Day 2 history keeps the sensible duration, got ${detail.slice(0, 180)}`);
+    } catch (error) {
+      errors.push(String(error && error.message ? error.message : error));
+    }
+    document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+  </script>
+</body>
+</html>

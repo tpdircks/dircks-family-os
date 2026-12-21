@@ -479,6 +479,31 @@ test('swap stays on Murray equipment and keeps logged sets', () => {
   assert.equal(/delete\s+from\s+family_private\.workout_/i.test(sql), false);
 });
 
+test('bodyweight dip is the first swap for assisted dip and shows the gym photo', () => {
+  const library = [
+    { id: 'ad', slug: 'assisted-dip', name_en: 'Assisted dip', muscle_group: 'chest', equipment: 'machine' },
+    { id: 'd', slug: 'dip', name_en: 'Dip', muscle_group: 'chest', equipment: 'bodyweight' },
+    { id: 'md', slug: 'machine-dip', name_en: 'Machine dip', muscle_group: 'chest', equipment: 'machine' },
+    { id: 'tp', slug: 'triceps-pushdown', name_en: 'Triceps pushdown', muscle_group: 'triceps', equipment: 'cable' },
+    { id: 'mp', slug: 'machine-pushdown', name_en: 'Machine pushdown', muscle_group: 'triceps', equipment: 'machine' },
+    { id: 'pu', slug: 'push-up', name_en: 'Push-up', muscle_group: 'chest', equipment: 'bodyweight' }
+  ];
+  const assisted = model.swapAlternates(library, library[0]);
+  assert.equal(assisted[0].slug, 'dip');
+  const dip = model.swapAlternates(library, library[1]);
+  assert.equal(dip[0].slug, 'assisted-dip');
+  const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
+  assert.equal(visual.kind, 'photo');
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261220a$/);
+  assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
+  assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
+  const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
+  assert.equal(index.includes('./assets/exercises/dip/eos.webp'), true);
+  const clip = model.formVideo('dip');
+  assert.equal(clip.youtubeId, '4LA1kF7yCGo');
+  assert.equal(clip.durationSec <= model.MAX_FORM_VIDEO_SEC, true);
+});
+
 test('plates per side and supersets follow the gym rules', () => {
   const bar = { slug: 'barbell-row', equipment: 'barbell', bar_kg: null };
   assert.equal(model.isPlateLoaded(bar), true);
@@ -598,7 +623,7 @@ test('swapping a planned exercise does not start a session', () => {
   assert.equal(model.swapPlanItemOps({ item: updated.routineItems.find((row) => row.id === 'ri1'), nextExercise: next }).length, 0);
 });
 
-test('form demo videos match the verified 44 exercise map', () => {
+test('form demo videos match the verified 45 exercise map', () => {
   const expected = {
     'assisted-pull-up': '8ygapPMYK1I',
     'hammer-chest-supported-row': '_FrrYQxA6kc',
@@ -631,6 +656,7 @@ test('form demo videos match the verified 44 exercise map', () => {
     'incline-dumbbell-press': '5CECBjd7HLQ',
     'machine-chest-press': 'NwzUje3z0qY',
     'assisted-dip': 'yZ83t4mrPrI',
+    'dip': '4LA1kF7yCGo',
     'pec-deck': 'FDay9wFe5uE',
     'cable-fly': '4mfLHnFL0Uw',
     'cable-crunch': '6GMKPQVERzw',
@@ -646,7 +672,7 @@ test('form demo videos match the verified 44 exercise map', () => {
     'leg-press-calf-raise': 'Oj-eQ4UGOAI'
   };
   const slugs = Object.keys(expected);
-  assert.equal(slugs.length, 44);
+  assert.equal(slugs.length, 45);
   assert.deepEqual(model.formVideoSlugs().slice().sort(), slugs.slice().sort());
   for (const slug of slugs) {
     const video = model.formVideo(slug);

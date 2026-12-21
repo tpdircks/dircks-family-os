@@ -6,6 +6,8 @@
   const model = () => window.FamilyOSWorkoutModel;
   const LANG_KEY = 'family-os-plan-lang';
   const SOUND_KEY = 'family-os-rest-sound';
+  const REST_SECONDS_KEY = 'family-os-rest-seconds';
+  const REST_MODE_KEY = 'family-os-rest-mode';
   const UI = {
     title: { en: 'Workouts.', pt: 'Treinos.' },
     lead: { en: '', pt: '' },
@@ -18,10 +20,22 @@
     inProgress: { en: 'In progress', pt: 'Em andamento' },
     rest: { en: 'Rest', pt: 'Descanso' },
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
+    restDoneAlert: { en: 'Rest done. Time for your next set.', pt: 'Descanso concluído. Hora da próxima série.' },
+    restDoneNoticeTitle: { en: 'Rest done', pt: 'Descanso concluído' },
+    restDoneNoticeBody: { en: 'Time for your next set', pt: 'Hora da próxima série' },
+    nextSet: { en: 'Next set', pt: 'Próxima série' },
     skip: { en: 'Skip', pt: 'Pular' },
     dismiss: { en: 'Dismiss', pt: 'Fechar' },
     mute: { en: 'Mute', pt: 'Silenciar' },
     unmute: { en: 'Sound', pt: 'Som' },
+    restTime: { en: 'Rest time', pt: 'Tempo de descanso' },
+    restPref: { en: 'Rest {time}', pt: 'Descanso {time}' },
+    myRestDefault: { en: 'My default', pt: 'Meu padrão' },
+    exerciseRestDefault: { en: 'Exercise default', pt: 'Padrão do exercício' },
+    restPrefHint: { en: 'Lifting sets start this rest. Cardio does not.', pt: 'Séries de peso começam este descanso. Cardio não.' },
+    restSeconds: { en: 'Seconds', pt: 'Segundos' },
+    restShorter: { en: 'Shorter rest', pt: 'Descanso menor' },
+    restLonger: { en: 'Longer rest', pt: 'Descanso maior' },
     plates: { en: 'Plates', pt: 'Anilhas' },
     perSide: { en: 'Per side', pt: 'Por lado' },
     tooLight: { en: 'That is under the starting weight.', pt: 'Isso fica abaixo do peso inicial.' },
@@ -258,6 +272,7 @@
   let restAlarmTimer = null;
   let flushing = null;
   let audioCtx = null;
+  let audioReleaseTimer = null;
   let wakeLock = null;
   let plateSetId = null;
   let prFlash = '';
@@ -271,6 +286,7 @@
   let focusId = null;
   let listOpen = false;
   let exitOpen = false;
+  let restPrefOpen = false;
   let toolsOpen = false;
   let warmupHidden = {};
   let loggerOpen = true;
@@ -350,6 +366,7 @@
     picker = null;
     listOpen = false;
     exitOpen = false;
+    restPrefOpen = false;
     focusId = null;
   }
   function formatStartedAt(iso) {
@@ -782,6 +799,7 @@
     clearInterval(tickTimer);
     clearTimeout(flushTimer);
     clearRestAlarm();
+    releaseAudio();
     tickTimer = null;
     flushTimer = null;
   }
@@ -790,10 +808,95 @@
     try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch (error) { return true; }
   }
 
-  function primeAudio() {
+  function userRestSeconds() {
+    try {
+      const raw = localStorage.getItem(REST_SECONDS_KEY);
+      if (raw == null || raw === '') return model().REST_DEFAULT_SECONDS;
+      return model().clampRestSeconds(raw);
+    } catch (error) {
+      return model().REST_DEFAULT_SECONDS;
+    }
+  }
+
+  function restMode() {
+    try { return model().restModeOf(localStorage.getItem(REST_MODE_KEY)); } catch (error) { return 'user'; }
+  }
+
+  function saveRestSeconds(value) {
+    const seconds = model().clampRestSeconds(value);
+    try { localStorage.setItem(REST_SECONDS_KEY, String(seconds)); } catch (error) { /* storage off */ }
+    return seconds;
+  }
+
+  function saveRestMode(value) {
+    const mode = model().restModeOf(value);
+    try { localStorage.setItem(REST_MODE_KEY, mode); } catch (error) { /* storage off */ }
+    return mode;
+  }
+
+  function restPrefLabel() {
+    return fillCopy('restPref', { time: model().formatRest(userRestSeconds()) });
+  }
+
+  function restSecondsForEntry(entry) {
+    const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
+    return model().restSecondsForLoggedSet({
+      mode: restMode(),
+      userSeconds: userRestSeconds(),
+      entry,
+      exercise
+    });
+  }
+
+  function setAudioSessionType(type) {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        navigator.audioSession.type = type;
+        return true;
+      }
+    } catch (error) { /* older browsers ignore audio session hints */ }
+    return false;
+  }
+
+  function setAmbientAudioSession() {
+    setAudioSessionType('ambient');
+  }
+
+  function setTransientAudioSession() {
+    if (!setAudioSessionType('transient')) setAmbientAudioSession();
+  }
+
+  function releaseAudio() {
+    if (audioReleaseTimer) {
+      clearTimeout(audioReleaseTimer);
+      audioReleaseTimer = null;
+    }
+    if (audioCtx) {
+      try {
+        if (audioCtx.state === 'running' && audioCtx.suspend) {
+          const suspended = audioCtx.suspend();
+          if (suspended && typeof suspended.catch === 'function') suspended.catch(() => {});
+        }
+      } catch (error) { /* audio can already be closed */ }
+    }
+    setAmbientAudioSession();
+  }
+
+  function releaseAudioSoon() {
+    if (audioReleaseTimer) clearTimeout(audioReleaseTimer);
+    audioReleaseTimer = setTimeout(() => {
+      audioReleaseTimer = null;
+      releaseAudio();
+    }, 1000);
+  }
+
+  function primeAudio(sessionType) {
+    if (!soundOn()) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     try {
+      if (sessionType === 'transient') setTransientAudioSession();
+      else setAmbientAudioSession();
       if (!audioCtx) audioCtx = new Ctx();
       if (audioCtx.state === 'suspended' && audioCtx.resume) {
         const resumed = audioCtx.resume();
@@ -823,23 +926,48 @@
   }
 
   function playRestChime() {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
+      releaseAudio();
+      return;
+    }
     const now = audioCtx.currentTime;
     tone(now, 880, 0.22);
     tone(now + 0.26, 1175, 0.34);
+    releaseAudioSoon();
+  }
+
+  function notifyRestDone() {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const notice = new Notification(t('restDoneNoticeTitle'), {
+        body: t('restDoneNoticeBody'),
+        tag: 'family-os-rest-done',
+        silent: true
+      });
+      if (notice && typeof notice.close === 'function') {
+        setTimeout(() => {
+          try { notice.close(); } catch (error) { /* notification can already be gone */ }
+        }, 8000);
+      }
+    } catch (error) { /* notifications stay optional */ }
   }
 
   function beep() {
     try {
       if (navigator.vibrate) navigator.vibrate([180, 70, 220]);
     } catch (error) { /* vibration is optional */ }
+    notifyRestDone();
     if (!soundOn()) return;
-    if (!audioCtx) primeAudio();
-    if (!audioCtx) return;
+    setTransientAudioSession();
+    if (!audioCtx) primeAudio('transient');
+    if (!audioCtx) {
+      setAmbientAudioSession();
+      return;
+    }
     if (audioCtx.state === 'suspended' && audioCtx.resume) {
       const resumed = audioCtx.resume();
       if (resumed && typeof resumed.then === 'function') {
-        resumed.then(() => playRestChime()).catch(() => {});
+        resumed.then(() => playRestChime()).catch(() => { releaseAudio(); });
         return;
       }
     }
@@ -923,8 +1051,17 @@
 
   function syncRestChrome(done) {
     const skip = $('workout-rest-skip');
+    const dismiss = $('workout-rest-dismiss');
+    const minus = $('workout-rest-minus');
+    const plus = $('workout-rest-plus');
     const mute = $('workout-rest-mute');
-    if (skip) skip.textContent = done ? t('dismiss') : t('skip');
+    if (skip) skip.textContent = done ? t('nextSet') : t('skip');
+    if (dismiss) {
+      dismiss.textContent = t('dismiss');
+      dismiss.classList.toggle('is-hidden', !done);
+    }
+    if (minus) minus.classList.toggle('is-hidden', Boolean(done));
+    if (plus) plus.classList.toggle('is-hidden', Boolean(done));
     if (mute) {
       mute.textContent = soundOn() ? t('mute') : t('unmute');
       mute.setAttribute('aria-pressed', soundOn() ? 'true' : 'false');
@@ -966,7 +1103,7 @@
     if (remain <= 0) {
       clearRestAlarm();
       if (clock) clock.textContent = '0:00';
-      if (label) label.textContent = t('restDone');
+      if (label) label.textContent = t('restDoneAlert');
       paintRing(0);
       box.classList.add('is-done');
       syncRestChrome(true);
@@ -987,7 +1124,7 @@
 
   function shiftRest(delta) {
     if (!rest) return;
-    primeAudio();
+    if (soundOn()) primeAudio();
     if (rest.frozen != null) {
       rest.frozen = Math.max(0, rest.frozen + delta);
       rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
@@ -1031,7 +1168,7 @@
   }
 
   function armRest(entry) {
-    const seconds = Number(entry?.rest_seconds) || 0;
+    const seconds = restSecondsForEntry(entry);
     if (!seconds) return;
     const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
     rest = {
@@ -1040,7 +1177,7 @@
       label: model().nameOf(exercise, lang),
       fired: false
     };
-    primeAudio();
+    if (soundOn()) primeAudio();
     persistRest();
     paintRest();
     scheduleRestAlarm();
@@ -1090,7 +1227,7 @@
 
   function finishAutoAdvance() {
     if (!advanceNextId) return;
-    if (userIsEditing() || listOpen || exitOpen) {
+    if (userIsEditing() || listOpen || exitOpen || restPrefOpen) {
       advanceTimer = setTimeout(finishAutoAdvance, 280);
       return;
     }
@@ -1152,6 +1289,35 @@
       try { next.setSelectionRange(saved.start, saved.end); } catch (error) { /* some inputs skip selection */ }
     }
     return document.activeElement === next;
+  }
+
+  function goToNextOpenSet() {
+    const session = active();
+    if (!session) return;
+    const entries = sessionEntries(session);
+    let entry = currentFocus(session);
+    let nextSet = entry ? model().setsFor(bundle, entry.id).find((row) => !row.is_done) : null;
+    if (!nextSet) {
+      const nextEntry = model().nextUncompletedEntry(bundle, entries, entry?.id);
+      if (nextEntry) {
+        focusId = nextEntry.id;
+        persist();
+        paint();
+        entry = nextEntry;
+        nextSet = model().setsFor(bundle, entry.id).find((row) => !row.is_done);
+      }
+    }
+    const target = nextSet
+      ? (document.querySelector(`[data-field="reps"][data-id="${nextSet.id}"]`)
+        || document.querySelector(`[data-field="seconds"][data-id="${nextSet.id}"]`)
+        || document.querySelector(`[data-field="minutes"][data-id="${nextSet.id}"]`)
+        || document.querySelector(`[data-act="set-done"][data-id="${nextSet.id}"]`))
+      : document.querySelector('.wo-focus-nav');
+    if (!target) return;
+    try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (error) { target.scrollIntoView(); }
+    if (target.matches?.('input')) {
+      try { target.focus({ preventScroll: true }); } catch (error) { target.focus(); }
+    }
   }
 
   function revealNextWork(entryId) {
@@ -1607,6 +1773,7 @@
       ? `&start=${startSec}&end=${endSec}`
       : '';
     frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1${clip}`;
+    frame.setAttribute('playsinline', '');
     frame.title = host.dataset.formTitle || t('playVideo');
     frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
     frame.setAttribute('allowfullscreen', '');
@@ -1753,6 +1920,7 @@
       i: inspect ? `${inspect.kind || ''}:${inspect.id || ''}:${inspect.swapId || ''}` : '',
       l: listOpen ? 1 : 0,
       x: exitOpen ? 1 : 0,
+      rp: restPrefOpen ? 1 : 0,
       pl: plateSetId || '',
       e: editor || '',
       r: recap ? 1 : 0,
@@ -1763,7 +1931,7 @@
 
   function navKey(state) {
     const row = state || readNav();
-    return [row.v, row.h, row.hr, row.p, row.s, row.i, row.l, row.x, row.pl, row.e, row.r, row.lg, row.c].join('|');
+    return [row.v, row.h, row.hr, row.p, row.s, row.i, row.l, row.x, row.rp, row.pl, row.e, row.r, row.lg, row.c].join('|');
   }
 
   function navDepth(state) {
@@ -1774,6 +1942,7 @@
     if (row.lg && active() && row.v === 'train') depth += 1;
     if (row.l) depth += 1;
     if (row.x) depth += 1;
+    if (row.rp) depth += 1;
     if (row.i) depth += 1;
     if (row.i && String(row.i).split(':')[2]) depth += 1;
     if (row.s) depth += 1;
@@ -1802,6 +1971,7 @@
     } else inspect = null;
     listOpen = Boolean(state.l);
     exitOpen = Boolean(state.x);
+    restPrefOpen = Boolean(state.rp);
     plateSetId = state.pl || null;
     editor = state.e || null;
     if (!state.r) recap = null;
@@ -1843,6 +2013,10 @@
     }
     if (listOpen) {
       listOpen = false;
+      return true;
+    }
+    if (restPrefOpen) {
+      restPrefOpen = false;
       return true;
     }
     if (exitOpen) {
@@ -2201,6 +2375,7 @@
     const tools = el('div', 'wo-list-tools');
     tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
     if (model().finisherForDate(bundle, today())) tools.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
+    tools.append(actionButton('button secondary wo-go', restPrefLabel(), 'open-rest-pref'));
     tools.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
     tools.append(actionButton('button secondary wo-go', t('finishWorkout'), 'end-workout'));
     if (pendingFinish) tools.append(finishConfirm());
@@ -2223,6 +2398,82 @@
     return card;
   }
 
+  function paintRestPrefSheet() {
+    const back = el('div', 'wo-sheet-back');
+    back.dataset.act = 'close-rest-pref';
+    const sheet = el('section', 'wo-sheet wo-rest-pref-sheet');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'wo-rest-pref-title');
+    sheet.append(el('div', 'wo-sheet-grab'));
+    const title = el('h2', '', t('restTime'));
+    title.id = 'wo-rest-pref-title';
+    sheet.append(navBar(t('close'), 'close-rest-pref', ''));
+    sheet.append(title);
+    const seconds = userRestSeconds();
+    const clock = el('strong', 'wo-rest-pref-clock', model().formatRest(seconds));
+    clock.id = 'workout-rest-pref-clock';
+    sheet.append(clock);
+    sheet.append(el('p', 'small muted', t('restPrefHint')));
+    const modes = el('div', 'wo-rest-pref-modes');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', t('restTime'));
+    const userMode = actionButton(`wo-chip${restMode() === 'user' ? ' is-on' : ''}`, `${t('myRestDefault')} (${model().formatRest(seconds)})`, 'rest-mode', { mode: 'user' });
+    userMode.setAttribute('aria-pressed', restMode() === 'user' ? 'true' : 'false');
+    const exerciseMode = actionButton(`wo-chip${restMode() === 'exercise' ? ' is-on' : ''}`, t('exerciseRestDefault'), 'rest-mode', { mode: 'exercise' });
+    exerciseMode.setAttribute('aria-pressed', restMode() === 'exercise' ? 'true' : 'false');
+    modes.append(userMode, exerciseMode);
+    sheet.append(modes);
+    const presets = el('div', 'wo-rest-pref-presets');
+    for (const preset of model().REST_PRESETS) {
+      const chip = actionButton(`wo-chip${seconds === preset && restMode() === 'user' ? ' is-on' : ''}`, model().formatRest(preset), 'rest-preset', { seconds: String(preset) });
+      chip.setAttribute('aria-pressed', seconds === preset && restMode() === 'user' ? 'true' : 'false');
+      presets.append(chip);
+    }
+    sheet.append(presets);
+    const stepper = el('div', 'wo-rest-pref-stepper');
+    const minus = actionButton('button secondary', '-15s', 'rest-pref-step', { dir: '-15' });
+    minus.setAttribute('aria-label', t('restShorter'));
+    const plus = actionButton('button secondary', '+15s', 'rest-pref-step', { dir: '15' });
+    plus.setAttribute('aria-label', t('restLonger'));
+    const custom = el('label', 'wo-rest-pref-custom');
+    custom.append(el('span', '', t('restSeconds')));
+    const input = el('input');
+    input.type = 'number';
+    input.inputMode = 'numeric';
+    input.min = String(model().REST_MIN_SECONDS);
+    input.max = String(model().REST_MAX_SECONDS);
+    input.step = '15';
+    input.value = String(seconds);
+    input.dataset.field = 'rest-pref-seconds';
+    input.setAttribute('aria-label', t('restSeconds'));
+    custom.append(input);
+    stepper.append(minus, custom, plus);
+    sheet.append(stepper);
+    sheet.append(actionButton('button primary wo-go', t('done'), 'close-rest-pref'));
+    back.append(sheet);
+    return back;
+  }
+
+  function openRestPref() {
+    restPrefOpen = true;
+    listOpen = false;
+    exitOpen = false;
+    inspect = null;
+    paint();
+  }
+
+  function closeRestPref() {
+    restPrefOpen = false;
+    paint();
+  }
+
+  function applyRestPrefSeconds(value) {
+    saveRestSeconds(value);
+    saveRestMode('user');
+    paint();
+  }
+
   function paintExitSheet(session) {
     const back = el('div', 'wo-sheet-back');
     back.dataset.act = 'close-exit';
@@ -2230,6 +2481,7 @@
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-modal', 'true');
     sheet.append(navBar(t('backToWorkout'), 'close-exit', session.title || t('emptyTitle')));
+    sheet.append(actionButton('button secondary wo-go', restPrefLabel(), 'open-rest-pref'));
     sheet.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
     sheet.append(actionButton('button secondary wo-go', t('backToToday'), 'focus-leave'));
     sheet.append(actionButton('button secondary wo-go', staleSession(session) ? t('finishStale') : t('finishWorkout'), 'end-workout'));
@@ -2360,6 +2612,9 @@
     const tools = el('div', 'wo-focus-top-tools');
     const count = entries.length ? `${t('exerciseOf')} ${Math.max(1, entries.findIndex((row) => row.id === entry?.id) + 1)}/${entries.length}` : `${t('exerciseOf')} 0/0`;
     tools.append(actionButton('wo-focus-pill', count, 'open-list'));
+    const restPill = actionButton('wo-focus-pill', model().formatRest(userRestSeconds()), 'open-rest-pref');
+    restPill.setAttribute('aria-label', t('restTime'));
+    tools.append(restPill);
     tools.append(actionButton('wo-focus-pill', t('sessionTools'), 'open-exit'));
     top.append(tools);
     root.append(top);
@@ -2387,6 +2642,7 @@
       root.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
       if (listOpen) root.append(paintExerciseList(session));
       if (exitOpen) root.append(paintExitSheet(session));
+      if (restPrefOpen) root.append(paintRestPrefSheet());
       return root;
     }
     const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
@@ -2470,6 +2726,7 @@
     }
     if (listOpen) root.append(paintExerciseList(session));
     if (exitOpen) root.append(paintExitSheet(session));
+    if (restPrefOpen) root.append(paintRestPrefSheet());
     return root;
   }
 
@@ -3054,11 +3311,16 @@
       $('workout-lead').classList.toggle('is-hidden', !t('lead'));
     }
     if ($('workout-refresh')) $('workout-refresh').textContent = t('refresh');
+    if ($('workout-rest-pref')) {
+      $('workout-rest-pref').textContent = restPrefLabel();
+      $('workout-rest-pref').setAttribute('aria-label', t('restTime'));
+    }
     if ($('workout-finish')) $('workout-finish').textContent = t('end');
     if ($('workout-leave')) $('workout-leave').textContent = t('leave');
     if ($('workout-open')) $('workout-open').textContent = t('backToWorkout');
     if ($('workout-rest-minus')) $('workout-rest-minus').textContent = '-15s';
     if ($('workout-rest-plus')) $('workout-rest-plus').textContent = '+15s';
+    if ($('workout-rest-dismiss')) $('workout-rest-dismiss').textContent = t('dismiss');
     syncRestChrome(Boolean(rest && ((rest.frozen != null && rest.frozen <= 0) || (rest.deadline != null && rest.deadline <= Date.now()))));
     for (const [id, value] of [['workout-lang-pt', 'pt'], ['workout-lang-en', 'en']]) {
       const button = $(id);
@@ -3148,7 +3410,8 @@
     root.replaceChildren(view);
     if (inspect && !picker && !swap) root.append(paintInspect());
     if (startConflict && !picker && !swap) root.append(paintStartConflict());
-    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen || startConflict) && !picker && !swap));
+    if (restPrefOpen && !picker && !swap && !root.querySelector('.wo-rest-pref-sheet')) root.append(paintRestPrefSheet());
+    document.body.classList.toggle('wo-sheet-open', Boolean((inspect || listOpen || exitOpen || restPrefOpen || startConflict) && !picker && !swap));
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
@@ -3166,6 +3429,7 @@
     plateSetId = null;
     listOpen = false;
     exitOpen = false;
+    restPrefOpen = false;
     if (name !== 'history') historyId = null;
     if (name === 'train') {
       previewNext = false;
@@ -3517,7 +3781,7 @@
     const done = !set.is_done;
     const wasComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
     let move = null;
-    primeAudio();
+    if (soundOn()) primeAudio();
     if (done && session?.status === 'active') {
       move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
       if (move.rest) armRest(entry);
@@ -3803,7 +4067,6 @@
     if (livePhoto && !event.target.closest('button, a, input, textarea, select, .wo-sheet, .wo-video-player')) {
       const host = videoHost(livePhoto);
       if (host) {
-        primeAudio();
         openFormVideo(host);
         return;
       }
@@ -3811,7 +4074,6 @@
       const session = active();
       const entry = currentFocus(session);
       if (card?.dataset.entry || entry) {
-        primeAudio();
         inspect = { kind: 'session', id: card?.dataset.entry || entry.id, swapId: null };
         paint();
         return;
@@ -3819,7 +4081,6 @@
     }
     const button = event.target.closest('[data-act]');
     if (!button || !button.closest('#workout-view, #workout-livebar')) return;
-    primeAudio();
     const act = button.dataset.act;
     const id = button.dataset.id;
     if (act.endsWith('-step') && id) {
@@ -3837,9 +4098,32 @@
       paint();
       return;
     }
+    if (act === 'open-rest-pref') {
+      openRestPref();
+      return;
+    }
+    if (act === 'close-rest-pref') {
+      if (button.classList.contains('wo-sheet-back') && event.target.closest('.wo-sheet')) return;
+      closeRestPref();
+      return;
+    }
+    if (act === 'rest-preset') {
+      applyRestPrefSeconds(button.dataset.seconds);
+      return;
+    }
+    if (act === 'rest-pref-step') {
+      applyRestPrefSeconds(userRestSeconds() + (Number(button.dataset.dir) || 0));
+      return;
+    }
+    if (act === 'rest-mode') {
+      saveRestMode(button.dataset.mode);
+      paint();
+      return;
+    }
     if (act === 'open-list') {
       listOpen = true;
       exitOpen = false;
+      restPrefOpen = false;
       paint();
       return;
     }
@@ -3852,6 +4136,7 @@
     if (act === 'open-exit') {
       exitOpen = true;
       listOpen = false;
+      restPrefOpen = false;
       paint();
       return;
     }
@@ -4253,6 +4538,9 @@
       const table = field === 'session-note' ? 'workout_sessions' : 'workout_session_exercises';
       commitNote(table, event.target.dataset.id, event.target.value);
     }
+    if (field === 'rest-pref-seconds' && event.type === 'change') {
+      applyRestPrefSeconds(event.target.value);
+    }
   }
 
   function onSubmit(event) {
@@ -4491,7 +4779,6 @@
         if (advanceNextId) finishAutoAdvance();
       }, 80);
     });
-    document.querySelector('[data-tab-panel="workouts"]')?.addEventListener('pointerdown', primeAudio);
     $('workout-subnav')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-workout-view]');
       if (!button) return;
@@ -4500,6 +4787,7 @@
     $('workout-lang-pt')?.addEventListener('click', () => chooseLang('pt'));
     $('workout-lang-en')?.addEventListener('click', () => chooseLang('en'));
     $('workout-refresh')?.addEventListener('click', () => load({ client }));
+    $('workout-rest-pref')?.addEventListener('click', () => openRestPref());
     $('workout-finish')?.addEventListener('click', requestFinishWorkout);
     $('workout-pause')?.addEventListener('click', togglePause);
     $('workout-leave')?.addEventListener('click', () => {
@@ -4525,18 +4813,23 @@
     });
     $('workout-rest-minus')?.addEventListener('click', () => shiftRest(-15));
     $('workout-rest-plus')?.addEventListener('click', () => shiftRest(15));
-    $('workout-rest-skip')?.addEventListener('click', () => { rest = null; persistRest(); paintRest(); });
+    $('workout-rest-skip')?.addEventListener('click', () => {
+      const done = Boolean($('workout-rest')?.classList.contains('is-done'));
+      rest = null;
+      persistRest();
+      paintRest();
+      if (done) goToNextOpenSet();
+    });
+    $('workout-rest-dismiss')?.addEventListener('click', () => { rest = null; persistRest(); paintRest(); });
     $('workout-rest-mute')?.addEventListener('click', () => {
-      try { localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on'); } catch (error) { /* storage off */ }
-      primeAudio();
+      const nextOn = !soundOn();
+      try { localStorage.setItem(SOUND_KEY, nextOn ? 'on' : 'off'); } catch (error) { /* storage off */ }
+      if (nextOn) primeAudio();
+      else releaseAudio();
       syncRestChrome(Boolean($('workout-rest')?.classList.contains('is-done')));
     });
     function resumeVisibleClocks() {
       if (document.visibilityState !== 'visible') return;
-      if (audioCtx && audioCtx.state === 'suspended' && audioCtx.resume) {
-        const resumed = audioCtx.resume();
-        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
-      }
       paintElapsed(active());
       paintRest();
       paintLiveClocks();
@@ -4709,6 +5002,7 @@
     focusId = null;
     listOpen = false;
     exitOpen = false;
+    restPrefOpen = false;
     toolsOpen = false;
     warmupHidden = {};
     loggerOpen = true;
@@ -4770,6 +5064,7 @@
     focusId = options?.focusId || null;
     listOpen = Boolean(options?.listOpen);
     exitOpen = Boolean(options?.exitOpen);
+    restPrefOpen = Boolean(options?.restPrefOpen);
     toolsOpen = Boolean(options?.toolsOpen);
     warmupHidden = options?.warmupHidden && typeof options.warmupHidden === 'object' ? options.warmupHidden : {};
     loggerOpen = options?.loggerOpen !== false;

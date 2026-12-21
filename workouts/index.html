@@ -15,13 +15,13 @@
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <script src="../theme.js?v=20261221b"></script>
-  <link rel="stylesheet" href="../styles.css?v=20261221b">
+  <script src="../theme.js?v=20261221c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261221c">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" crossorigin="anonymous" defer></script>
   <script src="../config.js" defer></script>
-  <script src="../workout-model.js?v=20261221b" defer></script>
-  <script src="../workout.js?v=20261221b" defer></script>
-  <script src="./boot.js?v=20261221b" defer></script>
+  <script src="../workout-model.js?v=20261221c" defer></script>
+  <script src="../workout.js?v=20261221c" defer></script>
+  <script src="./boot.js?v=20261221c" defer></script>
 </head>
 <body>
   <main id="wo-login" class="login-shell">
@@ -71,6 +71,7 @@
               <button type="button" id="workout-lang-pt" aria-pressed="false">PT</button>
               <button type="button" id="workout-lang-en" class="selected" aria-pressed="true">EN</button>
             </div>
+            <button id="workout-rest-pref" class="button secondary" type="button">Rest 1:30</button>
             <button id="workout-refresh" class="button secondary" type="button">Refresh</button>
           </div>
         </section>
@@ -105,6 +106,7 @@
             <div class="wo-rest-actions">
               <button id="workout-rest-minus" type="button">-15s</button>
               <button id="workout-rest-skip" type="button">Skip</button>
+              <button id="workout-rest-dismiss" class="is-hidden" type="button">Dismiss</button>
               <button id="workout-rest-plus" type="button">+15s</button>
               <button id="workout-rest-mute" type="button" aria-pressed="true">Mute</button>
             </div>

@@ -127,7 +127,8 @@
       assertBack('Back', 'focused Back button');
       const top = document.querySelector('.wo-focus-top');
       const pills = [...(top?.querySelectorAll('.wo-back, .wo-focus-pill') || [])];
-      assert(pills.length === 3, 'focused top bar has Back, exercise count, and Session');
+      assert(pills.length === 4, 'focused top bar has Back, exercise count, rest time, and Session');
+      assert(pills.some((node) => node.dataset.act === 'open-rest-pref' && node.textContent === '1:30'), 'focused top bar shows the rest preference');
       const tops = pills.map((node) => Math.round(node.getBoundingClientRect().top));
       assert(tops.every((value) => value === tops[0]), 'focused top bar stays on one row');
       assert(top && top.scrollWidth <= top.clientWidth + 1, 'focused top bar does not overflow');

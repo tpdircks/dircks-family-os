@@ -723,7 +723,7 @@ test('every form demo clip stays within the 12 second cap', () => {
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html', '../tests/workout-stale-fixture.html']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html', '../tests/workout-stale-fixture.html', '../tests/workout-extra-fixture.html']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }
@@ -1208,3 +1208,141 @@ test('legacy cardio reps still format as minutes when duration is missing', () =
   assert.equal(parsed.speed_kph, 4.83);
   assert.equal(parsed.incline_pct, 2);
 });
+
+function extraLibrary() {
+  const bundle = dayBundle();
+  bundle.exercises.push(
+    { id: 'pushup', slug: 'push-up', name_en: 'Push-up', name_pt: 'Flexao', muscle_group: 'chest', equipment: 'bodyweight' },
+    { id: 'assist', slug: 'assisted-pull-up', name_en: 'Assisted pull-up', name_pt: 'Barra assistida', muscle_group: 'upper_back', equipment: 'machine' },
+    { id: 'stairs', slug: 'stair-climber', name_en: 'Stair climber', name_pt: 'Escada', muscle_group: 'cardio', equipment: 'machine' }
+  );
+  return model.prepareBundle(bundle);
+}
+
+function saveExtra(bundle, exerciseId, sets, extra) {
+  const exercise = model.exerciseMap(bundle).get(exerciseId);
+  const built = model.buildExtraWorkSession({
+    exercise,
+    sets,
+    note: extra?.note || '',
+    lang: extra?.lang || 'en',
+    now: extra?.now || new Date('2026-12-18T20:00:00.000Z'),
+    idFactory: extra?.idFactory || ids(),
+    performedOn: extra?.performedOn || '2026-12-18'
+  });
+  assert.equal(built.errors.length, 0, built.errors.join(','));
+  return {
+    built,
+    bundle: model.applyOps(bundle, model.sessionToOps(built, built.session.ended_at))
+  };
+}
+
+test('extra work sessions save tracking types without advancing the split', () => {
+  const today = '2026-12-18';
+  let bundle = extraLibrary();
+  const nextId = ids();
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-back');
+
+  const pull = saveExtra(bundle, 'pullup', [{ reps: '8' }, { reps: '6' }], { idFactory: nextId });
+  bundle = pull.bundle;
+  assert.equal(pull.built.session.routine_id, null);
+  assert.equal(pull.built.session.status, 'completed');
+  assert.equal(pull.built.session.title, 'Extra: Pull-up');
+  assert.equal(pull.built.session.performed_on, today);
+  assert.equal(pull.built.session.did_cardio, false);
+  assert.equal(pull.built.sessionExercises[0].count_unit, 'reps');
+  assert.equal(pull.built.sets.every((row) => row.is_done && row.completed_at), true);
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-back');
+
+  const push = saveExtra(bundle, 'pushup', [{ reps: '15', weight: '10' }], { lang: 'en', idFactory: nextId });
+  bundle = push.bundle;
+  assert.equal(push.built.session.title, 'Extra: Push-up');
+  assert.equal(push.built.sets[0].weight_kg, model.weightToKg(10, 'en'));
+  assert.equal(push.built.sessionExercises[0].count_unit, 'reps');
+
+  const assist = saveExtra(bundle, 'assist', [{ reps: '8', weight: '40' }], { idFactory: nextId });
+  bundle = assist.bundle;
+  assert.equal(assist.built.session.title, 'Extra: Assisted pull-up');
+  assert.equal(assist.built.sets[0].weight_kg, model.weightToKg(40, 'en'));
+
+  const plank = saveExtra(bundle, 'plank', [{ seconds: '45', weight: '' }], { idFactory: nextId });
+  bundle = plank.bundle;
+  assert.equal(plank.built.sessionExercises[0].count_unit, 'seconds');
+  assert.equal(plank.built.sets[0].duration_seconds, 45);
+  assert.equal(plank.built.sets[0].reps, 45);
+
+  const walk = saveExtra(bundle, 'walk', [{ minutes: '40', speed: '3.2', incline: '8' }], {
+    now: new Date('2026-12-18T21:00:00.000Z'),
+    idFactory: nextId
+  });
+  bundle = walk.bundle;
+  assert.equal(walk.built.session.title, 'Extra: Incline walk');
+  assert.equal(walk.built.session.did_cardio, true);
+  assert.equal(walk.built.sessionExercises[0].count_unit, 'minutes');
+  assert.equal(walk.built.sets[0].duration_seconds, 2400);
+  assert.equal(walk.built.sets[0].speed_kph, model.speedToKph(3.2, 'en'));
+  assert.equal(walk.built.sets[0].incline_pct, 8);
+  assert.equal(walk.built.session.ended_at, '2026-12-18T21:00:00.000Z');
+  assert.equal(walk.built.session.started_at, '2026-12-18T20:20:00.000Z');
+
+  const stairs = saveExtra(bundle, 'stairs', [{ minutes: '12', level: '7' }], { lang: 'pt', idFactory: nextId });
+  bundle = stairs.bundle;
+  assert.equal(stairs.built.session.title, 'Extra: Escada');
+  assert.equal(stairs.built.sets[0].duration_seconds, 720);
+  assert.equal(stairs.built.sets[0].level, 7);
+  assert.equal(stairs.built.sessionExercises[0].count_unit, 'minutes');
+
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-back');
+  assert.equal(model.extraSessionsOnDate(bundle, today).length, 6);
+  assert.equal(model.planCycleView(bundle, null, today, 'en').selected.slug, 'bb-back');
+  assert.equal(model.copyHasDash(pull.built.session.title), false);
+  assert.equal(model.copyHasDash(stairs.built.session.title), false);
+});
+
+test('today totals combine the planned workout and stacked extra work', () => {
+  const today = '2026-12-18';
+  let bundle = extraLibrary();
+  bundle = addSession(bundle, {
+    id: 'plan',
+    status: 'completed',
+    routine_id: 'back',
+    title: 'Day 1: Back',
+    performed_on: today,
+    started_at: '2026-12-18T16:00:00Z',
+    ended_at: '2026-12-18T17:00:00Z'
+  }, [{ exerciseId: 'row', weightKg: 50, reps: 10 }]);
+  const nextId = ids();
+  bundle = saveExtra(bundle, 'pullup', [{ reps: '8' }, { reps: '7' }], { idFactory: nextId }).bundle;
+  bundle = saveExtra(bundle, 'walk', [{ minutes: '40', speed: '3', incline: '6' }], { idFactory: nextId }).bundle;
+
+  const totals = model.todayTotals(bundle, today);
+  assert.equal(totals.sessionCount, 3);
+  assert.equal(totals.extraCount, 2);
+  assert.equal(totals.setCount, 4);
+  assert.equal(totals.reps, 25);
+  assert.equal(totals.volumeKg, 500);
+  assert.equal(totals.cardioMinutes, 40);
+  assert.equal(model.nextPlanRoutine(bundle).slug, 'bb-quads');
+  assert.equal(model.weekSnapshot(bundle, '2026-12-14', '2026-12-20').sessions, 3);
+  assert.equal(model.historySessions(bundle.sessions).length, 3);
+  assert.equal(model.exerciseBests(bundle, 'pullup').sessions, 1);
+});
+
+test('metric extra cardio stores kph while English drafts stay in mph', () => {
+  const bundle = extraLibrary();
+  const walk = model.exerciseMap(bundle).get('walk');
+  const built = model.buildExtraWorkSession({
+    exercise: walk,
+    sets: [{ minutes: '30', speed: '5', incline: '4' }],
+    lang: 'pt',
+    now: new Date('2026-12-18T19:00:00.000Z'),
+    idFactory: ids(),
+    performedOn: '2026-12-18'
+  });
+  assert.equal(built.errors.length, 0);
+  assert.equal(built.sets[0].speed_kph, 5);
+  const draft = model.extraDraftFromLast(walk, built.sets[0], 'en');
+  assert.equal(draft.speed, '3.1');
+  assert.equal(draft.minutes, '30');
+});
+

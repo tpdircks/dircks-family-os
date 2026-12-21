@@ -1256,7 +1256,24 @@ html[data-theme="light"] .wo-focus-top .wo-back { color: var(--ink); }
 .wo-cycle-copy strong { font-size: 1.15rem; font-weight: 750; line-height: 1.2; }
 .wo-cycle-line { margin: 0; color: #E5E7EB; font-size: .88rem; font-weight: 650; }
 .wo-cycle-swap { appearance: none; position: absolute; top: 12px; right: 12px; z-index: 2; width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(11, 14, 17, 0.62); color: #F5F7FA; font-size: 1.2rem; font-weight: 750; cursor: pointer; }
-.wo-cycle-free { width: 100%; min-height: 48px; }
+.wo-cycle-free, .wo-cycle-extra { width: 100%; min-height: 48px; }
+.wo-cycle { padding-bottom: 168px; }
+.wo-cycle-extra { margin: 4px 0 2px; }
+.wo-extra-today, .wo-today-totals { display: flex; flex-direction: column; gap: 10px; }
+.wo-extra-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.wo-extra-open { appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 10px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wo-extra-open span { color: var(--ink-soft); font-size: .88rem; }
+.wo-today-totals-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wo-extra-sheet { display: flex; flex-direction: column; gap: 10px; }
+.wo-extra-quick { flex-wrap: wrap; }
+.wo-extra-set { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.wo-extra-set-index { color: var(--ink-soft); font-size: .78rem; font-weight: 750; }
+.wo-extra-set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wo-extra-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wo-extra-field span { color: var(--ink-soft); font-size: .72rem; font-weight: 700; }
+.wo-extra-field input, .wo-extra-note { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted, var(--card)); color: var(--ink); font: inherit; }
+.wo-extra-error { color: #F87171; }
+.wo-focus .wo-cycle-extra { margin-top: 8px; }
 .button.primary.wo-cycle-start, .button.primary.wo-cycle-start:hover { position: fixed; z-index: 28; left: 16px; right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); min-height: 56px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #FBBF24, #F59E0B); color: #1A1406; font-size: 1.05rem; font-weight: 820; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
 html[data-theme="light"] .wo-cycle-pill.is-selected { background: #E8F4FC; color: #0369A1; border-color: rgba(3, 105, 161, 0.28); }
 html[data-theme="light"] .wo-cycle-card { background: #11161B; }

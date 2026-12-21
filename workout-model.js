@@ -1795,6 +1795,195 @@
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   }
 
+  const EXTRA_QUICK_SLUGS = ['pull-up', 'push-up', 'incline-walk', 'stair-climber', 'plank'];
+  const EXTRA_STRENGTH_WINDOW_SECONDS = 60;
+
+  function isExtraSession(session) {
+    return Boolean(isRecordedSession(session) && !session.routine_id);
+  }
+
+  function extraSessionsOnDate(bundle, iso) {
+    return [...(bundle?.sessions || [])].filter((row) => isExtraSession(row) && row.performed_on === iso);
+  }
+
+  function extraWorkTitle(exercise, lang) {
+    const name = nameOf(exercise, lang) || nameOf(exercise, 'en') || (lang === 'pt' ? 'Atividade' : 'Work');
+    return `Extra: ${name}`;
+  }
+
+  function extraQuickExercises(exercises) {
+    const rows = exercises || [];
+    return EXTRA_QUICK_SLUGS.map((slug) => rows.find((row) => row.slug === slug && !row.is_archived)).filter(Boolean);
+  }
+
+  function recentExtraExerciseIds(bundle, limit) {
+    const extras = historySessions(bundle?.sessions).filter((row) => isExtraSession(row));
+    const ids = [];
+    const seen = new Set();
+    for (const session of extras) {
+      for (const entry of sessionExercisesFor(bundle, session.id)) {
+        if (!entry.exercise_id || seen.has(entry.exercise_id)) continue;
+        seen.add(entry.exercise_id);
+        ids.push(entry.exercise_id);
+        if (ids.length >= (limit || 5)) return ids;
+      }
+    }
+    return ids;
+  }
+
+  function extraSetIsBlank(draft, type) {
+    const fields = isCardioType(type)
+      ? ['minutes', 'speed', 'incline', 'level']
+      : (type === 'timed_hold' ? ['seconds', 'weight'] : ['weight', 'reps']);
+    return fields.every((key) => draft?.[key] == null || String(draft[key]).trim() === '');
+  }
+
+  function extraSetIsComplete(parsed, type) {
+    if (!parsed || parsed.errors?.length) return false;
+    if (isCardioType(type)) return parsed.duration_seconds != null && parsed.duration_seconds > 0;
+    if (type === 'timed_hold') return parsed.duration_seconds != null && parsed.duration_seconds > 0;
+    return parsed.reps != null && parsed.reps > 0;
+  }
+
+  function todayTotals(bundle, today) {
+    const sessions = sessionsOnDate(bundle, today);
+    const map = exerciseMap(bundle);
+    let setCount = 0;
+    let reps = 0;
+    let volumeKg = 0;
+    let cardioSeconds = 0;
+    for (const session of sessions) {
+      for (const entry of sessionExercisesFor(bundle, session.id)) {
+        const exercise = map.get(entry.exercise_id);
+        const type = trackingTypeOf(exercise);
+        for (const set of workingSets(setsFor(bundle, entry.id))) {
+          setCount += 1;
+          volumeKg += setVolumeKg(set);
+          if (isCardioType(type) || entry.count_unit === 'minutes') {
+            cardioSeconds += durationSecondsOf(set, type, entry.count_unit) || 0;
+          } else if (type !== 'timed_hold' && entry.count_unit !== 'seconds') {
+            reps += Math.max(0, Math.round(num(set.reps) || 0));
+          }
+        }
+      }
+    }
+    return {
+      sessionCount: sessions.length,
+      extraCount: sessions.filter((row) => isExtraSession(row)).length,
+      setCount,
+      reps,
+      volumeKg,
+      cardioMinutes: Math.round((cardioSeconds / 60) * 10) / 10
+    };
+  }
+
+  function extraDraftFromLast(exercise, last, lang) {
+    const type = trackingTypeOf(exercise);
+    const starter = starterSet(exercise, null, last || null);
+    if (isCardioType(type)) {
+      const minutes = starter.duration_seconds != null ? Math.round((starter.duration_seconds / 60) * 10) / 10 : '';
+      return {
+        minutes: minutes === '' ? '' : String(minutes),
+        speed: starter.speed_kph == null ? '' : formatNumber(displaySpeed(starter.speed_kph, lang)),
+        incline: starter.incline_pct == null ? '' : String(starter.incline_pct),
+        level: starter.level == null ? '' : String(starter.level),
+        weight: '',
+        reps: '',
+        seconds: ''
+      };
+    }
+    if (type === 'timed_hold') {
+      return {
+        seconds: starter.duration_seconds == null ? '' : String(starter.duration_seconds),
+        weight: starter.weight_kg == null ? '' : formatNumber(displayWeight(starter.weight_kg, lang)),
+        minutes: '',
+        speed: '',
+        incline: '',
+        level: '',
+        reps: ''
+      };
+    }
+    return {
+      weight: starter.weight_kg == null || starter.weight_kg <= 0 ? '' : formatNumber(displayWeight(starter.weight_kg, lang)),
+      reps: starter.reps == null ? '' : String(starter.reps),
+      seconds: '',
+      minutes: '',
+      speed: '',
+      incline: '',
+      level: ''
+    };
+  }
+
+  function buildExtraWorkSession({ exercise, sets, note, lang, now, idFactory, performedOn }) {
+    const errors = [];
+    if (!exercise?.id) errors.push('exercise');
+    const type = trackingTypeOf(exercise);
+    const parsedSets = [];
+    for (const draft of sets || []) {
+      if (extraSetIsBlank(draft, type)) continue;
+      const parsed = parseTrackedDraft(draft, lang, exercise);
+      if (parsed.errors.length || !extraSetIsComplete(parsed, type)) {
+        errors.push('set');
+        continue;
+      }
+      parsedSets.push(parsed);
+    }
+    if (!parsedSets.length) errors.push('sets');
+    if (errors.length) return { errors, session: null, sessionExercises: [], sets: [] };
+
+    const atDate = now instanceof Date ? now : new Date(now || Date.now());
+    const ended = atDate.toISOString();
+    const cardioSeconds = isCardioType(type)
+      ? parsedSets.reduce((sum, row) => sum + (row.duration_seconds || 0), 0)
+      : 0;
+    const startedMs = atDate.getTime() - (cardioSeconds > 0 ? cardioSeconds * 1000 : EXTRA_STRENGTH_WINDOW_SECONDS * 1000);
+    const started = new Date(startedMs).toISOString();
+    const sessionId = idFactory();
+    const entryId = idFactory();
+    const session = {
+      id: sessionId,
+      routine_id: null,
+      title: extraWorkTitle(exercise, lang),
+      started_at: started,
+      ended_at: ended,
+      notes: String(note || '').trim(),
+      status: 'completed',
+      performed_on: performedOn,
+      did_cardio: isCardioType(type),
+      paused_at: null,
+      paused_seconds: 0,
+      updated_at: ended
+    };
+    const sessionExercises = [{
+      id: entryId,
+      session_id: sessionId,
+      exercise_id: exercise.id,
+      sort_order: 0,
+      notes: String(note || '').trim(),
+      rest_seconds: 0,
+      count_unit: countUnitForTracking(type),
+      cue_en: '',
+      cue_pt: '',
+      superset_key: null
+    }];
+    const builtSets = parsedSets.map((parsed, index) => ({
+      id: idFactory(),
+      session_exercise_id: entryId,
+      set_index: index,
+      weight_kg: parsed.weight_kg,
+      reps: parsed.reps,
+      duration_seconds: parsed.duration_seconds,
+      speed_kph: parsed.speed_kph,
+      incline_pct: parsed.incline_pct,
+      level: parsed.level,
+      rpe: parsed.rpe,
+      is_warmup: false,
+      is_done: true,
+      completed_at: ended
+    }));
+    return { errors: [], session, sessionExercises, sets: builtSets };
+  }
+
   function copyHasDash(value) {
     return String(value).includes('\u2014') || String(value).includes('\u2013');
   }
@@ -2606,6 +2795,15 @@
     csvCell,
     workoutsCsv,
     copyHasDash,
+    isExtraSession,
+    extraSessionsOnDate,
+    extraWorkTitle,
+    extraQuickExercises,
+    recentExtraExerciseIds,
+    extraDraftFromLast,
+    todayTotals,
+    buildExtraWorkSession,
+    EXTRA_QUICK_SLUGS,
     exerciseImage,
     formVideo,
     formVideoSlugs,

@@ -1813,6 +1813,7 @@
     'cable-lateral-raise': 'Cable lateral raise demonstration at the gym',
     'cable-woodchop': 'Cable woodchop demonstration at the gym',
     'dead-bug': 'Dead bug demonstration at the gym',
+    'dip': 'Bodyweight dip demonstration at the gym',
     'dumbbell-bench-press': 'Dumbbell bench press demonstration at the gym',
     'dumbbell-reverse-lunge': 'Dumbbell reverse lunge demonstration at the gym',
     'ez-bar-curl': 'EZ-bar curl demonstration at the gym',
@@ -1861,7 +1862,7 @@
   const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
   const EQUIPMENT_RANK = { machine: 50, cable: 40, dumbbell: 30, barbell: 20, bodyweight: 10, other: 0 };
   const SWAP_ALTERNATES = {
-    'assisted-dip': ['machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
+    'assisted-dip': ['dip', 'machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
     'assisted-pull-up': ['lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'machine-row', 'seated-cable-row'],
     'back-extension': ['romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust', 'good-morning'],
     'barbell-bench-press': ['machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'pec-deck', 'cable-fly'],
@@ -1874,6 +1875,7 @@
     'cable-lateral-raise': ['lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press', 'dumbbell-shoulder-press'],
     'cable-woodchop': ['pallof-press', 'side-plank', 'bicycle-crunch', 'cable-crunch', 'dead-bug'],
     'dead-bug': ['plank', 'pallof-press', 'reverse-crunch', 'bicycle-crunch', 'side-plank'],
+    'dip': ['assisted-dip', 'machine-dip', 'triceps-pushdown', 'machine-pushdown', 'push-up'],
     'dumbbell-bench-press': ['machine-chest-press', 'incline-machine-press', 'pec-deck', 'cable-fly', 'barbell-bench-press'],
     'ez-bar-curl': ['cable-curl', 'dumbbell-curl', 'hammer-curl', 'incline-dumbbell-curl', 'barbell-curl'],
     'face-pull': ['reverse-pec-deck', 'cable-lateral-raise', 'rear-delt-row', 'lateral-raise', 'machine-shoulder-press'],
@@ -2138,6 +2140,7 @@
     'incline-dumbbell-press': { youtubeId: '5CECBjd7HLQ', title: 'Incline Dumbbell Press', channel: 'Renaissance Periodization', durationSec: 12 },
     'machine-chest-press': { youtubeId: 'NwzUje3z0qY', title: 'Machine Chest Press', channel: 'Renaissance Periodization', durationSec: 11 },
     'assisted-dip': { youtubeId: 'yZ83t4mrPrI', title: 'Assisted Dip', channel: 'Renaissance Periodization', durationSec: 12 },
+    'dip': { youtubeId: '4LA1kF7yCGo', title: 'Dip', channel: 'Renaissance Periodization', durationSec: 11 },
     'pec-deck': { youtubeId: 'FDay9wFe5uE', title: 'Machine Flye', channel: 'Renaissance Periodization', durationSec: 17, startSec: 0, endSec: 12 },
     'cable-fly': { youtubeId: '4mfLHnFL0Uw', title: 'Cable Flye', channel: 'Renaissance Periodization', durationSec: 12 },
     'cable-crunch': { youtubeId: '6GMKPQVERzw', title: 'Rope Crunch', channel: 'Renaissance Periodization', durationSec: 10 },

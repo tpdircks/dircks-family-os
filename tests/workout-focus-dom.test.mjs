@@ -40,6 +40,8 @@ test('focused workout session navigates one exercise at a time', async () => {
     '--disable-gpu',
     '--no-sandbox',
     '--user-data-dir=/tmp/wo-focus-dom-chrome',
+    '--window-size=390,844',
+    '--force-device-scale-factor=1',
     '--virtual-time-budget=8000',
     '--dump-dom',
     `http://127.0.0.1:${port}/tests/workout-focus-fixture.html`

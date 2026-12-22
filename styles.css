@@ -1086,9 +1086,9 @@ html.wo-focus-session .dashboard { padding: calc(10px + env(safe-area-inset-top)
 html.wo-focus-session [data-tab-panel="workouts"] { padding-bottom: 12px; }
 html.wo-focus-session .wo-rest { bottom: calc(10px + env(safe-area-inset-bottom)); }
 html.wo-focus-session body.wo-resting [data-tab-panel="workouts"] { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
-.wo-focus { display: flex; flex-direction: column; gap: 12px; }
-.wo-focus-top { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 10px; white-space: nowrap; }
-.wo-focus-top-tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.wo-focus { display: flex; flex-direction: column; gap: 12px; max-width: 100%; min-width: 0; }
+.wo-focus-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; max-width: 100%; }
+.wo-focus-top-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .wo-focus-pill { appearance: none; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: #2a313a; color: #F5F7FA; font: inherit; font-weight: 700; white-space: nowrap; flex: 0 0 auto; }
 .wo-focus-top .wo-back { padding-right: 4px; }
 .wo-rest-pref-clock { display: block; margin: 8px 0 6px; font-size: 2.4rem; font-weight: 750; letter-spacing: -.04em; line-height: 1; }
@@ -1149,6 +1149,14 @@ html[data-theme="light"] .wo-focus-value em { color: var(--ink-soft); }
 .wo-focus-check.is-pr { box-shadow: inset 0 0 0 2px #FBBF24; }
 .wo-focus-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .wo-focus-steps .wo-step { min-height: 44px; height: 44px; font-size: 1.1rem; }
+.wo-next-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(245, 197, 24, 0.12); max-width: 100%; min-width: 0; }
+.wo-next-target-copy { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.wo-next-target-kicker { color: var(--ink-soft); font-size: .68rem; font-weight: 750; }
+.wo-next-target strong { font-size: .95rem; font-weight: 800; line-height: 1.2; }
+.wo-next-target-badge { font-style: normal; color: #F5C518; font-size: .74rem; font-weight: 750; }
+.wo-next-target-apply { flex: 0 0 auto; min-height: 40px; padding: 0 12px; white-space: nowrap; }
+html[data-theme="light"] .wo-next-target { background: rgba(180, 132, 20, 0.12); }
+html[data-theme="light"] .wo-next-target-badge { color: #8a6a12; }
 .wo-focus .wo-set-meta { margin-top: 6px; }
 .wo-cardio, .wo-hold { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .wo-cardio-clock, .wo-hold-clock { font-size: 1.7rem; font-weight: 800; letter-spacing: .02em; }
@@ -1169,6 +1177,10 @@ html[data-theme="light"] .wo-focus-value em { color: var(--ink-soft); }
   .wo-focus-check { width: 48px; height: 48px; margin-top: 0; }
   .wo-focus-value { min-height: 48px; padding: 3px 8px; }
   .wo-focus-steps { gap: 5px; }
+  .wo-focus-top { gap: 6px; }
+  .wo-focus-pill { padding: 0 8px; }
+  .wo-next-target { align-items: stretch; flex-wrap: wrap; }
+  .wo-next-target-apply { width: 100%; }
 }
 .wo-focus .wo-chip, .wo-focus .wo-remove, .wo-focus .wo-plates-open { min-height: 44px; }
 .wo-remove { color: var(--ink-soft); }

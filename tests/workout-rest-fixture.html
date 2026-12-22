@@ -14,6 +14,32 @@
     window.__audioSessionAtChime = '';
     window.__notes = [];
     window.__notePrompts = 0;
+    window.__wake = { requests: 0, releases: 0 };
+    const fakeWakeLock = {
+      release() {
+        window.__wake.releases += 1;
+        return Promise.resolve();
+      },
+      addEventListener() {}
+    };
+    try {
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: {
+          request() {
+            window.__wake.requests += 1;
+            return Promise.resolve(fakeWakeLock);
+          }
+        }
+      });
+    } catch (error) {
+      navigator.wakeLock = {
+        request() {
+          window.__wake.requests += 1;
+          return Promise.resolve(fakeWakeLock);
+        }
+      };
+    }
     window.Notification = class FakeNotification {
       static permission = 'granted';
       static requestPermission() {
@@ -189,6 +215,7 @@
       assert(restBox.classList.contains('is-hidden'), 'rest timer stays hidden before a set is logged');
       assert(window.__audioCreates === 0, 'opening the logger does not create an AudioContext');
       assert(window.__notePrompts === 0, 'opening the logger does not prompt for notification permission');
+      assert(window.__wake.requests >= 1, 'an active workout requests a screen wake lock');
       assert(document.getElementById('workout-rest-pref')?.textContent === 'Rest 1:30', 'header rest preference defaults to 1:30');
       assert(document.querySelector('[data-act="open-rest-pref"]')?.textContent === '1:30', 'active workout shows the rest preference clock');
 
@@ -259,7 +286,9 @@
       assert(window.__restTones === 2, `zero completion plays the double chime once, got ${window.__restTones}`);
       assert(window.__audioSessionAtChime === 'transient', 'completion chime uses a transient audio session');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
-      assert(window.__notes[0].body === 'Time for your next set', 'rest notification asks to resume the next set');
+      assert(window.__notes[0].body.includes('Seated Barbell Overhead Press'), 'rest notification names the next exercise');
+      assert(window.__notes[0].body.includes('Target:'), 'rest notification includes the smart next-set target');
+      assert(/lb x \d+/.test(window.__notes[0].body), 'rest notification target uses the live English load and reps');
       assert(window.__notePrompts === 0, 'rest completion does not prompt for notification permission');
       document.dispatchEvent(new Event('visibilitychange'));
       assert(window.__restTones === 2, 'zero completion alert does not fire again');
@@ -346,6 +375,9 @@
       assert(document.getElementById('workout-rest-skip')?.textContent === 'Próxima série', 'Portuguese next set label is shown');
       assert(document.getElementById('workout-rest-dismiss')?.textContent === 'Fechar', 'Portuguese dismiss label is shown');
       assert(document.getElementById('workout-rest-label')?.textContent === 'Descanso concluído. Hora da próxima série.', 'Portuguese done label is shown');
+      const ptNote = window.__notes[window.__notes.length - 1];
+      assert(ptNote?.body.includes('Desenvolvimento'), 'Portuguese rest notification names the next exercise');
+      assert(ptNote?.body.includes('Meta:'), 'Portuguese rest notification includes the smart target');
       paint({ lang: 'pt' });
       assert(document.getElementById('workout-rest-pref')?.textContent.includes('Descanso'), 'Portuguese header rest label is shown');
       click('[data-act="open-rest-pref"]');

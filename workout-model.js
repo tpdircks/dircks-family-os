@@ -771,6 +771,24 @@
     return round2(shown + step);
   }
 
+  function dropLoad(weightKg, equipment, lang) {
+    const weight = num(weightKg);
+    if (weight == null || weight <= 0) return 0;
+    if (lang === 'en') {
+      const step = LB_STEP[equipment] ?? 5;
+      const shown = Math.round(weight * KG_TO_LB * 10) / 10;
+      const next = Math.max(0, Math.round((shown - step) * 10) / 10);
+      return round2(next * LB_TO_KG);
+    }
+    const step = KG_STEP[equipment] ?? 2.5;
+    const shown = Math.round(weight * 10) / 10;
+    return round2(Math.max(0, shown - step));
+  }
+
+  function gymStepLabel(equipment, lang) {
+    return `${formatNumber(loadStep(equipment, lang))} ${lang === 'en' ? 'lb' : 'kg'}`;
+  }
+
   function suggestNext({ lastSets, repMin, repMax, equipment, lang }) {
     const minRep = num(repMin) || 8;
     const maxRep = num(repMax) || minRep;
@@ -820,6 +838,448 @@
     const target = load ? `${load} x ${suggestion.reps}` : `${suggestion.reps} ${unit}`;
     const prefix = lang === 'pt' ? 'Hoje' : 'Today';
     return `${prefix}: ${target}. ${reason}`;
+  }
+
+  function rangeCopy(min, max, unit) {
+    if (min == null && max == null) return '';
+    if (min != null && max != null && min !== max) return `${formatNumber(min)}-${formatNumber(max)} ${unit}`.trim();
+    return `${formatNumber(min ?? max)} ${unit}`.trim();
+  }
+
+  function displayWeightField(kg, lang) {
+    if (kg == null) return '';
+    return formatNumber(displayWeight(kg, lang));
+  }
+
+  function nextSetFields(target, lang, exercise, countUnit) {
+    const type = trackingTypeOf(exercise);
+    const fields = {
+      weight: '',
+      reps: '',
+      seconds: '',
+      minutes: '',
+      speed: '',
+      incline: '',
+      level: ''
+    };
+    if (isCardioType(type)) {
+      if (target.durationSeconds != null) fields.minutes = formatNumber(Math.round((target.durationSeconds / 60) * 10) / 10);
+      if (target.speedKph != null) fields.speed = formatNumber(displaySpeed(target.speedKph, lang));
+      if (target.inclinePct != null) fields.incline = formatNumber(target.inclinePct);
+      if (target.level != null) fields.level = formatNumber(target.level);
+      return fields;
+    }
+    if (type === 'timed_hold') {
+      if (target.durationSeconds != null) fields.seconds = String(Math.round(target.durationSeconds));
+      if (target.weightKg != null && target.weightKg > 0) fields.weight = displayWeightField(target.weightKg, lang);
+      return fields;
+    }
+    if (target.weightKg != null && (type !== 'bodyweight_reps' || target.weightKg > 0)) {
+      fields.weight = displayWeightField(target.weightKg, lang);
+    }
+    if (target.reps != null) fields.reps = String(target.reps);
+    if (countUnit === 'seconds' && target.reps != null) fields.seconds = String(target.reps);
+    return fields;
+  }
+
+  function nextSetLabel(target, lang, exercise, countUnit) {
+    const type = trackingTypeOf(exercise);
+    if (target?.reason === 'first') {
+      if (isCardioType(type) || countUnit === 'minutes') return rangeCopy(target.repMin, target.repMax, 'min');
+      if (type === 'timed_hold' || countUnit === 'seconds') {
+        return rangeCopy(target.repMin, target.repMax, lang === 'pt' ? 's' : 'sec');
+      }
+      return rangeCopy(target.repMin, target.repMax, 'reps');
+    }
+    return formatTrackedSet({
+      weight_kg: target.weightKg,
+      reps: target.reps,
+      duration_seconds: target.durationSeconds,
+      speed_kph: target.speedKph,
+      incline_pct: target.inclinePct,
+      level: target.level
+    }, lang, exercise, countUnit);
+  }
+
+  function finishNextSetTarget(partial, lang, exercise, countUnit) {
+    const target = {
+      reason: partial.reason || 'first',
+      badge: partial.badge || '',
+      weightKg: partial.weightKg ?? null,
+      reps: partial.reps ?? null,
+      durationSeconds: partial.durationSeconds ?? null,
+      speedKph: partial.speedKph ?? null,
+      inclinePct: partial.inclinePct ?? null,
+      level: partial.level ?? null,
+      repMin: partial.repMin ?? null,
+      repMax: partial.repMax ?? null
+    };
+    target.label = nextSetLabel(target, lang, exercise, countUnit);
+    target.fields = nextSetFields(target, lang, exercise, countUnit);
+    return target;
+  }
+
+  function liveWorkingSets(sets) {
+    return workingSets(sets).slice().sort((a, b) => (a.set_index || 0) - (b.set_index || 0));
+  }
+
+  function sourceSetForIndex(sets, setIndex) {
+    const rows = liveWorkingSets(sets);
+    if (!rows.length) return null;
+    const index = Math.max(0, num(setIndex) || 0);
+    return rows[Math.min(index, rows.length - 1)] || null;
+  }
+
+  function nextSetTarget({
+    lastSets,
+    todaySets,
+    setIndex,
+    repMin,
+    repMax,
+    equipment,
+    lang,
+    exercise,
+    countUnit
+  } = {}) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const type = trackingTypeOf(exercise);
+    const gear = equipment || exercise?.equipment || 'other';
+    const minRep = num(repMin);
+    const maxRep = num(repMax) ?? minRep;
+    const last = liveWorkingSets(lastSets);
+    const today = liveWorkingSets(todaySets);
+    const live = today.length ? today[today.length - 1] : null;
+    const lastMatch = sourceSetForIndex(last, setIndex);
+    const step = gymStepLabel(gear, locale);
+    const fromSet = today.length;
+
+    if (isCardioType(type)) {
+      const source = live || lastMatch || last[last.length - 1] || null;
+      if (!source) {
+        return finishNextSetTarget({
+          reason: 'first',
+          badge: locale === 'pt' ? 'Faixa' : 'Range',
+          durationSeconds: minRep != null ? Math.round(minRep * 60) : null,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      return finishNextSetTarget({
+        reason: live ? 'match_cardio' : 'last_time',
+        badge: live
+          ? (locale === 'pt' ? `Série ${fromSet}` : `Set ${fromSet}`)
+          : (locale === 'pt' ? 'Última vez' : 'Last time'),
+        durationSeconds: durationSecondsOf(source, type, countUnit || 'minutes'),
+        speedKph: num(source.speed_kph),
+        inclinePct: num(source.incline_pct),
+        level: num(source.level),
+        reps: durationMinutesOf(source, type, countUnit || 'minutes'),
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    if (type === 'timed_hold') {
+      const source = live || lastMatch || last[last.length - 1] || null;
+      if (!source) {
+        return finishNextSetTarget({
+          reason: 'first',
+          badge: locale === 'pt' ? 'Faixa' : 'Range',
+          durationSeconds: minRep,
+          reps: minRep,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      const held = durationSecondsOf(source, type, countUnit || 'seconds') || minRep || 30;
+      const nextHold = held + 5;
+      return finishNextSetTarget({
+        reason: 'add_hold',
+        badge: live
+          ? (locale === 'pt' ? `+5 s da série ${fromSet}` : `+5 sec from Set ${fromSet}`)
+          : (locale === 'pt' ? '+5 s' : '+5 sec'),
+        durationSeconds: nextHold,
+        reps: nextHold,
+        weightKg: num(source.weight_kg) > 0 ? source.weight_kg : null,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    if (type === 'bodyweight_reps') {
+      const source = live || lastMatch;
+      if (!source && !last.length) {
+        return finishNextSetTarget({
+          reason: 'first',
+          badge: locale === 'pt' ? 'Faixa' : 'Range',
+          reps: minRep,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      const row = source || last[last.length - 1];
+      const reps = num(row.reps) || minRep || 0;
+      const nextReps = reps + 1;
+      return finishNextSetTarget({
+        reason: 'add_rep',
+        badge: live
+          ? (locale === 'pt' ? `+1 rep da série ${fromSet}` : `+1 rep from Set ${fromSet}`)
+          : (locale === 'pt' ? '+1 rep' : '+1 rep'),
+        weightKg: num(row.weight_kg) > 0 ? row.weight_kg : null,
+        reps: nextReps,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    if (type === 'assisted_reps') {
+      if (!live && !last.length) {
+        return finishNextSetTarget({
+          reason: 'first',
+          badge: locale === 'pt' ? 'Faixa' : 'Range',
+          reps: minRep,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      if (live) {
+        const reps = num(live.reps) || 0;
+        const assist = num(live.weight_kg) || 0;
+        if (maxRep != null && reps >= maxRep) {
+          const nextAssist = assist > 0 ? dropLoad(assist, gear, locale) : 0;
+          return finishNextSetTarget({
+            reason: 'reduce_assist',
+            badge: locale === 'pt' ? `-${step} da série ${fromSet}` : `-${step} from Set ${fromSet}`,
+            weightKg: nextAssist,
+            reps: minRep ?? reps,
+            repMin: minRep,
+            repMax: maxRep
+          }, locale, exercise, countUnit);
+        }
+        if (minRep != null && reps < minRep) {
+          const nextAssist = addLoad(assist > 0 ? assist : weightToKg(loadStep(gear, locale), locale), gear, locale);
+          return finishNextSetTarget({
+            reason: 'add_assist',
+            badge: locale === 'pt' ? `+${step} da série ${fromSet}` : `+${step} from Set ${fromSet}`,
+            weightKg: nextAssist,
+            reps: minRep,
+            repMin: minRep,
+            repMax: maxRep
+          }, locale, exercise, countUnit);
+        }
+        const nextReps = maxRep != null ? Math.min(maxRep, reps + 1) : reps + 1;
+        return finishNextSetTarget({
+          reason: nextReps > reps ? 'add_rep' : 'last_time',
+          badge: locale === 'pt' ? `Série ${fromSet}` : `Set ${fromSet}`,
+          weightKg: assist,
+          reps: nextReps,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      const source = lastMatch || last[last.length - 1];
+      const sourceReps = num(source.reps) || 0;
+      const sourceAssist = num(source.weight_kg) || 0;
+      const allTop = maxRep != null && last.every((set) => (num(set.reps) || 0) >= maxRep);
+      if (minRep != null && sourceReps < minRep) {
+        const nextAssist = addLoad(sourceAssist > 0 ? sourceAssist : weightToKg(loadStep(gear, locale), locale), gear, locale);
+        return finishNextSetTarget({
+          reason: 'add_assist',
+          badge: locale === 'pt' ? `+${step}` : `+${step}`,
+          weightKg: nextAssist,
+          reps: minRep,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      if (allTop) {
+        const nextAssist = sourceAssist > 0 ? dropLoad(sourceAssist, gear, locale) : 0;
+        return finishNextSetTarget({
+          reason: 'reduce_assist',
+          badge: locale === 'pt' ? `-${step}` : `-${step}`,
+          weightKg: nextAssist,
+          reps: minRep ?? sourceReps,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      const nextReps = maxRep != null ? Math.min(maxRep, sourceReps + 1) : sourceReps + 1;
+      return finishNextSetTarget({
+        reason: nextReps > sourceReps ? 'add_rep' : 'last_time',
+        badge: locale === 'pt' ? 'Última vez' : 'Last time',
+        weightKg: sourceAssist,
+        reps: nextReps > sourceReps ? nextReps : sourceReps,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    if (!live && !last.length) {
+      return finishNextSetTarget({
+        reason: 'first',
+        badge: locale === 'pt' ? 'Faixa' : 'Range',
+        reps: minRep,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    if (live) {
+      const reps = num(live.reps) || 0;
+      const weight = num(live.weight_kg);
+      if (maxRep != null && reps >= maxRep && weight != null && weight > 0) {
+        return finishNextSetTarget({
+          reason: 'add_weight',
+          badge: locale === 'pt' ? `+${step} da série ${fromSet}` : `+${step} from Set ${fromSet}`,
+          weightKg: addLoad(weight, gear, locale),
+          reps: minRep ?? reps,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      if (minRep != null && reps < minRep) {
+        const canDrop = weight != null && weight > 0;
+        const nextKg = canDrop ? dropLoad(weight, gear, locale) : weight;
+        const stepped = canDrop && nextKg != null && nextKg + 0.001 < weight;
+        return finishNextSetTarget({
+          reason: stepped ? 'step_down' : 'hold',
+          badge: stepped
+            ? (locale === 'pt' ? `-${step} da série ${fromSet}` : `-${step} from Set ${fromSet}`)
+            : (locale === 'pt' ? 'Manter carga' : 'Hold weight'),
+          weightKg: nextKg,
+          reps: minRep,
+          repMin: minRep,
+          repMax: maxRep
+        }, locale, exercise, countUnit);
+      }
+      const nextReps = maxRep != null ? Math.min(maxRep, reps + 1) : reps + 1;
+      return finishNextSetTarget({
+        reason: nextReps > reps ? 'add_rep' : 'last_time',
+        badge: locale === 'pt' ? `Série ${fromSet}` : `Set ${fromSet}`,
+        weightKg: weight,
+        reps: nextReps,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+
+    const source = lastMatch || last[last.length - 1];
+    const sourceReps = num(source.reps) || 0;
+    const sourceKg = num(source.weight_kg);
+    const allTop = maxRep != null && last.every((set) => (num(set.reps) || 0) >= maxRep);
+    if (minRep != null && sourceReps < minRep) {
+      const canDrop = sourceKg != null && sourceKg > 0;
+      const nextKg = canDrop ? dropLoad(sourceKg, gear, locale) : sourceKg;
+      const stepped = canDrop && nextKg != null && nextKg + 0.001 < sourceKg;
+      return finishNextSetTarget({
+        reason: stepped ? 'step_down' : 'hold',
+        badge: stepped
+          ? (locale === 'pt' ? `-${step}` : `-${step}`)
+          : (locale === 'pt' ? 'Manter carga' : 'Hold weight'),
+        weightKg: nextKg,
+        reps: minRep,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+    if (allTop && sourceKg != null && sourceKg > 0) {
+      return finishNextSetTarget({
+        reason: 'add_weight',
+        badge: locale === 'pt' ? `+${step}` : `+${step}`,
+        weightKg: addLoad(sourceKg, gear, locale),
+        reps: minRep ?? sourceReps,
+        repMin: minRep,
+        repMax: maxRep
+      }, locale, exercise, countUnit);
+    }
+    const nextReps = maxRep != null ? Math.min(maxRep, sourceReps + 1) : sourceReps + 1;
+    return finishNextSetTarget({
+      reason: nextReps > sourceReps ? 'add_rep' : 'last_time',
+      badge: locale === 'pt' ? 'Última vez' : 'Last time',
+      weightKg: sourceKg,
+      reps: nextReps > sourceReps ? nextReps : sourceReps,
+      repMin: minRep,
+      repMax: maxRep
+    }, locale, exercise, countUnit);
+  }
+
+  function applyNextSetTarget(set, target, typedFields) {
+    const typed = typedFields || {};
+    const next = { ...(set || {}) };
+    if (!target) return next;
+    if (!typed.weight && target.weightKg != null) next.weight_kg = target.weightKg;
+    if (!typed.reps && target.reps != null) next.reps = target.reps;
+    if (!typed.seconds && !typed.minutes && target.durationSeconds != null) {
+      next.duration_seconds = target.durationSeconds;
+      if (target.reps != null && next.reps == null) next.reps = target.reps;
+    }
+    if (!typed.speed && target.speedKph != null) next.speed_kph = target.speedKph;
+    if (!typed.incline && target.inclinePct != null) next.incline_pct = target.inclinePct;
+    if (!typed.level && target.level != null) next.level = target.level;
+    return next;
+  }
+
+  function plannedForEntry(bundle, session, entry) {
+    const routine = (bundle?.routines || []).find((row) => row.id === session?.routine_id);
+    if (!routine || !entry) return null;
+    return itemsFor(bundle, routine.id).find((item) => item.exercise_id === entry.exercise_id) || null;
+  }
+
+  function nextSetTargetForEntry(bundle, session, entry, lang) {
+    if (!entry) return null;
+    const exercise = exerciseMap(bundle).get(entry.exercise_id);
+    const planned = plannedForEntry(bundle, session, entry);
+    const defaults = defaultTargets(trackingTypeOf(exercise));
+    const sets = setsFor(bundle, entry.id);
+    const open = sets.find((set) => !set.is_done && !set.is_warmup) || sets.find((set) => !set.is_done) || null;
+    const working = sets.filter((set) => !set.is_warmup);
+    const setIndex = open ? Math.max(0, working.findIndex((set) => set.id === open.id)) : working.length;
+    return nextSetTarget({
+      lastSets: lastWorkingSets(bundle, entry.exercise_id, session?.id),
+      todaySets: sets,
+      setIndex,
+      repMin: planned?.rep_min ?? defaults.rep_min,
+      repMax: planned?.rep_max ?? defaults.rep_max,
+      equipment: exercise?.equipment || 'other',
+      lang,
+      exercise,
+      countUnit: planned?.count_unit || entry.count_unit
+    });
+  }
+
+  function restDoneCue(bundle, session, lang, focusEntryId) {
+    if (!session) return null;
+    const entries = sessionExercisesFor(bundle, session.id);
+    if (!entries.length) return null;
+    const unfinished = (entry) => setsFor(bundle, entry.id).some((set) => !set.is_done);
+    const ordered = [...entries].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    let entry = focusEntryId ? ordered.find((row) => row.id === focusEntryId) || null : null;
+    if (!entry || !unfinished(entry)) {
+      entry = entry
+        ? (nextUncompletedEntry(bundle, ordered, entry.id) || ordered.find(unfinished) || entry)
+        : (ordered.find(unfinished) || ordered[0]);
+    }
+    if (!entry) return null;
+    const exercise = exerciseMap(bundle).get(entry.exercise_id);
+    const target = nextSetTargetForEntry(bundle, session, entry, lang);
+    return {
+      exerciseName: exercise ? nameOf(exercise, lang) : '',
+      targetLabel: target?.label || '',
+      target
+    };
+  }
+
+  function restDoneNoticeBody(cue, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    if (!cue?.exerciseName) {
+      return locale === 'pt' ? 'Hora da próxima série' : 'Time for your next set';
+    }
+    if (cue.targetLabel) {
+      return locale === 'pt'
+        ? `${cue.exerciseName}. Meta: ${cue.targetLabel}`
+        : `${cue.exerciseName}. Target: ${cue.targetLabel}`;
+    }
+    return cue.exerciseName;
   }
 
   function formatPerformance(sets, lang, countUnit, exercise) {
@@ -2727,9 +3187,16 @@
     workingSets,
     lastWorkingSets,
     addLoad,
+    dropLoad,
+    gymStepLabel,
     suggestNext,
     coachText,
     suggestionLine,
+    nextSetTarget,
+    applyNextSetTarget,
+    nextSetTargetForEntry,
+    restDoneCue,
+    restDoneNoticeBody,
     formatPerformance,
     previousLine,
     formatPrescription,

@@ -35,6 +35,11 @@
     myRestDefault: { en: 'My default', pt: 'Meu padrão' },
     exerciseRestDefault: { en: 'Exercise default', pt: 'Padrão do exercício' },
     restPrefHint: { en: 'Lifting sets start this rest. Cardio does not.', pt: 'Séries de peso começam este descanso. Cardio não.' },
+    restNotifyOn: { en: 'Lock screen rest alerts are on.', pt: 'Alertas de descanso na tela bloqueada estão ativos.' },
+    restNotifyEnable: { en: 'Enable rest alerts', pt: 'Ativar alertas de descanso' },
+    restNotifyHint: { en: 'Needed to hear rest finish when you leave the app.', pt: 'Necessário para ouvir o fim do descanso ao sair do app.' },
+    restNotifyBlocked: { en: 'Notifications are blocked. Allow them in system settings to hear rest alerts when you leave the app.', pt: 'As notificações estão bloqueadas. Permita nas configurações do sistema para ouvir o descanso ao sair do app.' },
+    restNotifyUnsupported: { en: 'This browser cannot show rest alerts.', pt: 'Este navegador não mostra alertas de descanso.' },
     restSeconds: { en: 'Seconds', pt: 'Segundos' },
     restShorter: { en: 'Shorter rest', pt: 'Descanso menor' },
     restLonger: { en: 'Longer rest', pt: 'Descanso maior' },
@@ -467,7 +472,8 @@
       frozen: rest.frozen == null ? null : rest.frozen,
       total: rest.total,
       label: rest.label || '',
-      fired: Boolean(rest.fired)
+      fired: Boolean(rest.fired),
+      chimed: Boolean(rest.chimed)
     };
   }
 
@@ -506,7 +512,8 @@
         frozen: Math.max(0, Number(saved.frozen) || 0),
         total: Number(saved.total) || 0,
         label: saved.label || '',
-        fired: Boolean(saved.fired)
+        fired: Boolean(saved.fired),
+        chimed: Boolean(saved.chimed)
       };
       return;
     }
@@ -517,7 +524,8 @@
       deadline,
       total: Number(saved.total) || 0,
       label: saved.label || '',
-      fired: Boolean(saved.fired)
+      fired: Boolean(saved.fired),
+      chimed: Boolean(saved.chimed)
     };
   }
 
@@ -948,40 +956,108 @@
     osc.stop(when + length + 0.02);
   }
 
+  function restAlertHidden() {
+    return document.hidden || document.visibilityState === 'hidden';
+  }
+
   function playRestChime() {
     if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
       releaseAudio();
-      return;
+      return false;
     }
     const now = audioCtx.currentTime;
     tone(now, 880, 0.22);
     tone(now + 0.26, 1175, 0.34);
+    if (rest) rest.chimed = true;
     releaseAudioSoon();
+    return true;
+  }
+
+  function playSetCheckBeep() {
+    if (!soundOn()) return;
+    setAmbientAudioSession();
+    primeAudio();
+    if (!audioCtx) return;
+    const start = () => {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      tone(audioCtx.currentTime, 1240, 0.08);
+      releaseAudioSoon();
+    };
+    if (audioCtx.state === 'suspended' && audioCtx.resume) {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.then === 'function') {
+        resumed.then(start).catch(() => {});
+        return;
+      }
+    }
+    start();
+  }
+
+  function restNoticeOptions() {
+    const session = active();
+    const cue = session ? model().restDoneCue(bundle, session, lang, focusId) : null;
+    return {
+      title: t('restDoneNoticeTitle'),
+      options: {
+        body: model().restDoneNoticeBody(cue, lang) || t('restDoneNoticeBody'),
+        tag: 'family-os-rest-done',
+        silent: false,
+        renotify: true
+      }
+    };
   }
 
   function notifyRestDone() {
     try {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      const session = active();
-      const cue = session ? model().restDoneCue(bundle, session, lang, focusId) : null;
-      const notice = new Notification(t('restDoneNoticeTitle'), {
-        body: model().restDoneNoticeBody(cue, lang) || t('restDoneNoticeBody'),
-        tag: 'family-os-rest-done',
-        silent: true
-      });
-      if (notice && typeof notice.close === 'function') {
-        setTimeout(() => {
-          try { notice.close(); } catch (error) { /* notification can already be gone */ }
-        }, 8000);
+      const noticeSpec = restNoticeOptions();
+      const showPageNotice = () => {
+        const notice = new Notification(noticeSpec.title, noticeSpec.options);
+        if (notice && typeof notice.close === 'function') {
+          setTimeout(() => {
+            try { notice.close(); } catch (error) { /* notification can already be gone */ }
+          }, 8000);
+        }
+      };
+      const worker = navigator.serviceWorker;
+      if (worker && worker.controller && typeof worker.getRegistration === 'function') {
+        worker.getRegistration().then((reg) => {
+          if (reg && typeof reg.showNotification === 'function') {
+            return reg.showNotification(noticeSpec.title, noticeSpec.options);
+          }
+          showPageNotice();
+          return null;
+        }).catch(() => { showPageNotice(); });
+        return;
       }
+      showPageNotice();
     } catch (error) { /* notifications stay optional */ }
   }
 
-  function beep() {
+  function notificationState() {
+    if (typeof Notification === 'undefined') return 'unsupported';
+    return Notification.permission || 'default';
+  }
+
+  function enableRestNotifications() {
     try {
-      if (navigator.vibrate) navigator.vibrate([180, 70, 220]);
-    } catch (error) { /* vibration is optional */ }
-    notifyRestDone();
+      if (typeof Notification === 'undefined' || typeof Notification.requestPermission !== 'function') {
+        paint();
+        return;
+      }
+      const result = Notification.requestPermission();
+      if (result && typeof result.then === 'function') {
+        result.then(() => paint()).catch(() => paint());
+        return;
+      }
+      paint();
+    } catch (error) {
+      paint();
+    }
+  }
+
+  function playRestChimeNow() {
+    if (rest) rest.chimed = true;
     if (!soundOn()) return;
     setTransientAudioSession();
     if (!audioCtx) primeAudio('transient');
@@ -997,6 +1073,28 @@
       }
     }
     playRestChime();
+  }
+
+  function beep() {
+    try {
+      if (navigator.vibrate) navigator.vibrate([180, 70, 220]);
+    } catch (error) { /* vibration is optional */ }
+    notifyRestDone();
+    if (restAlertHidden()) {
+      if (rest) rest.chimed = !soundOn();
+      return;
+    }
+    playRestChimeNow();
+  }
+
+  function playMissedRestChime() {
+    if (!rest || !rest.fired || rest.chimed || restAlertHidden()) return;
+    const done = (rest.frozen != null && rest.frozen <= 0)
+      || (rest.deadline != null && rest.deadline <= Date.now());
+    if (!done) return;
+    playRestChimeNow();
+    if (rest && !soundOn()) rest.chimed = true;
+    persistRest();
   }
 
   function clearRestAlarm() {
@@ -1180,6 +1278,7 @@
       rest.frozen = Math.max(0, rest.frozen + delta);
       rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
       rest.fired = false;
+      rest.chimed = false;
       persistRest();
       paintRest();
       return;
@@ -1188,6 +1287,7 @@
     const remain = Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000));
     rest.total = Math.max(Number(rest.total) || 0, remain);
     rest.fired = false;
+    rest.chimed = false;
     persistRest();
     paintRest();
   }
@@ -1226,7 +1326,8 @@
       deadline: Date.now() + seconds * 1000,
       total: seconds,
       label: model().nameOf(exercise, lang),
-      fired: false
+      fired: false,
+      chimed: false
     };
     if (soundOn()) primeAudio();
     persistRest();
@@ -1931,6 +2032,34 @@
     return sheet;
   }
 
+  function setCheckIcon(done) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.classList.add('wo-set-check-icon');
+    if (!done) {
+      const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      ring.setAttribute('cx', '12');
+      ring.setAttribute('cy', '12');
+      ring.setAttribute('r', '9');
+      ring.setAttribute('fill', 'none');
+      ring.setAttribute('stroke', 'currentColor');
+      ring.setAttribute('stroke-width', '1.7');
+      svg.append(ring);
+    }
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    mark.setAttribute('d', 'M7.2 12.3l3.1 3.1 6.6-6.8');
+    mark.setAttribute('fill', 'none');
+    mark.setAttribute('stroke', 'currentColor');
+    mark.setAttribute('stroke-width', done ? '2.7' : '2');
+    mark.setAttribute('stroke-linecap', 'round');
+    mark.setAttribute('stroke-linejoin', 'round');
+    if (!done) mark.setAttribute('opacity', '0.82');
+    svg.append(mark);
+    return svg;
+  }
+
   function actionButton(className, label, act, data) {
     const node = el('button', className, label);
     node.type = 'button';
@@ -2453,6 +2582,27 @@
     return card;
   }
 
+  function paintRestNotifyRow() {
+    const wrap = el('div', 'wo-rest-notify');
+    wrap.id = 'workout-rest-notify';
+    const state = notificationState();
+    if (state === 'granted') {
+      wrap.append(el('p', 'small muted', t('restNotifyOn')));
+      return wrap;
+    }
+    if (state === 'denied') {
+      wrap.append(el('p', 'small muted', t('restNotifyBlocked')));
+      return wrap;
+    }
+    if (state === 'unsupported') {
+      wrap.append(el('p', 'small muted', t('restNotifyUnsupported')));
+      return wrap;
+    }
+    wrap.append(el('p', 'small muted', t('restNotifyHint')));
+    wrap.append(actionButton('button secondary', t('restNotifyEnable'), 'enable-rest-notify'));
+    return wrap;
+  }
+
   function paintRestPrefSheet() {
     const back = el('div', 'wo-sheet-back');
     back.dataset.act = 'close-rest-pref';
@@ -2470,6 +2620,7 @@
     clock.id = 'workout-rest-pref-clock';
     sheet.append(clock);
     sheet.append(el('p', 'small muted', t('restPrefHint')));
+    sheet.append(paintRestNotifyRow());
     const modes = el('div', 'wo-rest-pref-modes');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', t('restTime'));
@@ -2566,7 +2717,7 @@
     const done = actionButton('wo-focus-check', '', 'set-done', { id: set.id });
     done.setAttribute('aria-pressed', set.is_done ? 'true' : 'false');
     done.setAttribute('aria-label', set.is_done ? t('markUndone') : t('markDone'));
-    done.append(el('span', '', set.is_done ? '✓' : '▶'));
+    done.append(setCheckIcon(set.is_done));
     if (isPr) done.classList.add('is-pr');
     if (model().isCardioType(type)) {
       row.append(cardioFields(set, entry, exercise));
@@ -4108,6 +4259,7 @@
     const wasComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
     let move = null;
     if (soundOn()) primeAudio();
+    if (done) playSetCheckBeep();
     if (done && session?.status === 'active') {
       move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
       if (move.rest) armRest(entry);
@@ -4428,6 +4580,10 @@
       if (inspect?.swapId) inspect = { ...inspect, swapId: null };
       else inspect = null;
       paint();
+      return;
+    }
+    if (act === 'enable-rest-notify') {
+      enableRestNotifications();
       return;
     }
     if (act === 'open-rest-pref') {
@@ -5230,6 +5386,7 @@
       if (document.visibilityState !== 'visible') return;
       paintElapsed(active());
       paintRest();
+      playMissedRestChime();
       paintLiveClocks();
       ensureTicks();
     }

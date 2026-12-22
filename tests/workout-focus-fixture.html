@@ -136,6 +136,16 @@
       assert(targetBar.getBoundingClientRect().width <= 390, 'smart target bar fits a 390px phone');
       assert(targetBar.getBoundingClientRect().right <= 390, 'smart target bar stays on a 390px phone');
       paint();
+      const doneCheck = document.querySelector('[data-act="set-done"][data-id="p1"]');
+      const openCheck = document.querySelector('[data-act="set-done"][data-id="p2"]');
+      assert(doneCheck?.getAttribute('aria-pressed') === 'true', 'completed set check stays pressed');
+      assert(doneCheck?.getAttribute('aria-label') === 'Mark set not done', 'completed set check keeps the English undo label');
+      assert(doneCheck?.querySelector('.wo-set-check-icon'), 'completed set shows a checkmark icon');
+      assert(!doneCheck?.querySelector('circle'), 'completed set uses a filled checkmark button');
+      assert(openCheck?.getAttribute('aria-pressed') === 'false', 'open set check stays unpressed');
+      assert(openCheck?.getAttribute('aria-label') === 'Mark set done', 'open set check keeps the English done label');
+      assert(openCheck?.querySelector('.wo-set-check-icon circle'), 'open set shows a hollow check circle');
+      assert(!openCheck?.textContent.includes('▶'), 'open set no longer uses a play triangle');
       assert(document.querySelector('.wo-mini-badge svg'), 'muscle badge svg is inline');
       assert(document.getElementById('workout-focus-reps')?.textContent === '10', 'live reps count completed working reps');
       assert(/lb/.test(document.getElementById('workout-focus-volume')?.textContent || ''), 'live volume uses the current unit');
@@ -278,6 +288,7 @@
       assert(document.querySelector('[data-field="weight"][data-id="p2"]')?.value === '145', 'live bump applies the next gym step after Set 1');
 
       paint({ lang: 'pt', doneFirst: false });
+      assert(document.querySelector('[data-act="set-done"][data-id="p1"]')?.getAttribute('aria-label') === 'Marcar série feita', 'Portuguese open set check label is shown');
       assert(document.querySelector('.wo-next-target')?.textContent.includes('Próxima série'), 'Portuguese next-set label is shown');
       assert(document.querySelector('[data-act="apply-target"]')?.textContent === 'Usar meta', 'Portuguese Use target label is shown');
       assert(document.querySelector('.wo-next-target')?.textContent.includes('Faixa'), 'Portuguese no-history badge is shown');

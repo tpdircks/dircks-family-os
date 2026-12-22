@@ -57,4 +57,8 @@ test('compact rest timer stays interactive and alerts once at zero', async () =>
   server.close();
   const result = out.match(/id="dom-result">([^<]+)/);
   assert.equal(result?.[1], 'PASS', result?.[1] || err || out.slice(-800));
+  const workoutSrc = readFileSync(join(root, 'workout.js'), 'utf8');
+  assert.match(workoutSrc, /function playSetCheckBeep\(/);
+  assert.equal(workoutSrc.includes('silent: true'), false);
+  assert.match(workoutSrc, /silent: false/);
 });

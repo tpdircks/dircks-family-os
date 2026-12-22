@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../styles.css?v=20261220c">
   <script>
     window.__restTones = 0;
+    window.__setCheckTones = 0;
     window.__restResumes = 0;
     window.__audioCreates = 0;
     window.__audioSessionAtCreate = '';
@@ -44,10 +45,11 @@
       static permission = 'granted';
       static requestPermission() {
         window.__notePrompts += 1;
+        FakeNotification.permission = 'granted';
         return Promise.resolve('granted');
       }
       constructor(title, options) {
-        window.__notes.push({ title, body: options?.body || '' });
+        window.__notes.push({ title, body: options?.body || '', silent: options?.silent, tag: options?.tag || '' });
       }
       close() {}
     };
@@ -78,9 +80,20 @@
       createBuffer() { return {}; }
       createBufferSource() { return { buffer: null, connect() {}, start() {} }; }
       createOscillator() {
-        window.__restTones += 1;
         window.__audioSessionAtChime = navigator.audioSession?.type || '';
-        return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+        const osc = {
+          type: 'sine',
+          frequency: {
+            setValueAtTime(frequency) {
+              if (Number(frequency) >= 1200) window.__setCheckTones += 1;
+              else window.__restTones += 1;
+            }
+          },
+          connect() {},
+          start() {},
+          stop() {}
+        };
+        return osc;
       }
       createGain() {
         return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
@@ -203,7 +216,7 @@
       }
       paint();
       document.getElementById('dom-result').textContent = 'MANUAL';
-    } else try {
+    } else (async () => { try {
       const keepPref = new URLSearchParams(location.search).get('keep') === '1';
       if (!keepPref) {
         localStorage.removeItem('family-os-rest-sound');
@@ -224,12 +237,19 @@
       click('[data-act="set-done"][data-id="p2"]');
       assert(!restBox.classList.contains('is-hidden'), 'muted mode still starts the rest timer');
       assert(window.__audioCreates === 0, 'muted mode never creates an AudioContext');
+      assert(window.__setCheckTones === 0, 'muted mode does not play the set confirmation beep');
       click('#workout-rest-skip');
       localStorage.removeItem('family-os-rest-sound');
       paint();
 
+      window.__setCheckTones = 0;
       click('[data-act="set-done"][data-id="p2"]');
       assert(!restBox.classList.contains('is-hidden'), 'logging a set starts the rest timer');
+      assert(window.__setCheckTones === 1, `checking a set plays one confirmation beep, got ${window.__setCheckTones}`);
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(window.__setCheckTones === 1, 'unchecking a set does not play the confirmation beep');
+      click('[data-act="set-done"][data-id="p2"]');
+      assert(window.__setCheckTones === 2, 'checking the set again plays the confirmation beep');
       const saved = JSON.parse(localStorage.getItem('family-os-workout-mirror') || '{}');
       assert(saved.ui?.rest?.deadline, 'rest timer deadline is saved on this phone');
       assert(document.body.classList.contains('wo-resting'), 'active rest adds bottom padding class');
@@ -286,6 +306,7 @@
       assert(window.__restTones === 2, `zero completion plays the double chime once, got ${window.__restTones}`);
       assert(window.__audioSessionAtChime === 'transient', 'completion chime uses a transient audio session');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
+      assert(window.__notes[0].silent === false, 'rest notification is not silent so the lock screen can play its alert');
       assert(window.__notes[0].body.includes('Seated Barbell Overhead Press'), 'rest notification names the next exercise');
       assert(window.__notes[0].body.includes('Target:'), 'rest notification includes the smart next-set target');
       assert(/lb x \d+/.test(window.__notes[0].body), 'rest notification target uses the live English load and reps');
@@ -296,6 +317,26 @@
       click('#workout-rest-skip');
       assert(restBox.classList.contains('is-hidden'), 'Next set clears the rest bar');
       assert(document.activeElement?.dataset?.id === 'p2', 'Next set focuses the next open set');
+
+      window.__restTones = 0;
+      window.__notes = [];
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return window.__visibility || 'visible'; } });
+      Object.defineProperty(document, 'hidden', { configurable: true, get() { return (window.__visibility || 'visible') !== 'visible'; } });
+      window.__visibility = 'hidden';
+      paint({
+        rest: { deadline: Date.now() - 250, total: 90, label: 'Seated Barbell Overhead Press', fired: false, chimed: false }
+      });
+      assert(document.getElementById('workout-rest-clock')?.textContent === '0:00', 'background rest still lands on 0:00');
+      assert(window.__notes.length === 1, 'background rest still posts a system notification');
+      assert(window.__notes[0].silent === false, 'background rest notification keeps its alert sound');
+      assert(window.__restTones === 0, 'background rest does not play the in-app chime while hidden');
+      window.__visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      assert(window.__restTones === 2, `returning to the app plays the missed completion chime once, got ${window.__restTones}`);
+      document.dispatchEvent(new Event('visibilitychange'));
+      assert(window.__restTones === 2, 'missed completion chime does not replay');
+      assert(window.__notes.length === 1, 'returning to the app does not post the rest notification again');
+      click('#workout-rest-skip');
 
       window.__restTones = 0;
       localStorage.setItem('family-os-rest-sound', 'off');
@@ -316,6 +357,16 @@
       click('#workout-rest-pref');
       assert(document.querySelector('.wo-rest-pref-sheet'), 'header rest button opens the rest preference sheet');
       assert(document.getElementById('workout-rest-pref-clock')?.textContent === '1:30', 'rest preference sheet shows the default 1:30');
+      assert(document.getElementById('workout-rest-notify')?.textContent.includes('Lock screen rest alerts are on.'), 'granted rest alerts are shown in the rest sheet');
+      assert(!document.querySelector('[data-act="enable-rest-notify"]'), 'granted rest alerts do not show an enable button');
+      click('[data-act="close-rest-pref"]');
+      Notification.permission = 'default';
+      click('#workout-rest-pref');
+      assert(document.querySelector('[data-act="enable-rest-notify"]')?.textContent === 'Enable rest alerts', 'rest sheet offers one tap to enable alerts');
+      click('[data-act="enable-rest-notify"]');
+      await Promise.resolve();
+      assert(window.__notePrompts === 1, 'enable rest alerts asks for notification permission once');
+      assert(document.getElementById('workout-rest-notify')?.textContent.includes('Lock screen rest alerts are on.'), 'enabling rest alerts updates the rest sheet');
       click('[data-act="rest-preset"][data-seconds="120"]');
       assert(localStorage.getItem('family-os-rest-seconds') === '120', 'choosing 2:00 saves the rest preference');
       assert(document.getElementById('workout-rest-pref')?.textContent === 'Rest 2:00', 'header rest label updates to 2:00');
@@ -382,12 +433,14 @@
       assert(document.getElementById('workout-rest-pref')?.textContent.includes('Descanso'), 'Portuguese header rest label is shown');
       click('[data-act="open-rest-pref"]');
       assert(document.getElementById('wo-rest-pref-title')?.textContent === 'Tempo de descanso', 'Portuguese rest preference title is shown');
+      assert(document.getElementById('workout-rest-notify')?.textContent.includes('Alertas de descanso na tela bloqueada estão ativos.'), 'Portuguese granted rest alerts are shown');
       assert(document.body.textContent.includes('Meu padrão'), 'Portuguese my default label is shown');
       assert(document.body.textContent.includes('Padrão do exercício'), 'Portuguese exercise default label is shown');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }
     document.getElementById('dom-result').textContent = errors.length ? `FAIL ${errors.join(' | ')}` : 'PASS';
+    })();
   </script>
 </body>
 </html>

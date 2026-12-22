@@ -1137,7 +1137,11 @@ html[data-theme="light"] .wo-focus-pill { background: #e8eee9; color: var(--ink)
 html[data-theme="light"] .wo-focus-value { background: #F4F7F5; border-color: rgba(18, 24, 29, 0.24); }
 html[data-theme="light"] .wo-focus-value em { color: var(--ink-soft); }
 .wo-focus-check-wrap { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.wo-focus-check { width: 52px; height: 52px; margin-top: 0; border: 0; border-radius: 16px; background: #2a313a; color: #93c5fd; font-size: 1.2rem; }
+.wo-focus-check { display: grid; place-items: center; width: 52px; height: 52px; margin-top: 0; padding: 0; border: 1.5px solid rgba(197, 206, 214, 0.42); border-radius: 16px; background: transparent; color: rgba(197, 206, 214, 0.78); font-size: 1.2rem; touch-action: manipulation; }
+.wo-set-check-icon { width: 26px; height: 26px; display: block; }
+.wo-rest-notify { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; }
+.wo-rest-notify .button { min-height: 44px; }
+html[data-theme="light"] .wo-focus-check { border-color: rgba(18, 24, 29, 0.28); color: rgba(18, 24, 29, 0.55); }
 .wo-exercise-complete { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 2px; padding: 14px; border-radius: 18px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); }
 .wo-exercise-complete strong { color: #34D399; font-size: 1.05rem; font-weight: 800; letter-spacing: .01em; }
 .wo-advance-toast { margin: 0; padding: 10px 12px; border-radius: 14px; background: rgba(16, 185, 129, 0.16); color: #A7F3D0; font-weight: 750; }
@@ -1145,7 +1149,7 @@ html[data-theme="light"] .wo-focus-value em { color: var(--ink-soft); }
 .wo-finish-confirm p { margin: 0; font-weight: 700; }
 .wo-finish-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wo-finish-actions .button { min-height: 48px; }
-.wo-focus-set.is-done .wo-focus-check { background: var(--forest); color: var(--on-accent); }
+.wo-focus-set.is-done .wo-focus-check { background: var(--forest); color: var(--on-accent); border-color: transparent; }
 .wo-focus-check.is-pr { box-shadow: inset 0 0 0 2px #FBBF24; }
 .wo-focus-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .wo-focus-steps .wo-step { min-height: 44px; height: 44px; font-size: 1.1rem; }

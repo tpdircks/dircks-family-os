@@ -51,7 +51,8 @@
     function viewText() { return document.getElementById('workout-view').textContent; }
     function click(selector) { document.querySelector(selector)?.click(); }
 
-    function liveBundle() {
+    function liveBundle(doneFirst) {
+      const firstDone = doneFirst !== false;
       return model.prepareBundle({
         programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
         exercises: [
@@ -80,7 +81,7 @@
           { id: 'e-tri', session_id: 'live', exercise_id: 'tri', sort_order: 3, rest_seconds: 60, count_unit: 'reps' }
         ],
         sets: [
-          { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 50, reps: 10, is_done: true, is_warmup: false },
+          { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 50, reps: 10, is_done: firstDone, is_warmup: false },
           { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 50, reps: 10, is_done: false, is_warmup: false },
           { id: 'f1', session_exercise_id: 'e-fly', set_index: 0, weight_kg: 20, reps: 12, is_done: false, is_warmup: false },
           { id: 'c1', session_exercise_id: 'e-chest', set_index: 0, weight_kg: 40, reps: 15, is_done: false, is_warmup: false },
@@ -92,19 +93,24 @@
     }
 
     function paint(extra) {
+      const options = extra || {};
       window.FamilyOSWorkout.preview({
-        bundle: liveBundle(),
+        bundle: options.bundle || liveBundle(options.doneFirst),
         today,
         selectedDay: today,
         lang: 'en',
         view: 'train',
-        ...(extra || {})
+        ...options
       });
     }
 
     (async () => {
     try {
-      paint();
+      document.documentElement.style.width = '390px';
+      document.body.style.width = '390px';
+      document.body.style.margin = '0';
+      document.body.style.overflowX = 'auto';
+      paint({ doneFirst: false });
       assert(document.querySelector('.wo-focus'), 'focused session renders');
       assert(document.querySelector('.wo-focus-top .wo-back-label')?.textContent === 'Back', 'focused session shows a short Back label');
       assert(document.querySelector('.wo-focus-top .wo-back')?.getAttribute('aria-label') === 'Back to Today', 'focused Back button keeps the Back to Today accessible name');
@@ -116,6 +122,20 @@
       assert(viewText().includes('Exercise Warmup'), 'compound warmup card is shown');
       assert(viewText().includes('Did It'), 'warmup can be dismissed');
       assert(viewText().includes('Next: 4 sets x 10-12 reps'), 'target line is compact');
+      const targetBar = document.querySelector('.wo-next-target');
+      assert(targetBar, 'current working set shows a smart next-set target');
+      assert(targetBar.textContent.includes('Next set'), 'smart target is labeled on the active set');
+      assert(targetBar.textContent.includes('10-12 reps'), 'no-history target uses the planned rep range');
+      assert(targetBar.textContent.includes('Range'), 'no-history target shows a Range badge');
+      assert(!/\d+\s*lb/.test(targetBar.textContent), 'no-history target does not invent a weight');
+      assert(document.querySelector('[data-act="apply-target"][data-id="p1"]'), 'current set offers Use target');
+      const focusRoot = document.querySelector('.wo-focus');
+      const overflow = [...document.querySelectorAll('.wo-focus *')].filter((node) => node.getBoundingClientRect().right > 391).map((node) => `${node.className}:${Math.round(node.getBoundingClientRect().right)}`);
+      assert(document.body.scrollWidth <= 390, `page stays within 390px, got ${document.body.scrollWidth}; ${overflow.slice(0, 6).join(', ')}`);
+      assert(focusRoot && focusRoot.getBoundingClientRect().width <= 390, `focused session stays within 390px, got ${focusRoot?.getBoundingClientRect().width}`);
+      assert(targetBar.getBoundingClientRect().width <= 390, 'smart target bar fits a 390px phone');
+      assert(targetBar.getBoundingClientRect().right <= 390, 'smart target bar stays on a 390px phone');
+      paint();
       assert(document.querySelector('.wo-mini-badge svg'), 'muscle badge svg is inline');
       assert(document.getElementById('workout-focus-reps')?.textContent === '10', 'live reps count completed working reps');
       assert(/lb/.test(document.getElementById('workout-focus-volume')?.textContent || ''), 'live volume uses the current unit');
@@ -194,6 +214,73 @@
       assert(viewText().includes('Seated Barbell Overhead Press'), 'adding a set stays on the current exercise');
       click('[data-act="focus-next"]');
       assert(viewText().includes('Seated cable row'), 'Next jumps to the next uncompleted exercise');
+
+      paint({ doneFirst: false });
+      const typedWeight = document.querySelector('[data-field="weight"][data-id="p1"]');
+      const typedReps = document.querySelector('[data-field="reps"][data-id="p1"]');
+      typedWeight.value = '95';
+      typedWeight.dispatchEvent(new Event('input', { bubbles: true }));
+      typedReps.value = '7';
+      typedReps.dispatchEvent(new Event('input', { bubbles: true }));
+      click('[data-act="apply-target"][data-id="p1"]');
+      assert(document.querySelector('[data-field="weight"][data-id="p1"]')?.value === '95', 'Use target keeps a weight the user already typed');
+      assert(document.querySelector('[data-field="reps"][data-id="p1"]')?.value === '7', 'Use target keeps reps the user already typed');
+
+      paint({ doneFirst: false });
+      click('[data-act="apply-target"][data-id="p1"]');
+      assert(document.querySelector('[data-field="reps"][data-id="p1"]')?.value === '10', 'Use target fills untouched reps from the planned range');
+      assert(document.querySelector('[data-field="weight"][data-id="p1"]')?.value === '110.2', 'Use target leaves a prefilled weight when history has none and the field was not typed');
+
+      window.FamilyOSWorkout.preview({
+        bundle: model.prepareBundle({
+          programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+          exercises: [
+            { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' }
+          ],
+          routines: [
+            { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 0, name_en: 'Day 1: Push', name_pt: 'Dia 1', sort_order: 0 }
+          ],
+          routineItems: [
+            { id: 'ri1', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' }
+          ],
+          sessions: [
+            { id: 'old', status: 'completed', routine_id: 'push', title: 'Day 1: Push', performed_on: '2026-12-12', started_at: '2026-12-12T16:00:00Z', ended_at: '2026-12-12T17:00:00Z', paused_seconds: 0 },
+            { id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push', performed_on: today, started_at: new Date(Date.now() - 90000).toISOString(), paused_seconds: 0 }
+          ],
+          sessionExercises: [
+            { id: 'e-old', session_id: 'old', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
+            { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' }
+          ],
+          sets: [
+            { id: 'o1', session_exercise_id: 'e-old', set_index: 0, weight_kg: model.weightToKg(135, 'en'), reps: 12, is_done: true, is_warmup: false },
+            { id: 'o2', session_exercise_id: 'e-old', set_index: 1, weight_kg: model.weightToKg(135, 'en'), reps: 12, is_done: true, is_warmup: false },
+            { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: model.weightToKg(135, 'en'), reps: 8, is_done: false, is_warmup: false },
+            { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: model.weightToKg(135, 'en'), reps: 8, is_done: false, is_warmup: false }
+          ],
+          absChecks: [],
+          weighins: []
+        }),
+        today,
+        selectedDay: today,
+        lang: 'en',
+        view: 'train',
+        warmupHidden: { 'e-press': true }
+      });
+      assert(document.querySelector('.wo-next-target')?.textContent.includes('+5 lb'), 'Set 1 after a maxed last session suggests a 5 lb bump');
+      click('[data-act="apply-target"][data-id="p1"]');
+      assert(document.querySelector('[data-field="weight"][data-id="p1"]')?.value === '140', 'Use target applies the bumped English load');
+      const liveReps = document.querySelector('[data-field="reps"][data-id="p1"]');
+      liveReps.value = '12';
+      liveReps.dispatchEvent(new Event('input', { bubbles: true }));
+      click('[data-act="set-done"][data-id="p1"]');
+      assert(document.querySelector('.wo-next-target')?.textContent.includes('+5 lb from Set 1'), 'a completed set at the top of the range bumps the next target');
+      click('[data-act="apply-target"][data-id="p2"]');
+      assert(document.querySelector('[data-field="weight"][data-id="p2"]')?.value === '145', 'live bump applies the next gym step after Set 1');
+
+      paint({ lang: 'pt', doneFirst: false });
+      assert(document.querySelector('.wo-next-target')?.textContent.includes('Próxima série'), 'Portuguese next-set label is shown');
+      assert(document.querySelector('[data-act="apply-target"]')?.textContent === 'Usar meta', 'Portuguese Use target label is shown');
+      assert(document.querySelector('.wo-next-target')?.textContent.includes('Faixa'), 'Portuguese no-history badge is shown');
 
       paint();
       click('[data-act="open-exit"]');

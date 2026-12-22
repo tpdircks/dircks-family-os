@@ -128,6 +128,307 @@ test('bodyweight progression asks for load instead of a fake plate jump', () => 
   assert.equal(model.copyHasDash(model.suggestionLine(suggestion, 'pt', 'reps')), false);
 });
 
+test('smart next-set targets cover weighted, assisted, bodyweight, timed, and empty history', () => {
+  const bench = { slug: 'barbell-bench-press', equipment: 'barbell', tracking_type: 'weighted_reps' };
+  const assist = { slug: 'assisted-pull-up', equipment: 'machine', tracking_type: 'assisted_reps' };
+  const push = { slug: 'push-up', equipment: 'bodyweight', tracking_type: 'bodyweight_reps' };
+  const plank = { slug: 'plank', equipment: 'bodyweight', tracking_type: 'timed_hold' };
+  const walk = { slug: 'incline-walk', equipment: 'machine', tracking_type: 'cardio_incline' };
+  const lb135 = model.weightToKg(135, 'en');
+  const lb100 = model.weightToKg(100, 'en');
+
+  const empty = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'en',
+    exercise: bench
+  });
+  assert.equal(empty.reason, 'first');
+  assert.equal(empty.weightKg, null);
+  assert.equal(empty.label, '8-12 reps');
+  assert.equal(empty.badge, 'Range');
+  assert.equal(empty.fields.weight, '');
+  assert.equal(model.copyHasDash(empty.label), false);
+  assert.equal(model.copyHasDash(empty.badge), false);
+
+  const emptyPt = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'cable',
+    lang: 'pt',
+    exercise: bench
+  });
+  assert.equal(emptyPt.badge, 'Faixa');
+  assert.equal(emptyPt.weightKg, null);
+  assert.equal(model.copyHasDash(emptyPt.badge), false);
+
+  const set1Top = model.nextSetTarget({
+    lastSets: [
+      { is_done: true, is_warmup: false, set_index: 0, weight_kg: lb135, reps: 12 },
+      { is_done: true, is_warmup: false, set_index: 1, weight_kg: lb135, reps: 12 }
+    ],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'en',
+    exercise: bench
+  });
+  assert.equal(set1Top.reason, 'add_weight');
+  assert.equal(model.formatWeight(set1Top.weightKg, 'en'), '140 lb');
+  assert.equal(set1Top.reps, 8);
+  assert.equal(set1Top.badge, '+5 lb');
+
+  const set1TopPt = model.nextSetTarget({
+    lastSets: [
+      { is_done: true, is_warmup: false, set_index: 0, weight_kg: 60, reps: 12 },
+      { is_done: true, is_warmup: false, set_index: 1, weight_kg: 60, reps: 12 }
+    ],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'pt',
+    exercise: bench
+  });
+  assert.equal(set1TopPt.weightKg, 62.5);
+  assert.equal(model.formatWeight(set1TopPt.weightKg, 'pt'), '62.5 kg');
+  assert.equal(set1TopPt.badge, '+2.5 kg');
+
+  const set1Short = model.nextSetTarget({
+    lastSets: [
+      { is_done: true, is_warmup: false, set_index: 0, weight_kg: lb135, reps: 6 },
+      { is_done: true, is_warmup: false, set_index: 1, weight_kg: lb135, reps: 8 }
+    ],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'en',
+    exercise: bench
+  });
+  assert.equal(set1Short.reason, 'step_down');
+  assert.equal(model.formatWeight(set1Short.weightKg, 'en'), '130 lb');
+  assert.equal(set1Short.reps, 8);
+
+  const set1Push = model.nextSetTarget({
+    lastSets: [
+      { is_done: true, is_warmup: false, set_index: 0, weight_kg: lb135, reps: 10 },
+      { is_done: true, is_warmup: false, set_index: 1, weight_kg: lb135, reps: 9 }
+    ],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'en',
+    exercise: bench
+  });
+  assert.equal(set1Push.reason, 'add_rep');
+  assert.equal(model.formatWeight(set1Push.weightKg, 'en'), '135 lb');
+  assert.equal(set1Push.reps, 11);
+  assert.equal(set1Push.badge, 'Last time');
+
+  const liveBeat = model.nextSetTarget({
+    lastSets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: lb135, reps: 10 }],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: lb135, reps: 12 }],
+    setIndex: 1,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'barbell',
+    lang: 'en',
+    exercise: bench
+  });
+  assert.equal(liveBeat.reason, 'add_weight');
+  assert.equal(model.formatWeight(liveBeat.weightKg, 'en'), '140 lb');
+  assert.equal(liveBeat.badge, '+5 lb from Set 1');
+  assert.equal(model.copyHasDash(liveBeat.badge), false);
+
+  const liveBeatPt = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: 40, reps: 12 }],
+    setIndex: 1,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'dumbbell',
+    lang: 'pt',
+    exercise: { slug: 'dumbbell-curl', equipment: 'dumbbell', tracking_type: 'weighted_reps' }
+  });
+  assert.equal(liveBeatPt.weightKg, 42);
+  assert.equal(liveBeatPt.badge, '+2 kg da série 1');
+
+  const liveMiss = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: lb100, reps: 6 }],
+    setIndex: 1,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'machine',
+    lang: 'en',
+    exercise: { slug: 'leg-press', equipment: 'machine', tracking_type: 'weighted_reps' }
+  });
+  assert.equal(liveMiss.reason, 'step_down');
+  assert.equal(model.formatWeight(liveMiss.weightKg, 'en'), '95 lb');
+  assert.equal(liveMiss.reps, 8);
+  assert.equal(liveMiss.badge, '-5 lb from Set 1');
+
+  const assistedBeat = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: model.weightToKg(40, 'en'), reps: 12 }],
+    setIndex: 1,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'machine',
+    lang: 'en',
+    exercise: assist
+  });
+  assert.equal(assistedBeat.reason, 'reduce_assist');
+  assert.equal(model.formatWeight(assistedBeat.weightKg, 'en'), '35 lb');
+  assert.equal(assistedBeat.badge, '-5 lb from Set 1');
+
+  const assistedFloor = model.nextSetTarget({
+    lastSets: [
+      { is_done: true, is_warmup: false, set_index: 0, weight_kg: model.weightToKg(5, 'en'), reps: 12 }
+    ],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'machine',
+    lang: 'en',
+    exercise: assist
+  });
+  assert.equal(assistedFloor.weightKg, 0);
+  assert.equal(assistedFloor.reason, 'reduce_assist');
+
+  const assistedPt = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: 20, reps: 12 }],
+    setIndex: 1,
+    repMin: 8,
+    repMax: 12,
+    equipment: 'machine',
+    lang: 'pt',
+    exercise: assist
+  });
+  assert.equal(assistedPt.weightKg, 17.5);
+  assert.equal(assistedPt.badge, '-2.5 kg da série 1');
+
+  const body = model.nextSetTarget({
+    lastSets: [{ is_done: true, is_warmup: false, set_index: 0, weight_kg: null, reps: 10 }],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 8,
+    repMax: 15,
+    equipment: 'bodyweight',
+    lang: 'en',
+    exercise: push
+  });
+  assert.equal(body.reason, 'add_rep');
+  assert.equal(body.reps, 11);
+  assert.equal(body.weightKg, null);
+  assert.equal(body.badge, '+1 rep');
+
+  const hold = model.nextSetTarget({
+    lastSets: [{ is_done: true, is_warmup: false, set_index: 0, duration_seconds: 35, reps: 35 }],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 30,
+    repMax: 45,
+    equipment: 'bodyweight',
+    lang: 'en',
+    exercise: plank,
+    countUnit: 'seconds'
+  });
+  assert.equal(hold.reason, 'add_hold');
+  assert.equal(hold.durationSeconds, 40);
+  assert.equal(hold.badge, '+5 sec');
+
+  const holdLive = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [{ is_done: true, is_warmup: false, set_index: 0, duration_seconds: 40, reps: 40 }],
+    setIndex: 1,
+    repMin: 30,
+    repMax: 45,
+    equipment: 'bodyweight',
+    lang: 'pt',
+    exercise: plank,
+    countUnit: 'seconds'
+  });
+  assert.equal(holdLive.durationSeconds, 45);
+  assert.equal(holdLive.badge, '+5 s da série 1');
+
+  const cardioEmpty = model.nextSetTarget({
+    lastSets: [],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 20,
+    repMax: 30,
+    equipment: 'machine',
+    lang: 'en',
+    exercise: walk,
+    countUnit: 'minutes'
+  });
+  assert.equal(cardioEmpty.reason, 'first');
+  assert.equal(cardioEmpty.speedKph, null);
+  assert.equal(cardioEmpty.label, '20-30 min');
+
+  const cardioLast = model.nextSetTarget({
+    lastSets: [{ is_done: true, is_warmup: false, set_index: 0, duration_seconds: 1500, speed_kph: 4.8, incline_pct: 3, reps: 25 }],
+    todaySets: [],
+    setIndex: 0,
+    repMin: 20,
+    repMax: 30,
+    equipment: 'machine',
+    lang: 'en',
+    exercise: walk,
+    countUnit: 'minutes'
+  });
+  assert.equal(cardioLast.reason, 'last_time');
+  assert.equal(cardioLast.durationSeconds, 1500);
+  assert.equal(cardioLast.speedKph, 4.8);
+  assert.equal(cardioLast.inclinePct, 3);
+  assert.match(cardioLast.label, /mph/);
+  assert.equal(cardioLast.badge, 'Last time');
+
+  const typedKeep = model.applyNextSetTarget(
+    { weight_kg: lb100, reps: 9 },
+    liveBeat,
+    { weight: true }
+  );
+  assert.equal(typedKeep.weight_kg, lb100);
+  assert.equal(typedKeep.reps, 8);
+
+  const filled = model.applyNextSetTarget(
+    { weight_kg: lb135, reps: 10 },
+    liveBeat,
+    {}
+  );
+  assert.equal(model.formatWeight(filled.weight_kg, 'en'), '140 lb');
+  assert.equal(filled.reps, 8);
+
+  const notice = model.restDoneNoticeBody({
+    exerciseName: 'Seated cable row',
+    targetLabel: '60 lb x 11'
+  }, 'en');
+  assert.equal(notice, 'Seated cable row. Target: 60 lb x 11');
+  assert.equal(model.copyHasDash(notice), false);
+  assert.equal(model.restDoneNoticeBody({
+    exerciseName: 'Remada sentada',
+    targetLabel: '27.5 kg x 11'
+  }, 'pt'), 'Remada sentada. Meta: 27.5 kg x 11');
+});
+
 test('estimates 1RM with Epley and ignores warmups for records', () => {
   assert.equal(model.estimated1RmKg(100, 1), 100);
   assert.equal(model.estimated1RmKg(100, 5), 116.67);
@@ -723,7 +1024,7 @@ test('every form demo clip stays within the 12 second cap', () => {
 });
 
 test('workout screens do not use em dashes', () => {
-  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html', '../tests/workout-stale-fixture.html', '../tests/workout-extra-fixture.html']) {
+  for (const file of ['../workout.js', '../workout-model.js', '../workout-summary.js', '../workouts/index.html', '../index.html', '../README.md', '../styles.css', '../tests/workout-focus-fixture.html', '../tests/workout-train-fixture.html', '../tests/workout-stale-fixture.html', '../tests/workout-extra-fixture.html', '../tests/workout-rest-fixture.html', '../tests/workout-model.test.mjs']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.equal(model.copyHasDash(text), false, file);
   }

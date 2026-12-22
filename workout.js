@@ -23,6 +23,8 @@
     restDoneAlert: { en: 'Rest done. Time for your next set.', pt: 'Descanso concluído. Hora da próxima série.' },
     restDoneNoticeTitle: { en: 'Rest done', pt: 'Descanso concluído' },
     restDoneNoticeBody: { en: 'Time for your next set', pt: 'Hora da próxima série' },
+    nextSetTarget: { en: 'Next set', pt: 'Próxima série' },
+    useTarget: { en: 'Use target', pt: 'Usar meta' },
     nextSet: { en: 'Next set', pt: 'Próxima série' },
     skip: { en: 'Skip', pt: 'Pular' },
     dismiss: { en: 'Dismiss', pt: 'Fechar' },
@@ -322,6 +324,7 @@
   let restAlarmDeadline = null;
   let focusVisitId = null;
   let focusVisitWasComplete = false;
+  let typedSetFields = {};
 
   function $(id) { return document.getElementById(id); }
   function text(value) { return String(value == null ? '' : value); }
@@ -377,6 +380,7 @@
     pendingFinish = null;
     pendingDelete = null;
     keepFocus = null;
+    typedSetFields = {};
     clearAdvance();
     inspect = null;
     swap = null;
@@ -738,6 +742,7 @@
     if (!node?.dataset?.field) return;
     const field = node.dataset.field;
     if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+      markTypedField(node.dataset.id, field);
       commitSet(node.dataset.id, { [field]: node.value });
     }
     if (field === 'session-note') commitNote('workout_sessions', node.dataset.id, node.value);
@@ -957,8 +962,10 @@
   function notifyRestDone() {
     try {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const session = active();
+      const cue = session ? model().restDoneCue(bundle, session, lang, focusId) : null;
       const notice = new Notification(t('restDoneNoticeTitle'), {
-        body: t('restDoneNoticeBody'),
+        body: model().restDoneNoticeBody(cue, lang) || t('restDoneNoticeBody'),
         tag: 'family-os-rest-done',
         silent: true
       });
@@ -1015,9 +1022,35 @@
     }, wait);
   }
 
+  function markTypedField(id, field) {
+    if (!id || !field) return;
+    if (!typedSetFields[id]) typedSetFields[id] = {};
+    typedSetFields[id][field] = true;
+  }
+
+  function currentOpenSet(sets) {
+    return (sets || []).find((set) => !set.is_done && !set.is_warmup)
+      || (sets || []).find((set) => !set.is_done)
+      || null;
+  }
+
+  function nextTargetBar(set, target) {
+    if (!set || !target) return null;
+    const bar = el('div', 'wo-next-target');
+    const copy = el('div', 'wo-next-target-copy');
+    copy.append(el('span', 'wo-next-target-kicker', t('nextSetTarget')));
+    copy.append(el('strong', '', target.label || ''));
+    if (target.badge) copy.append(el('em', 'wo-next-target-badge', target.badge));
+    bar.append(copy);
+    const apply = actionButton('button secondary wo-next-target-apply', t('useTarget'), 'apply-target', { id: set.id });
+    apply.setAttribute('aria-label', `${t('useTarget')}: ${target.label || ''}`);
+    bar.append(apply);
+    return bar;
+  }
+
   async function syncWakeLock() {
-    if (!('wakeLock' in navigator)) return;
-    const want = Boolean(active()) && document.visibilityState === 'visible';
+    if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+    const want = (Boolean(active()) || Boolean(rest)) && document.visibilityState === 'visible';
     try {
       if (want && !wakeLock) {
         wakeLock = await navigator.wakeLock.request('screen');
@@ -2525,7 +2558,7 @@
     return wrap;
   }
 
-  function focusSetRow(set, entry, exercise, index, last, isPr) {
+  function focusSetRow(set, entry, exercise, index, last, isPr, target, showTarget) {
     const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
     const prior = model().priorSetAt(last, index);
     const type = model().trackingTypeOf(exercise);
@@ -2567,6 +2600,10 @@
         actionButton('wo-step', '+', 'reps-step', { id: set.id, dir: '1' })
       );
       row.append(steps);
+    }
+    if (showTarget) {
+      const bar = nextTargetBar(set, target);
+      if (bar) row.append(bar);
     }
     const meta = el('div', 'wo-set-meta');
     const warm = actionButton(`wo-chip${set.is_warmup ? ' is-on' : ''}`, t('warmup'), 'set-warm', { id: set.id });
@@ -2692,7 +2729,18 @@
     root.append(el('p', 'wo-focus-next', `${t('nextTarget')}: ${target}${doneCount ? ` · ${doneCount}/${sets.length}` : ''}`));
     const last = model().lastWorkingSets(bundle, entry.exercise_id, session.id);
     const prs = model().prSetIds(bundle);
-    sets.forEach((set, index) => root.append(focusSetRow(set, entry, exercise, index, last, prs.has(set.id) || beatsLastSession(set, last))));
+    const nextTarget = model().nextSetTargetForEntry(bundle, session, entry, lang);
+    const openSet = currentOpenSet(sets);
+    sets.forEach((set, index) => root.append(focusSetRow(
+      set,
+      entry,
+      exercise,
+      index,
+      last,
+      prs.has(set.id) || beatsLastSession(set, last),
+      nextTarget,
+      Boolean(openSet && openSet.id === set.id)
+    )));
     root.append(actionButton('button secondary wo-go', model().isCardioType(model().trackingTypeOf(exercise)) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const currentDone = model().entryIsComplete(bundle, entry.id);
     const upNext = model().nextUncompletedEntry(bundle, entries, entry.id);
@@ -4369,6 +4417,7 @@
     if (act.endsWith('-step') && id) {
       const field = act.replace('-step', '');
       keepFocus = { field, id };
+      markTypedField(id, field);
     }
     if (act === 'nav-back') {
       stepNavBack();
@@ -4569,6 +4618,16 @@
     } else if (act === 'set-drop') {
       pendingDelete = { id, kind: 'set' };
       paint();
+    }
+    else if (act === 'apply-target') {
+      const set = (bundle.sets || []).find((row) => row.id === id);
+      if (!set || set.is_done) return;
+      const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+      const session = active();
+      if (!entry || !session) return;
+      const target = model().nextSetTargetForEntry(bundle, session, entry, lang);
+      const next = model().applyNextSetTarget(set, target, typedSetFields[id] || {});
+      mutate([upsertOp('workout_sets', next)]);
     }
     else if (act === 'weight-step' || act === 'reps-step' || act === 'minutes-step' || act === 'seconds-step' || act === 'speed-step' || act === 'incline-step' || act === 'level-step') stepSet(id, act, Number(button.dataset.dir));
     else if (act === 'cardio-start' || act === 'hold-start') {
@@ -4870,6 +4929,7 @@
     }
     if (field === 'bar-weight') commitBar(event.target.dataset.id, event.target.value);
     if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+      markTypedField(event.target.dataset.id, field);
       commitSet(event.target.dataset.id, { [field]: event.target.value });
     }
     if (field === 'session-note' || field === 'entry-note') {
@@ -5349,6 +5409,8 @@
     poppingNav = false;
     rewindingNav = false;
     pendingNavSync = false;
+    typedSetFields = {};
+    rest = null;
     if (wakeLock) {
       wakeLock.release().catch(() => {});
       wakeLock = null;
@@ -5399,6 +5461,7 @@
     selectedRoutineId = options?.selectedRoutineId || null;
     previewNext = false;
     historyReturn = 'history';
+    typedSetFields = {};
     outbox = [];
     missing = false;
     focusId = options?.focusId || null;

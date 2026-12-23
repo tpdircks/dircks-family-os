@@ -220,6 +220,7 @@
     earlierExercises: { en: 'Earlier', pt: 'Anteriores' },
     remainingExercises: { en: 'Remaining', pt: 'Restantes' },
     completedExercises: { en: 'Completed', pt: 'Concluídos' },
+    doneExercises: { en: 'Done', pt: 'Feito' },
     exerciseComplete: { en: 'Exercise Complete', pt: 'Exercício concluído' },
     nextNamed: { en: 'Next', pt: 'Próximo' },
     didIt: { en: 'Did It', pt: 'Feito' },
@@ -1473,6 +1474,8 @@
   }
 
   function revealNextWork(entryId) {
+    const entry = entryId ? (bundle.sessionExercises || []).find((row) => row.id === entryId) : null;
+    if (entry && model().supersetKey(entry)) return;
     const sets = entryId ? model().setsFor(bundle, entryId) : [];
     const next = sets.find((row) => !row.is_done);
     const node = next
@@ -1480,10 +1483,7 @@
         || document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`))
       : document.querySelector('.wo-focus-nav');
     if (!node) return;
-    const restBox = $('workout-rest');
-    const floor = restBox && !restBox.classList.contains('is-hidden')
-      ? restBox.getBoundingClientRect().top - 12
-      : window.innerHeight - 12;
+    const floor = window.innerHeight - 12;
     const box = node.getBoundingClientRect();
     if (box.bottom > floor) window.scrollBy(0, box.bottom - floor + 8);
     else if (box.top < 72) window.scrollBy(0, box.top - 80);
@@ -1806,7 +1806,7 @@
     const lazy = mode !== 'hero' && mode !== 'card';
     if (visual.kind === 'custom') {
       const box = el(mode === 'hero' ? 'div' : 'span', mode === 'hero' ? 'wo-photo' : 'wo-thumb');
-      const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, lazy);
+      const img = exerciseImg(visual.fallback, visual.fallback, visual.alt, lazy, mode === 'hero');
       box.append(img);
       attachCustomPhoto(visual.path, img);
       return mode === 'hero' ? withFormVideo(box, exercise) : box;
@@ -1821,14 +1821,14 @@
     if (!eos) {
       if (!steps) {
         const box = el('div', 'wo-photo');
-        box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false));
+        box.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false, true));
         return withFormVideo(box, exercise);
       }
       return withFormVideo(stepPlayer(visual, visual.steps), exercise);
     }
     const wrap = el('div', 'wo-photo-wrap');
     const main = el('div', 'wo-photo wo-main');
-    main.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false));
+    main.append(exerciseImg(visual.primary, visual.fallback, visual.alt, false, true));
     wrap.append(main);
     if (steps) {
       const player = stepPlayer(visual, steps);
@@ -1960,10 +1960,10 @@
     return `${root}${src}`;
   }
 
-  function exerciseImg(src, fallback, alt, lazy) {
+  function exerciseImg(src, fallback, alt, lazy, syncDecode) {
     const img = document.createElement('img');
     img.alt = alt || '';
-    img.decoding = 'async';
+    img.decoding = syncDecode ? 'sync' : 'async';
     if (lazy) img.loading = 'lazy';
     img.src = assetUrl(src);
     fallback = assetUrl(fallback);
@@ -2502,10 +2502,15 @@
   function exerciseListRow(session, entry, current, upNextId) {
     const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
     const done = model().entryIsComplete(bundle, entry.id);
+    const sets = model().setsFor(bundle, entry.id);
+    const doneSets = sets.filter((row) => row.is_done).length;
     const button = actionButton(`wo-list-row${current ? ' is-current' : ''}${done ? ' is-done' : ''}${entry.id === upNextId ? ' is-up-next' : ''}`, '', 'focus-jump', { id: entry.id });
     button.append(exercise ? photoBlock(exercise, 'card') : el('span', 'wo-thumb'));
     const copy = el('div', 'wo-list-copy');
-    copy.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    const title = el('div', 'wo-list-title');
+    title.append(el('strong', '', exercise ? model().nameOf(exercise, lang) : t('name')));
+    title.append(el('span', 'wo-list-progress', `${doneSets}/${sets.length}`));
+    copy.append(title);
     copy.append(el('span', '', listTarget(session, entry)));
     const badges = el('div', 'wo-list-badges');
     if (done) badges.append(el('span', 'wo-list-badge is-done', t('completedExercises')));
@@ -2548,13 +2553,17 @@
       if (group.entries.every((entry) => model().entryIsComplete(bundle, entry.id))) completed.push(group);
       else remaining.push(group);
     }
+    if (completed.length) {
+      const doneHead = el('p', 'wo-list-kicker is-done');
+      const check = el('span', 'wo-list-kicker-check', '✓');
+      check.setAttribute('aria-hidden', 'true');
+      doneHead.append(check, document.createTextNode(` ${t('doneExercises')} (${progress.completed}/${progress.total})`));
+      sheet.append(doneHead);
+      for (const group of completed) sheet.append(listGroupCard(session, group, current?.id, upNextId));
+    }
     if (remaining.length) {
       sheet.append(el('p', 'wo-list-kicker is-current', t('remainingExercises')));
       for (const group of remaining) sheet.append(listGroupCard(session, group, current?.id, upNextId));
-    }
-    if (completed.length) {
-      sheet.append(el('p', 'wo-list-kicker is-done', `${t('completedExercises')} (${progress.completed}/${progress.total})`));
-      for (const group of completed) sheet.append(listGroupCard(session, group, current?.id, upNextId));
     }
     const tools = el('div', 'wo-list-tools');
     tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
@@ -2571,10 +2580,16 @@
   function listGroupCard(session, group, currentId, upNextId) {
     const done = group.entries.every((entry) => model().entryIsComplete(bundle, entry.id));
     const card = el('div', `wo-list-card${group.entries.length > 1 ? ' is-superset' : ''}${done ? ' is-done' : ''}`);
+    if (group.entries.length > 1) {
+      const jump = group.entries.find((entry) => !model().entryIsComplete(bundle, entry.id)) || group.entries[0];
+      const header = actionButton('wo-list-ss-head', '', 'focus-jump', { id: jump.id });
+      header.append(el('span', 'wo-ss', t('superset')));
+      card.append(header);
+    }
     group.entries.forEach((entry, index) => {
       if (index) {
         const split = el('div', 'wo-list-split');
-        split.append(el('span', 'wo-list-dash'), el('span', 'wo-ss', t('superset')));
+        split.append(el('span', 'wo-list-dash'));
         card.append(split);
       }
       card.append(exerciseListRow(session, entry, entry.id === currentId, upNextId));
@@ -2709,7 +2724,7 @@
     return wrap;
   }
 
-  function focusSetRow(set, entry, exercise, index, last, isPr, target, showTarget) {
+  function focusSetRow(set, entry, exercise, index, last, isPr) {
     const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
     const prior = model().priorSetAt(last, index);
     const type = model().trackingTypeOf(exercise);
@@ -2752,10 +2767,6 @@
       );
       row.append(steps);
     }
-    if (showTarget) {
-      const bar = nextTargetBar(set, target);
-      if (bar) row.append(bar);
-    }
     const meta = el('div', 'wo-set-meta');
     const warm = actionButton(`wo-chip${set.is_warmup ? ' is-on' : ''}`, t('warmup'), 'set-warm', { id: set.id });
     warm.setAttribute('aria-pressed', set.is_warmup ? 'true' : 'false');
@@ -2778,6 +2789,7 @@
   function paintFocusHero(session, entry, exercise, group, place) {
     const media = photoBlock(exercise, 'hero');
     media.classList.add('wo-focus-hero');
+    media.dataset.entryId = entry.id;
     const photo = media.classList?.contains('wo-photo') ? media : media.querySelector('.wo-main, .wo-photo');
     const shade = el('div', 'wo-focus-shade');
     const ident = el('div', 'wo-focus-ident');
@@ -2882,15 +2894,19 @@
     const prs = model().prSetIds(bundle);
     const nextTarget = model().nextSetTargetForEntry(bundle, session, entry, lang);
     const openSet = currentOpenSet(sets);
+    const targetSlot = el('div', 'wo-next-target-slot');
+    if (openSet && nextTarget) {
+      const bar = nextTargetBar(openSet, nextTarget);
+      if (bar) targetSlot.append(bar);
+    }
+    root.append(targetSlot);
     sets.forEach((set, index) => root.append(focusSetRow(
       set,
       entry,
       exercise,
       index,
       last,
-      prs.has(set.id) || beatsLastSession(set, last),
-      nextTarget,
-      Boolean(openSet && openSet.id === set.id)
+      prs.has(set.id) || beatsLastSession(set, last)
     )));
     root.append(actionButton('button secondary wo-go', model().isCardioType(model().trackingTypeOf(exercise)) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const currentDone = model().entryIsComplete(bundle, entry.id);
@@ -3867,6 +3883,19 @@
     if (sync && !sync.textContent) sync.textContent = syncLabel;
   }
 
+  function reuseFocusHero(root, view) {
+    if (!root || !view || typeof view.querySelector !== 'function') return;
+    const currentHero = root.querySelector('.wo-focus-hero');
+    const nextHero = view.querySelector('.wo-focus-hero');
+    if (!currentHero || !nextHero) return;
+    if (currentHero.dataset.entryId && nextHero.dataset.entryId && currentHero.dataset.entryId !== nextHero.dataset.entryId) return;
+    const currentImg = currentHero.querySelector('img');
+    const nextImg = nextHero.querySelector('img');
+    if (!currentImg || !nextImg) return;
+    if ((currentImg.getAttribute('src') || '') !== (nextImg.getAttribute('src') || '')) return;
+    nextImg.replaceWith(currentImg);
+  }
+
   function paint() {
     closeFormVideos();
     if (!bundle) bundle = model().emptyBundle();
@@ -3883,6 +3912,7 @@
       progress: paintProgress,
       train: paintTrain
     }[viewName]());
+    reuseFocusHero(root, view);
     root.replaceChildren(view);
     if (inspect && !picker && !swap) root.append(paintInspect());
     if (startConflict && !picker && !swap) root.append(paintStartConflict());
@@ -4269,7 +4299,8 @@
       }
     }
     if (done && navigator.vibrate) navigator.vibrate(12);
-    if (move && !move.rest && move.nextId) focusId = move.nextId;
+    const switchedFocus = Boolean(done && move && !move.rest && move.nextId);
+    if (switchedFocus) focusId = move.nextId;
     const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
     const type = model().trackingTypeOf(exercise);
     let nextSet = { ...set, is_done: done, completed_at: done ? nowIso() : null };
@@ -4294,11 +4325,15 @@
       ops.push(upsertOp('workout_sessions', { ...session, did_cardio: true, updated_at: nowIso() }));
     }
     mutate(ops);
-    if (done && entry && session?.status === 'active' && !wasComplete) {
-      scheduleAutoAdvance(session, entry);
-      if (advanceNotice) paint();
+    const isSuperset = Boolean(entry && model().supersetKey(entry));
+    if (done && entry && session?.status === 'active' && !wasComplete && !isSuperset) {
+      const next = model().nextUncompletedEntry(bundle, sessionEntries(session), entry.id);
+      if (!(switchedFocus && next && next.id === focusId)) {
+        scheduleAutoAdvance(session, entry);
+        if (advanceNotice) paint();
+      }
     }
-    if (done && entry) revealNextWork(entry.id);
+    if (done && entry && !switchedFocus && !isSuperset) revealNextWork(entry.id);
     if (!done && rest && entry) {
       const stillOpen = model().setsFor(bundle, entry.id).some((row) => !row.is_done);
       if (stillOpen && rest.label) {

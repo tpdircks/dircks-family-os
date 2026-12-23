@@ -2833,7 +2833,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261223a';
+  const IMAGE_VERSION = '20261223b';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
 
   function photoSlug(exercise) {
@@ -2966,8 +2966,7 @@
     if (!key) return { rest: true, nextId: null, position: 1, size: 1 };
     const group = list.filter((row) => supersetKey(row) === key);
     const index = group.findIndex((row) => row.id === entryId);
-    if (index < 0 || index === group.length - 1) return { rest: true, nextId: null, position: index + 1, size: group.length };
-    return { rest: false, nextId: group[index + 1].id, position: index + 1, size: group.length };
+    return { rest: true, nextId: null, position: Math.max(index + 1, 1), size: group.length };
   }
 
   function formatSessionClock(seconds) {

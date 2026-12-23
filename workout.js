@@ -4286,21 +4286,13 @@
     const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
-    const wasComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
-    let move = null;
     if (soundOn()) primeAudio();
     if (done) playSetCheckBeep();
     if (done && session?.status === 'active') {
-      move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
+      const move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
       if (move.rest) armRest(entry);
-      else {
-        rest = null;
-        persistRest();
-      }
     }
     if (done && navigator.vibrate) navigator.vibrate(12);
-    const switchedFocus = Boolean(done && move && !move.rest && move.nextId);
-    if (switchedFocus) focusId = move.nextId;
     const exercise = entry ? model().exerciseMap(bundle).get(entry.exercise_id) : null;
     const type = model().trackingTypeOf(exercise);
     let nextSet = { ...set, is_done: done, completed_at: done ? nowIso() : null };
@@ -4326,14 +4318,7 @@
     }
     mutate(ops);
     const isSuperset = Boolean(entry && model().supersetKey(entry));
-    if (done && entry && session?.status === 'active' && !wasComplete && !isSuperset) {
-      const next = model().nextUncompletedEntry(bundle, sessionEntries(session), entry.id);
-      if (!(switchedFocus && next && next.id === focusId)) {
-        scheduleAutoAdvance(session, entry);
-        if (advanceNotice) paint();
-      }
-    }
-    if (done && entry && !switchedFocus && !isSuperset) revealNextWork(entry.id);
+    if (done && entry && !isSuperset) revealNextWork(entry.id);
     if (!done && rest && entry) {
       const stillOpen = model().setsFor(bundle, entry.id).some((row) => !row.is_done);
       if (stillOpen && rest.label) {

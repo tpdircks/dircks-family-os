@@ -602,7 +602,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261223a$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261223b$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -612,7 +612,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -795,7 +795,7 @@ test('bodyweight dip is the first swap for assisted dip and shows the gym photo'
   assert.equal(dip[0].slug, 'assisted-dip');
   const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
   assert.equal(visual.kind, 'photo');
-  assert.match(visual.primary, /dip\/eos\.webp\?v=20261223a$/);
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261223b$/);
   assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
   assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
@@ -835,8 +835,12 @@ test('plates per side and supersets follow the gym rules', () => {
   assert.equal(three.error, null);
   assert.equal(three.rows.filter((row) => row.superset_key).length, 3);
   assert.equal(model.linkSuperset(three.rows, ['c', 'd']).error, 'size');
-  assert.deepEqual(model.restAfterSet(three.rows, 'a'), { rest: false, nextId: 'b', position: 1, size: 3 });
+  assert.deepEqual(model.restAfterSet(three.rows, 'a'), { rest: true, nextId: null, position: 1, size: 3 });
+  assert.deepEqual(model.restAfterSet(three.rows, 'b'), { rest: true, nextId: null, position: 2, size: 3 });
   assert.equal(model.restAfterSet(three.rows, 'c').rest, true);
+  assert.equal(model.restAfterSet(three.rows, 'c').nextId, null);
+  assert.equal(model.restAfterSet(rows, 'a').rest, true);
+  assert.equal(model.restAfterSet(rows, 'a').nextId, null);
   assert.equal(model.clearSuperset(three.rows, 'a').every((row) => !row.superset_key), true);
 
   const sql = readFileSync(new URL('../supabase/020_workout_phone_tools.sql', import.meta.url), 'utf8');
@@ -1278,14 +1282,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261223a$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261223b$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261220c">
-  <script src="../workout-model.js?v=20261220c"></script>
-  <script src="../workout.js?v=20261220c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261223a">
+  <script src="../workout-model.js?v=20261223a"></script>
+  <script src="../workout.js?v=20261223a"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -212,8 +212,12 @@
       await new Promise((resolve) => setTimeout(resolve, 900));
       assert(viewText().includes('Seated cable row'), 'auto-advance opens the next uncompleted exercise');
       click('[data-act="open-list"]');
-      assert(viewText().includes('Completed (1/4)'), 'completed section shows the finished count');
-      assert(document.querySelector('.wo-list-row.is-done[data-id="e-press"]'), 'finished exercise stays tappable in Completed');
+      assert(viewText().includes('Done (1/4)'), 'done section shows the finished count');
+      const doneKicker = document.querySelector('.wo-list-kicker.is-done');
+      const remainingKicker = document.querySelector('.wo-list-kicker.is-current');
+      assert(doneKicker && remainingKicker, 'list shows Done and Remaining headings');
+      assert(doneKicker.compareDocumentPosition(remainingKicker) & Node.DOCUMENT_POSITION_FOLLOWING, 'Done section renders above Remaining');
+      assert(document.querySelector('.wo-list-row.is-done[data-id="e-press"]'), 'finished exercise stays tappable in Done');
       click('[data-act="focus-jump"][data-id="e-press"]');
       assert(viewText().includes('Exercise Complete'), 'a completed exercise can still be reviewed');
       click('[data-act="set-done"][data-id="p2"]');
@@ -301,6 +305,122 @@
       click('[data-act="cancel-finish"]');
       assert(!viewText().includes('End workout anyway?'), 'cancel keeps the active workout open');
       assert(viewText().includes('Exercise 1/4'), 'cancel returns to the live session');
+
+      function supersetBundle(state) {
+        const flyDone = state?.flyDone || [];
+        const chestDone = state?.chestDone || [];
+        return model.prepareBundle({
+          programs: [{ id: 'prog', slug: 'bb-6', name_en: 'Six day', name_pt: 'Seis dias', days_per_week: 6, is_active: true }],
+          exercises: [
+            { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
+            { id: 'fly', slug: 'seated-cable-row', name_en: 'Seated cable row', name_pt: 'Remada sentada', muscle_group: 'upper_back', equipment: 'cable' },
+            { id: 'chest', slug: 'incline-machine-press', name_en: 'Chest Press', name_pt: 'Supino', muscle_group: 'chest', equipment: 'machine' },
+            { id: 'tri', slug: 'dip', name_en: 'Triceps Press Machine', name_pt: 'Triceps', muscle_group: 'triceps', equipment: 'machine' }
+          ],
+          routines: [
+            { id: 'push', program_id: 'prog', slug: 'bb-push', kind: 'plan', day_index: 0, name_en: 'Day 1: Push', name_pt: 'Dia 1', sort_order: 0 }
+          ],
+          routineItems: [
+            { id: 'ri1', routine_id: 'push', exercise_id: 'press', sort_order: 0, target_sets: 2, rep_min: 10, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+            { id: 'ri2', routine_id: 'push', exercise_id: 'fly', sort_order: 1, target_sets: 2, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+            { id: 'ri3', routine_id: 'push', exercise_id: 'chest', sort_order: 2, target_sets: 2, rep_min: 15, rep_max: 20, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+            { id: 'ri4', routine_id: 'push', exercise_id: 'tri', sort_order: 3, target_sets: 1, rep_min: 10, rep_max: 12, rest_seconds: 60, count_unit: 'reps' }
+          ],
+          sessions: [{
+            id: 'live', status: 'active', routine_id: 'push', title: 'Day 1: Push',
+            performed_on: today, started_at: new Date(Date.now() - 90000).toISOString(), paused_seconds: 0
+          }],
+          sessionExercises: [
+            { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0, rest_seconds: 90, count_unit: 'reps' },
+            { id: 'e-fly', session_id: 'live', exercise_id: 'fly', sort_order: 1, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+            { id: 'e-chest', session_id: 'live', exercise_id: 'chest', sort_order: 2, rest_seconds: 60, count_unit: 'reps', superset_key: 'ss-chest' },
+            { id: 'e-tri', session_id: 'live', exercise_id: 'tri', sort_order: 3, rest_seconds: 60, count_unit: 'reps' }
+          ],
+          sets: [
+            { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 50, reps: 10, is_done: true, is_warmup: false },
+            { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 50, reps: 10, is_done: true, is_warmup: false },
+            { id: 'f1', session_exercise_id: 'e-fly', set_index: 0, weight_kg: 20, reps: 12, is_done: flyDone.includes(0), is_warmup: false },
+            { id: 'f2', session_exercise_id: 'e-fly', set_index: 1, weight_kg: 20, reps: 12, is_done: flyDone.includes(1), is_warmup: false },
+            { id: 'c1', session_exercise_id: 'e-chest', set_index: 0, weight_kg: 40, reps: 15, is_done: chestDone.includes(0), is_warmup: false },
+            { id: 'c2', session_exercise_id: 'e-chest', set_index: 1, weight_kg: 40, reps: 15, is_done: chestDone.includes(1), is_warmup: false },
+            { id: 't1', session_exercise_id: 'e-tri', set_index: 0, weight_kg: 25, reps: 10, is_done: false, is_warmup: false }
+          ],
+          absChecks: [],
+          weighins: []
+        });
+      }
+
+      paint({
+        bundle: supersetBundle(),
+        focusId: 'e-fly',
+        warmupHidden: { 'e-press': true, 'e-fly': true, 'e-chest': true, 'e-tri': true }
+      });
+      const targetSlot = document.querySelector('.wo-next-target-slot');
+      const firstSetRow = document.querySelector('.wo-focus-set');
+      const targetBarStable = document.querySelector('.wo-next-target');
+      assert(targetSlot && targetBarStable && targetSlot.contains(targetBarStable), 'next set target sits in a stable slot');
+      assert(firstSetRow && !firstSetRow.contains(targetBarStable), 'next set target is outside the set rows');
+      assert(targetSlot.compareDocumentPosition(firstSetRow) & Node.DOCUMENT_POSITION_FOLLOWING, 'next set target stays above the set rows');
+      window.scrollTo(0, 80);
+      const scrollBeforeA = window.scrollY;
+      click('[data-act="set-done"][data-id="f1"]');
+      assert(viewText().includes('Chest Press'), 'checking Exercise 1 switches to the superset partner');
+      assert(viewText().includes('Exercise 3/4'), 'Exercise 1 check lands on Exercise 2 of the pair');
+      assert(document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'checking Exercise 1 does not start rest');
+      assert(!viewText().includes('complete. Up next:'), 'checking Exercise 1 does not schedule auto-advance');
+      assert(window.scrollY === scrollBeforeA, 'checking Exercise 1 does not change scroll');
+
+      const rowHeightsBefore = [...document.querySelectorAll('.wo-focus-set')].map((row) => Math.round(row.getBoundingClientRect().height));
+      const heroBeforeB = document.querySelector('.wo-focus-hero img');
+      window.scrollTo(0, 80);
+      const scrollBeforeB = window.scrollY;
+      click('[data-act="set-done"][data-id="c1"]');
+      assert(viewText().includes('Chest Press'), 'checking Exercise 2 stays on Exercise 2');
+      assert(!document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'checking Exercise 2 starts rest');
+      assert(window.scrollY === scrollBeforeB, 'checking Exercise 2 does not jump the page');
+      assert(document.querySelector('.wo-focus-hero img') === heroBeforeB, 'checking a set reuses the same hero image node');
+      const rowHeightsAfter = [...document.querySelectorAll('.wo-focus-set')].map((row) => Math.round(row.getBoundingClientRect().height));
+      assert(rowHeightsBefore.length === rowHeightsAfter.length, 'set row count stays the same after a check');
+      assert(rowHeightsAfter.every((height, index) => Math.abs(height - rowHeightsBefore[index]) <= 1), 'checking a set does not change set row heights');
+      const slotAfter = document.querySelector('.wo-next-target-slot');
+      const barAfter = document.querySelector('.wo-next-target');
+      assert(slotAfter && barAfter && slotAfter.contains(barAfter), 'next set target stays in the stable slot after a check');
+      assert(!document.querySelector('.wo-focus-set .wo-next-target'), 'set rows no longer grow to hold the next set target');
+
+      click('[data-act="set-done"][data-id="c2"]');
+      assert(viewText().includes('Chest Press'), 'finishing Exercise 2 stays on Exercise 2 while the partner still has open sets');
+      assert(viewText().includes('Exercise Complete'), 'finishing Exercise 2 shows the completion state');
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert(viewText().includes('Chest Press'), 'finishing Exercise 2 does not auto-advance away from the pair');
+      assert(window.scrollY === scrollBeforeB, 'finishing Exercise 2 keeps the same scroll position');
+
+      click('[data-act="open-list"]');
+      const remainingHead = document.querySelector('.wo-list-kicker.is-current');
+      const doneHead = document.querySelector('.wo-list-kicker.is-done');
+      assert(doneHead && remainingHead && (doneHead.compareDocumentPosition(remainingHead) & Node.DOCUMENT_POSITION_FOLLOWING), 'Done stays above Remaining after a half-done superset');
+      const pairCard = document.querySelector('.wo-list-card.is-superset');
+      assert(pairCard, 'half-done superset stays grouped in one card');
+      assert(remainingHead.compareDocumentPosition(pairCard) & Node.DOCUMENT_POSITION_FOLLOWING, 'half-done superset stays in Remaining');
+      assert(pairCard.textContent.includes('Seated cable row'), 'half-done superset still shows Exercise 1');
+      assert(pairCard.textContent.includes('Chest Press'), 'half-done superset still shows Exercise 2');
+      assert(pairCard.querySelector('[data-id="e-fly"] .wo-list-progress')?.textContent === '1/2', 'Exercise 1 progress stays visible as done/total');
+      assert(pairCard.querySelector('[data-id="e-chest"] .wo-list-progress')?.textContent === '2/2', 'Exercise 2 progress stays visible as done/total');
+      assert(pairCard.querySelector('.wo-list-row.is-done[data-id="e-chest"]'), 'finished partner is marked done inside the remaining card');
+      assert(pairCard.querySelector('.wo-list-ss-head')?.textContent.includes('Superset'), 'superset card keeps a Superset header');
+      click('[data-act="close-list"]');
+
+      paint({
+        bundle: supersetBundle({ flyDone: [0, 1], chestDone: [0, 1] }),
+        focusId: 'e-chest',
+        warmupHidden: { 'e-press': true, 'e-fly': true, 'e-chest': true, 'e-tri': true }
+      });
+      click('[data-act="open-list"]');
+      const finishedPair = [...document.querySelectorAll('.wo-list-card.is-superset')].find((card) => card.textContent.includes('Chest Press'));
+      const doneSection = document.querySelector('.wo-list-kicker.is-done');
+      const remainingSection = document.querySelector('.wo-list-kicker.is-current');
+      assert(finishedPair && doneSection && remainingSection, 'fully finished superset pair is listed');
+      assert(doneSection.compareDocumentPosition(finishedPair) & Node.DOCUMENT_POSITION_FOLLOWING, 'fully finished superset pair moves into Done');
+      assert(finishedPair.compareDocumentPosition(remainingSection) & Node.DOCUMENT_POSITION_FOLLOWING, 'fully finished superset pair sits above Remaining');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

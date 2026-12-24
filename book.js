@@ -8,12 +8,18 @@
   const book = window.FamilyOSBookModel;
   const calendar = window.FamilyOSCalendarModel;
   const $ = (id) => document.getElementById(id);
+  const contentApi = () => window.FamilyOSContent;
+  const contentModel = () => window.FamilyOSContentModel;
 
   const OUTREACH_COLUMNS = 'id,date_found,place,url,language,stage,raw_status,posted_date,notes,updated_at';
   let token = 0;
   let client = null;
   let wired = false;
   let selectedBook = book ? book.DEFAULT_BOOK_ID : 'elite_mindset';
+  let selectedView = 'library';
+  let contentPlatform = 'all';
+  let contentBook = 'all';
+  let contentSort = 'views';
   let cache = emptyCache();
 
   function emptySlice() {
@@ -29,7 +35,11 @@
       ads: emptySlice(),
       editionAds: emptySlice(),
       baselines: emptySlice(),
-      payments: emptySlice()
+      payments: emptySlice(),
+      contentSummary: emptySlice(),
+      contentSnapshots: emptySlice(),
+      contentPosts: emptySlice(),
+      contentGoals: emptySlice()
     };
   }
 
@@ -97,6 +107,16 @@
     node.classList.toggle('is-hidden', hidden);
   }
 
+  function paintViewSwitch() {
+    const host = $('book-view-switch');
+    if (!host) return;
+    for (const button of host.querySelectorAll('[data-book-view]')) {
+      const on = button.dataset.bookView === selectedView;
+      button.classList.toggle('selected', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
   function paintSwitcher() {
     const host = $('book-switch');
     if (!host || !book) return;
@@ -130,9 +150,12 @@
       notes.target = '_blank';
       notes.rel = 'noopener noreferrer';
     }
-    setHidden('book-notes-link', !view.showNotes);
-    setHidden('book-prelaunch', !view.prelaunch);
-    setHidden('book-appearances-card', !view.showAppearances);
+    setHidden('book-notes-link', selectedView !== 'library' || !view.showNotes);
+    setHidden('book-prelaunch', selectedView !== 'library' || !view.prelaunch);
+    setHidden('book-appearances-card', selectedView !== 'library' || !view.showAppearances);
+    setHidden('book-switch', selectedView !== 'library');
+    setHidden('book-library', selectedView !== 'library');
+    setHidden('book-content', selectedView !== 'content');
     const kdp = $('book-kdp-link');
     if (kdp) {
       kdp.href = book.KDP_REPORTS_URL;
@@ -142,6 +165,7 @@
     const heading = $('book-outreach-heading');
     if (heading) heading.textContent = view.outreachHeading;
     paintSwitcher();
+    paintViewSwitch();
   }
 
   function paintAppearances(rows, state) {
@@ -671,6 +695,41 @@
     $('book-edition-rows')?.replaceChildren();
   }
 
+  function contentSource(bundle) {
+    return {
+      summaries: bundle.contentSummary.rows,
+      summaryState: bundle.contentSummary.state,
+      snapshots: bundle.contentSnapshots.rows,
+      snapshotState: bundle.contentSnapshots.state,
+      posts: bundle.contentPosts.rows,
+      postState: bundle.contentPosts.state,
+      goals: bundle.contentGoals.rows,
+      goalState: bundle.contentGoals.state
+    };
+  }
+
+  function paintContent(bundle, zone) {
+    const title = $('book-title');
+    const lead = $('book-lead');
+    if (title) title.textContent = 'Content.';
+    if (lead) lead.textContent = 'YouTube and Instagram traction from the day one baseline to today, plus where the goals stand.';
+    setHidden('book-notes-link', true);
+    setHidden('book-prelaunch', true);
+    setHidden('book-appearances-card', true);
+    setHidden('book-switch', true);
+    setHidden('book-library', true);
+    setHidden('book-content', false);
+    paintViewSwitch();
+    const content = contentApi();
+    if (content && content.paint) {
+      content.paint(contentSource(bundle), {
+        platform: contentPlatform,
+        book: contentBook,
+        sort: contentSort
+      }, zone);
+    }
+  }
+
   function paint(bundle) {
     const view = book.viewFor(selectedBook);
     const now = new Date();
@@ -680,6 +739,11 @@
       today.textContent = new Intl.DateTimeFormat('en-US', {
         weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: zone
       }).format(now).toUpperCase();
+    }
+    if (selectedView === 'content') {
+      paintContent(bundle, zone);
+      setStatus('');
+      return;
     }
     paintChrome(view);
     paintKdp(zone);
@@ -705,12 +769,50 @@
     if (wired) return;
     wired = true;
     paintSwitcher();
+    paintViewSwitch();
+    $('book-view-switch')?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-book-view]');
+      if (!button) return;
+      const next = button.dataset.bookView === 'content' ? 'content' : 'library';
+      if (next === selectedView) return;
+      selectedView = next;
+      paint(cache);
+    });
     $('book-switch')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-book]');
       if (!button || !book.bookById(button.dataset.book)) return;
       if (button.dataset.book === selectedBook) return;
       selectedBook = button.dataset.book;
       paint(cache);
+    });
+    $('book-content')?.addEventListener('click', (event) => {
+      const model = contentModel();
+      const platform = event.target.closest('[data-content-platform]');
+      if (platform && model) {
+        const next = model.normalizePlatform(platform.dataset.contentPlatform) || 'all';
+        if (next !== contentPlatform) {
+          contentPlatform = next;
+          paint(cache);
+        }
+        return;
+      }
+      const bookFilter = event.target.closest('[data-content-book]');
+      if (bookFilter && model) {
+        const next = model.normalizeBook(bookFilter.dataset.contentBook) || 'all';
+        if (next !== contentBook) {
+          contentBook = next;
+          paint(cache);
+        }
+        return;
+      }
+      const sort = event.target.closest('[data-content-sort]');
+      if (sort && model) {
+        const next = model.normalizeSort(sort.dataset.contentSort);
+        if (next !== contentSort) {
+          contentSort = next;
+          paint(cache);
+        }
+      }
     });
     $('book-refresh')?.addEventListener('click', () => {
       const button = $('book-refresh');
@@ -772,7 +874,11 @@
         ads: { rows: [], state: 'missing' },
         editionAds: { rows: [], state: 'missing' },
         baselines: { rows: [], state: 'missing' },
-        payments: { rows: [], state: 'missing' }
+        payments: { rows: [], state: 'missing' },
+        contentSummary: { rows: [], state: 'missing' },
+        contentSnapshots: { rows: [], state: 'missing' },
+        contentPosts: { rows: [], state: 'missing' },
+        contentGoals: { rows: [], state: 'missing' }
       };
       paint(cache);
       return;
@@ -786,8 +892,12 @@
     let editionAds;
     let baselines;
     let payments;
+    let contentSummary;
+    let contentSnapshots;
+    let contentPosts;
+    let contentGoals;
     try {
-      [events, outreachRows, editions, sales, ads, editionAds, baselines, payments] = await Promise.all([
+      [events, outreachRows, editions, sales, ads, editionAds, baselines, payments, contentSummary, contentSnapshots, contentPosts, contentGoals] = await Promise.all([
         readRows(api, 'calendar_events', 'id,title,starts_at,ends_at,tz,all_day,category,source,location,link,notes,status'),
         readOutreach(api),
         readAll(api, 'book_editions', 'edition_id,book,format,language,asin,list_price,release_date,ku_enrolled,amazon_url', ['edition_id']),
@@ -795,7 +905,11 @@
         readAll(api, 'book_ads_daily', 'ad_date,book,campaign_name,impressions,clicks,spend_usd,ad_sales_usd,ad_orders,captured_at', ['book', 'ad_date', 'campaign_name']),
         readAll(api, 'book_ads_edition_daily', 'ad_date,book,campaign_name,edition_id,impressions,clicks,spend_usd,ad_sales_usd,ad_orders,captured_at', ['book', 'ad_date', 'campaign_name', 'edition_id']),
         readAll(api, 'book_sales_baselines', 'book,baseline_units,rating,rating_count,updated_at', ['book']),
-        readAll(api, 'book_royalty_payments', 'book,paid_on,marketplace,amount,currency,amount_usd,reference,captured_at', ['book', 'paid_on', 'marketplace', 'reference'])
+        readAll(api, 'book_royalty_payments', 'book,paid_on,marketplace,amount,currency,amount_usd,reference,captured_at', ['book', 'paid_on', 'marketplace', 'reference']),
+        readAll(api, 'content_summary', 'platform,handle,baseline_date,baseline_followers,baseline_posts_count,baseline_lifetime_views,latest_date,latest_followers,latest_following,latest_posts_count,latest_lifetime_views,views_28d,reach_30d,interactions_30d,watch_hours_28d,followers_delta_28d,followers_growth,lifetime_views_growth,posts_growth,owned_posts,owned_post_views,owned_post_likes,owned_post_comments,owned_post_shares,owned_post_saves,captured_at', ['platform']),
+        readAll(api, 'content_account_snapshots', 'snapshot_date,platform,handle,followers,following,posts_count,lifetime_views,views_28d,reach_30d,interactions_30d,watch_hours_28d,followers_delta_28d,is_baseline,notes,captured_at', ['snapshot_date', 'platform']),
+        readAll(api, 'content_posts_latest', 'post_key,platform,external_id,url,content_type,book,title,style_tag,audio_name,published_at,duration_sec,is_owned,notes,latest_snapshot_date,views,likes,comments,shares,saves,avg_pct_viewed,avg_view_sec,watch_hours,views_delta,likes_delta,captured_at', ['platform', 'post_key']),
+        readAll(api, 'content_goals', 'goal_id,platform,metric,label,baseline_value,target_value,baseline_date,target_date,notes,updated_at', ['platform', 'goal_id'])
       ]);
     } catch (error) {
       if (current !== token) return;
@@ -813,7 +927,20 @@
       showError('');
     }
     setStatus('');
-    cache = { events, outreach: outreachRows, editions, sales, ads, editionAds, baselines, payments };
+    cache = {
+      events,
+      outreach: outreachRows,
+      editions,
+      sales,
+      ads,
+      editionAds,
+      baselines,
+      payments,
+      contentSummary,
+      contentSnapshots,
+      contentPosts,
+      contentGoals
+    };
     paint(cache);
   }
 
@@ -821,6 +948,10 @@
     token += 1;
     client = null;
     selectedBook = book ? book.DEFAULT_BOOK_ID : 'elite_mindset';
+    selectedView = 'library';
+    contentPlatform = 'all';
+    contentBook = 'all';
+    contentSort = 'views';
     cache = emptyCache();
     showError('');
     setStatus('');
@@ -833,6 +964,11 @@
     $('book-rows')?.replaceChildren();
     clearPrelaunch();
     clearKdp();
+    const content = contentApi();
+    if (content && content.clear) content.clear();
+    setHidden('book-library', false);
+    setHidden('book-content', true);
+    setHidden('book-switch', false);
     if (book) paintChrome(book.viewFor(selectedBook));
   }
 

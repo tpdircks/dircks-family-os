@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Content traction fixture</title>
+  <link rel="stylesheet" href="../styles.css?v=20261224a">
+  <script src="../theme.js?v=20261224a"></script>
+  <script src="../content-model.js?v=20261224a"></script>
+  <script src="../content.js?v=20261224a"></script>
+  <style>
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    .dashboard { max-width: 1120px; margin: 0 auto; padding: 24px 16px 40px; }
+  </style>
+</head>
+<body>
+  <main class="dashboard" data-tab-panel="book">
+    <section class="welcome-row book-welcome">
+      <div>
+        <p class="eyebrow">DEMO FIXTURE</p>
+        <h1>Content.</h1>
+        <p class="muted">Synthetic YouTube and Instagram numbers for layout checks. Not real account data.</p>
+      </div>
+    </section>
+    <div id="book-content">
+      <div class="content-filters">
+        <div id="content-platform-filter" class="segmented" role="group" aria-label="Platform"></div>
+        <div id="content-book-filter" class="segmented" role="group" aria-label="Book"></div>
+      </div>
+      <p id="content-asof" class="small muted"></p>
+      <section class="card" id="content-overview-card">
+        <div class="section-heading"><div><p class="eyebrow">WHERE IT STARTED AND WHERE IT IS</p><h2>Platform overview</h2></div></div>
+        <div id="content-overview"></div>
+      </section>
+      <section class="card" id="content-trend-card">
+        <div class="section-heading"><div><p class="eyebrow">OVER TIME</p><h2>Trend</h2></div></div>
+        <p id="content-trend-note" class="small muted"></p>
+        <div id="content-trend"></div>
+      </section>
+      <section class="card" id="content-goals-card">
+        <div class="section-heading"><div><p class="eyebrow">WHERE IT IS GOING</p><h2>Goals</h2></div></div>
+        <div id="content-goals"></div>
+      </section>
+      <section class="card" id="content-posts-card">
+        <div class="section-heading">
+          <div><p class="eyebrow">POSTS</p><h2>Content performance</h2></div>
+          <div id="content-sort" class="segmented" role="group" aria-label="Sort posts"></div>
+        </div>
+        <p id="content-post-note" class="small muted"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Type</th>
+                <th scope="col">Title</th>
+                <th scope="col">Book</th>
+                <th scope="col">Audio</th>
+                <th scope="col">Style</th>
+                <th scope="col">Published</th>
+                <th scope="col">Views</th>
+                <th scope="col">Likes</th>
+                <th scope="col">Comments</th>
+                <th scope="col">Shares</th>
+                <th scope="col">Saves</th>
+                <th scope="col">Viewed</th>
+              </tr>
+            </thead>
+            <tbody id="content-post-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const state = params.get('state') || 'growth';
+    const growth = {
+      summaries: [
+        { platform: 'youtube', handle: '@example.channel', baseline_date: '2026-01-01', baseline_followers: 120, baseline_posts_count: 6, baseline_lifetime_views: 2400, latest_date: '2026-01-22', latest_followers: 186, latest_posts_count: 11, latest_lifetime_views: 5100, views_28d: 1800, watch_hours_28d: 42.5, followers_delta_28d: 40, followers_growth: 66, lifetime_views_growth: 2700, posts_growth: 5, captured_at: '2026-01-22T18:00:00Z' },
+        { platform: 'instagram', handle: '@example.ig', baseline_date: '2026-01-01', baseline_followers: 340, baseline_posts_count: 14, baseline_lifetime_views: 8200, latest_date: '2026-01-22', latest_followers: 410, latest_posts_count: 19, latest_lifetime_views: 12600, views_28d: 2600, reach_30d: 4100, interactions_30d: 530, followers_delta_28d: 48, followers_growth: 70, lifetime_views_growth: 4400, posts_growth: 5, captured_at: '2026-01-22T18:05:00Z' }
+      ],
+      snapshots: [
+        { snapshot_date: '2026-01-01', platform: 'youtube', followers: 120, lifetime_views: 2400, is_baseline: true },
+        { snapshot_date: '2026-01-08', platform: 'youtube', followers: 142, lifetime_views: 3300, is_baseline: false },
+        { snapshot_date: '2026-01-15', platform: 'youtube', followers: 165, lifetime_views: 4200, is_baseline: false },
+        { snapshot_date: '2026-01-22', platform: 'youtube', followers: 186, lifetime_views: 5100, is_baseline: false },
+        { snapshot_date: '2026-01-01', platform: 'instagram', followers: 340, lifetime_views: 8200, is_baseline: true },
+        { snapshot_date: '2026-01-08', platform: 'instagram', followers: 362, lifetime_views: 9400, is_baseline: false },
+        { snapshot_date: '2026-01-15', platform: 'instagram', followers: 388, lifetime_views: 11000, is_baseline: false },
+        { snapshot_date: '2026-01-22', platform: 'instagram', followers: 410, lifetime_views: 12600, is_baseline: false }
+      ],
+      posts: [
+        { post_key: 'yt-1', platform: 'youtube', url: 'https://example.com/demo-short-one', content_type: 'short', book: 'elite_mindset', title: 'Demo short one', published_at: '2026-01-18', is_owned: true, views: 1400, likes: 88, comments: 9, views_delta: 120, avg_pct_viewed: 71 },
+        { post_key: 'ig-1', platform: 'instagram', url: 'https://example.com/demo-reel-one', content_type: 'reel', book: 'signal_over_noise', title: 'Demo reel one', audio_name: 'Demo audio', style_tag: 'talking head', published_at: '2026-01-20', is_owned: true, views: 2100, likes: 160, comments: 14, shares: 11, saves: 22 },
+        { post_key: 'yt-guest', platform: 'youtube', url: 'https://example.com/demo-guest', content_type: 'video', book: 'brand', title: 'Demo guest interview', published_at: '2026-01-11', is_owned: false, views: 640, likes: 30, comments: 4, avg_pct_viewed: 48 },
+        { post_key: 'ig-2', platform: 'instagram', url: 'https://example.com/demo-post', content_type: 'post', book: 'incompletely_incredible', title: 'Demo still post', published_at: '2026-01-16', is_owned: true, views: 420, likes: 55, comments: 6, shares: 3, saves: 9 }
+      ],
+      goals: [
+        { goal_id: 'g1', platform: 'youtube', metric: 'followers', label: 'YouTube subscribers', baseline_value: 120, target_value: 300, baseline_date: '2026-01-01', target_date: '2026-06-01' },
+        { goal_id: 'g2', platform: 'instagram', metric: 'followers', label: 'Instagram followers', baseline_value: 340, target_value: 600, baseline_date: '2026-01-01', target_date: '2026-06-01' }
+      ]
+    };
+    const baseline = {
+      summaries: growth.summaries.map((row) => ({
+        ...row,
+        latest_date: row.baseline_date,
+        latest_followers: row.baseline_followers,
+        latest_posts_count: row.baseline_posts_count,
+        latest_lifetime_views: row.baseline_lifetime_views,
+        followers_growth: 0,
+        lifetime_views_growth: 0,
+        posts_growth: 0,
+        views_28d: null,
+        reach_30d: null,
+        interactions_30d: null,
+        watch_hours_28d: null,
+        followers_delta_28d: null
+      })),
+      snapshots: growth.snapshots.filter((row) => row.is_baseline),
+      posts: growth.posts.slice(0, 2).map((row) => ({ ...row, views_delta: null })),
+      goals: []
+    };
+    const empty = { summaries: [], snapshots: [], posts: [], goals: [] };
+    const source = state === 'baseline' ? baseline : state === 'empty' ? empty : growth;
+    const bundle = {
+      summaries: source.summaries,
+      summaryState: 'ok',
+      snapshots: source.snapshots,
+      snapshotState: 'ok',
+      posts: source.posts,
+      postState: 'ok',
+      goals: source.goals,
+      goalState: 'ok'
+    };
+    const filters = { platform: 'all', book: 'all', sort: 'views' };
+    const paint = () => window.FamilyOSContent.paint(bundle, filters, 'America/Denver');
+    paint();
+    document.getElementById('book-content').addEventListener('click', (event) => {
+      const platform = event.target.closest('[data-content-platform]');
+      if (platform) {
+        filters.platform = platform.dataset.contentPlatform;
+        paint();
+        return;
+      }
+      const book = event.target.closest('[data-content-book]');
+      if (book) {
+        filters.book = book.dataset.contentBook;
+        paint();
+        return;
+      }
+      const sort = event.target.closest('[data-content-sort]');
+      if (sort) {
+        filters.sort = sort.dataset.contentSort;
+        paint();
+      }
+    });
+  </script>
+</body>
+</html>

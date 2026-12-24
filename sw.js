@@ -1,6 +1,6 @@
 /* Caches the app shell so a gym with a dropped signal can still open the page.
  * Workout rows are not stored here. The signed-in tab keeps its own outbox. */
-const VERSION = '20261220c';
+const VERSION = '20261224a';
 const CACHE = `family-os-${VERSION}`;
 const ASSETS = [
   './',
@@ -22,6 +22,8 @@ const ASSETS = [
   `./calendar.js?v=${VERSION}`,
   `./book-model.js?v=${VERSION}`,
   `./book.js?v=${VERSION}`,
+  `./content-model.js?v=${VERSION}`,
+  `./content.js?v=${VERSION}`,
   `./workout-model.js?v=${VERSION}`,
   `./workout-summary.js?v=${VERSION}`,
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js'

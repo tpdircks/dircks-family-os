@@ -525,7 +525,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; color: var(--
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 [data-tab-panel="calendar"] > .card,
-[data-tab-panel="book"] > .card { margin-bottom: 22px; }
+[data-tab-panel="book"] .card { margin-bottom: 22px; }
 a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 44px; }
 .calendar-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
 .calendar-toolbar h2 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.7rem, 3vw, 2.15rem); font-weight: 400; letter-spacing: -.03em; line-height: 1.05; }
@@ -639,6 +639,43 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 .swatch-other { background: #7d9086; }
 .swatch-spend { width: 14px; height: 2px; border-radius: 1px; background: #143e34; }
 .book-ads-range { margin-top: 14px; }
+.content-filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.content-filters .segmented, #content-sort { flex: 1 1 16rem; flex-wrap: nowrap; max-width: 100%; }
+.content-filters .segmented button, #content-sort button { min-height: 44px; font-size: .8rem; white-space: nowrap; }
+#content-posts-card th, #content-posts-card td { padding-right: 8px; }
+.content-platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.content-platform-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-muted); }
+.content-platform-head { margin-bottom: 12px; }
+.content-platform-head .eyebrow { margin-bottom: 4px; }
+.content-metric { padding: 10px 0; border-top: 1px solid var(--line); }
+.content-metric-label { display: block; color: var(--ink-soft); font-size: .72rem; }
+.content-metric-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 6px; }
+.content-from, .content-arrow { color: var(--ink-soft); font-size: .82rem; }
+.content-metric-values strong { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.content-delta { font-size: .78rem; font-weight: 700; color: var(--ink-soft); }
+.content-delta.is-up { color: var(--green); }
+.content-delta.is-down { color: var(--terracotta); }
+.content-extra-kpis { margin-top: 12px; }
+.content-card-foot { margin: 12px 0 0; }
+.content-trend-stack { display: grid; gap: 16px; margin-top: 12px; }
+.content-trend-card h3 { margin: 0 0 8px; font-size: 1rem; }
+.content-trend-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.content-trend-chart { min-height: 0; margin-top: 0; display: block; }
+.content-trend-chart svg { height: 200px; overflow: hidden; }
+.content-trend-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.content-trend-point { fill: var(--card); stroke-width: 2.5; }
+.content-goal { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.content-goal:last-child { border-bottom: 0; padding-bottom: 0; }
+.content-goal-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.content-goal-top h3 { margin: 0; font-size: .95rem; }
+.content-goal-track { background: var(--surface-muted); }
+.content-goal-fill { height: 100%; width: 0; border-radius: 99px; background: var(--green); }
+.content-type { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.content-guest-pill { color: var(--gold-ink); background: var(--gold-light); border-color: transparent; }
+.content-stat { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+#content-posts-card table { min-width: 980px; }
+#book-content .table-wrap { margin-top: 12px; }
+tr.is-guest td { color: var(--ink-soft); }
 @media (min-width: 701px) {
   #book-editions-card table { min-width: 1120px; }
 }
@@ -663,6 +700,11 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
   .book-actions { width: 100%; justify-content: stretch; }
   .book-actions .segmented { width: 100%; }
   .book-actions .segmented button { flex: 1; }
+  .content-platform-grid, .content-trend-charts { grid-template-columns: 1fr; }
+  .content-filters .segmented, #content-sort { width: 100%; flex: 1 1 100%; flex-wrap: wrap; }
+  #content-posts-card table { min-width: 0; }
+  #content-posts-card td { padding-left: 6.4rem; }
+  #content-posts-card td::before { width: 6rem; }
   .book-kdp-link { width: 100%; }
   .book-notes-card { padding: 18px; }
   .milestone { align-items: flex-start; flex-wrap: wrap; }
@@ -676,6 +718,9 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
   [data-tab-panel="book"] tr { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
   [data-tab-panel="book"] td { border: 0; padding: 2px 0 2px 5.6rem; position: relative; min-height: 1.4em; }
   [data-tab-panel="book"] td::before { content: attr(data-label); position: absolute; left: 0; top: 2px; width: 5.2rem; color: var(--ink-soft); font-size: .68rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+  [data-tab-panel="book"] #content-posts-card td { padding-left: 6.4rem; }
+  [data-tab-panel="book"] #content-posts-card td::before { width: 6rem; }
+  [data-tab-panel="book"] #content-posts-card td:empty { display: none; }
   .book-note { max-width: none; }
 }
 @media (max-width: 380px) {

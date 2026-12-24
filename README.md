@@ -112,6 +112,7 @@ Exercise photos are local files under `assets/exercises/`, mapped by the exercis
 | `family_api.calendar_conflicts(starts_at, ends_at, exclude_id)` | service role and the signed-in owner | Returns overlapping rows whose status is not `cancelled`. |
 | `family_api.book_editions`, `book_sales_daily`, `book_ads_daily`, `book_ads_edition_daily`, `book_royalty_payments`, `book_sales_baselines` | service role | Read-only for the signed-in dashboard. `book_ads_edition_daily` is per advertised edition. Do not add it to `book_ads_daily`. |
 | `family_api.book_sales_summary` | nobody writes it | Select only. Totals per book. |
+| `family_api.content_summary`, `content_account_snapshots`, `content_posts_latest`, `content_goals` | service role | Read-only for the signed-in dashboard. Content traction for YouTube and Instagram. Goals may be empty. |
 
 `ends_at` is exclusive. A block that ends at 10:00 does not overlap a block that starts at 10:00. Cancelled rows are ignored by the conflict check and hidden in the dashboard. Overlaps are still allowed so a bot can record them. The calendar tab marks every non-cancelled overlap.
 
@@ -200,8 +201,11 @@ The Books tab switches between two published titles. Both show KDP sales and ads
 | --- | --- |
 | `elite_mindset` | Published book. KDP sales, ads, editions, guest notes, podcast and interview events, outreach. |
 | `signal_over_noise` | Published on 2026-12-11. KDP sales, ads, editions, and outreach. |
+| Content | Sibling view inside Books. YouTube and Instagram traction from `family_api` content views. |
 
 Signal Over Noise is about telling signal from noise in life. Signal raises the level you live at, and noise holds you below it.
+
+The Books tab also has a Content view. It reads `family_api.content_summary`, `content_account_snapshots`, `content_posts_latest`, and `content_goals`. It shows the day one baseline, the latest totals, growth, a snapshot trend, optional goals, and post performance. Guest podcast appearances stay marked so they are not mixed with owned posts. Empty goals and a single baseline snapshot both render a clear empty or day one state. The browser does not write these views. Do not commit real handles, follower counts, or post URLs.
 
 Open daily KDP numbers goes to `https://kdpreports.amazon.com` on both books. Recent KDP figures are preliminary, especially paperback orders, which can take a few days to settle.
 
@@ -299,9 +303,11 @@ node --check calendar-model.js
 node --check calendar.js
 node --check book-model.js
 node --check book.js
+node --check content-model.js
+node --check content.js
 node --check workout-model.js
 node --check workout.js
-node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs tests/workout-nav-dom.test.mjs tests/workout-tracking-dom.test.mjs tests/workout-rest-dom.test.mjs tests/workout-stale-dom.test.mjs
+node --test tests/health-model.test.mjs tests/calendar-model.test.mjs tests/book-model.test.mjs tests/content-model.test.mjs tests/workout-model.test.mjs tests/workout-train-dom.test.mjs tests/workout-focus-dom.test.mjs tests/workout-nav-dom.test.mjs tests/workout-tracking-dom.test.mjs tests/workout-rest-dom.test.mjs tests/workout-stale-dom.test.mjs
 ```
 
 The unit tests use invented demo numbers only.

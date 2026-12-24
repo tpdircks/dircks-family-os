@@ -41,7 +41,7 @@
 
   /* Life OS tabs. Add one entry, one [data-tab-panel] section, and an optional
    * load/clear hook. See README.md. localStorage stores the tab id only. */
-  const ASSET_VERSION = '20261220c';
+  const ASSET_VERSION = '20261224a';
   const TAB_STORAGE_KEY = 'family-os-tab';
   const TABS = [
     { id: 'finances', label: 'Finances', load: loadFinances, clear: clearFinances },
@@ -339,6 +339,8 @@
   async function loadBookTab() {
     await loadScript(`calendar-model.js?v=${ASSET_VERSION}`);
     await loadScript(`book-model.js?v=${ASSET_VERSION}`);
+    await loadScript(`content-model.js?v=${ASSET_VERSION}`);
+    await loadScript(`content.js?v=${ASSET_VERSION}`);
     await loadScript(`book.js?v=${ASSET_VERSION}`);
     if (!window.FamilyOSBook || !window.FamilyOSBookModel || !window.FamilyOSCalendarModel) {
       throw new Error('Books did not initialize.');

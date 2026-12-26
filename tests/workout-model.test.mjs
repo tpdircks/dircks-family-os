@@ -645,6 +645,21 @@ test('new program and library heroes use the gym photos', () => {
   }
   assert.equal(model.exerciseImage({ slug: 'dumbbell-reverse-lunge', muscle_group: 'quads' }).steps, null);
   assert.equal(model.exerciseImage({ slug: 'hammer-iso-lateral-high-row', muscle_group: 'upper_back' }).steps, null);
+  const extraHeroes = {
+    'hip-abductor-machine': 'Hip abductor machine demonstration at the gym',
+    'hammer-mts-kneeling-leg-curl': 'Hammer MTS kneeling leg curl demonstration at the gym'
+  };
+  for (const [slug, alt] of Object.entries(extraHeroes)) {
+    const visual = model.exerciseImage({ slug, muscle_group: slug === 'hip-abductor-machine' ? 'glutes' : 'hamstrings' });
+    assert.equal(visual.kind, 'photo', slug);
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
+    assert.equal(visual.alt, alt);
+    assert.equal(visual.steps, null);
+    const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
+    assert.equal(existsSync(file), true, slug);
+    assert.equal(index.includes(`./assets/exercises/${slug}/eos.webp`), true, slug);
+    assert.equal(model.copyHasDash(alt), false);
+  }
   assert.equal(model.isPlateLoaded({ slug: 'hammer-iso-lateral-high-row', equipment: 'machine' }), true);
   assert.equal(model.defaultBarKg({ slug: 'hammer-iso-lateral-high-row', equipment: 'machine' }), 0);
 });

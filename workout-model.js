@@ -2764,8 +2764,10 @@
     'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
     'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
     'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
+    'hammer-mts-kneeling-leg-curl': 'Hammer MTS kneeling leg curl demonstration at the gym',
     'hammer-shoulder-press': 'Hammer Strength shoulder press demonstration at the gym',
     'hanging-knee-raise': 'Hanging knee raise demonstration at the gym',
+    'hip-abductor-machine': 'Hip abductor machine demonstration at the gym',
     'hip-thrust': 'Barbell hip thrust demonstration at the gym',
     'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
     'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
@@ -3128,7 +3130,7 @@
   }
 
   const IMAGE_VERSION = '20261226a';
-  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hip-abductor-machine', 'hammer-mts-kneeling-leg-curl']);
 
   function photoSlug(exercise) {
     if (exercise?.slug) return exercise.slug;

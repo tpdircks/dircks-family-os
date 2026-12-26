@@ -21,6 +21,7 @@
     rest: { en: 'Rest', pt: 'Descanso' },
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
     restDoneAlert: { en: 'Rest done. Time for your next set.', pt: 'Descanso concluído. Hora da próxima série.' },
+    restOverGo: { en: 'Rest over, go!', pt: 'Descanso acabou, vai!' },
     restDoneNoticeTitle: { en: 'Rest done', pt: 'Descanso concluído' },
     restDoneNoticeBody: { en: 'Time for your next set', pt: 'Hora da próxima série' },
     nextSetTarget: { en: 'Next set', pt: 'Próxima série' },
@@ -127,6 +128,7 @@
     noHistory: { en: 'No finished workouts yet.', pt: 'Ainda não há treinos concluídos.' },
     noPlan: { en: 'The training plan will show here after the workouts migration is applied.', pt: 'O plano aparece aqui depois que a migração de treinos for aplicada.' },
     search: { en: 'Search exercises', pt: 'Buscar exercícios' },
+    noMatch: { en: 'No exercises match', pt: 'Nenhum exercício corresponde' },
     custom: { en: 'New exercise', pt: 'Novo exercício' },
     saveExercise: { en: 'Save exercise', pt: 'Salvar exercício' },
     name: { en: 'Name', pt: 'Nome' },
@@ -474,7 +476,8 @@
       total: rest.total,
       label: rest.label || '',
       fired: Boolean(rest.fired),
-      chimed: Boolean(rest.chimed)
+      chimed: Boolean(rest.chimed),
+      alertDismissed: Boolean(rest.alertDismissed)
     };
   }
 
@@ -514,7 +517,8 @@
         total: Number(saved.total) || 0,
         label: saved.label || '',
         fired: Boolean(saved.fired),
-        chimed: Boolean(saved.chimed)
+        chimed: Boolean(saved.chimed),
+        alertDismissed: Boolean(saved.alertDismissed)
       };
       return;
     }
@@ -526,7 +530,8 @@
       total: Number(saved.total) || 0,
       label: saved.label || '',
       fired: Boolean(saved.fired),
-      chimed: Boolean(saved.chimed)
+      chimed: Boolean(saved.chimed),
+      alertDismissed: Boolean(saved.alertDismissed)
     };
   }
 
@@ -919,7 +924,7 @@
     audioReleaseTimer = setTimeout(() => {
       audioReleaseTimer = null;
       releaseAudio();
-    }, 1000);
+    }, 2200);
   }
 
   function primeAudio(sessionType) {
@@ -942,14 +947,15 @@
     } catch (error) { /* audio stays locked until the next tap */ }
   }
 
-  function tone(when, frequency, length) {
+  function tone(when, frequency, length, peak, type) {
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'sine';
+    const level = peak == null ? 0.18 : peak;
+    osc.type = type || 'sine';
     osc.frequency.setValueAtTime(frequency, when);
     gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(0.18, when + 0.02);
+    gain.gain.exponentialRampToValueAtTime(level, when + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -961,14 +967,57 @@
     return document.hidden || document.visibilityState === 'hidden';
   }
 
+  function restNote(when, frequency, length, dest) {
+    if (!audioCtx) return;
+    const mix = audioCtx.createGain();
+    mix.gain.setValueAtTime(0.0001, when);
+    mix.gain.exponentialRampToValueAtTime(1, when + 0.008);
+    mix.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    mix.connect(dest);
+    for (const [type, level] of [['square', 0.42], ['sawtooth', 0.28], ['sine', 0.78]]) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, when);
+      gain.gain.setValueAtTime(level, when);
+      osc.connect(gain);
+      gain.connect(mix);
+      osc.start(when);
+      osc.stop(when + length + 0.02);
+    }
+  }
+
   function playRestChime() {
     if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
       releaseAudio();
       return false;
     }
     const now = audioCtx.currentTime;
-    tone(now, 880, 0.22);
-    tone(now + 0.26, 1175, 0.34);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2200, now);
+    filter.Q.setValueAtTime(0.7, now);
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, now);
+    compressor.knee.setValueAtTime(6, now);
+    compressor.ratio.setValueAtTime(14, now);
+    compressor.attack.setValueAtTime(0.002, now);
+    compressor.release.setValueAtTime(0.1, now);
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.98, now);
+    filter.connect(compressor);
+    compressor.connect(master);
+    master.connect(audioCtx.destination);
+    const note = 0.18;
+    const gap = 0.07;
+    const pairGap = 0.13;
+    let when = now;
+    for (let pair = 0; pair < 2; pair += 1) {
+      restNote(when, 880, note, filter);
+      when += note + gap;
+      restNote(when, 659, note, filter);
+      when += note + pairGap;
+    }
     if (rest) rest.chimed = true;
     releaseAudioSoon();
     return true;
@@ -1057,11 +1106,48 @@
     }
   }
 
+  function restFlashNode() {
+    let node = $('workout-rest-flash');
+    if (node) return node;
+    node = document.createElement('button');
+    node.id = 'workout-rest-flash';
+    node.className = 'wo-rest-flash is-hidden';
+    node.type = 'button';
+    node.setAttribute('aria-live', 'assertive');
+    document.body.append(node);
+    node.addEventListener('click', () => dismissRestFlash());
+    return node;
+  }
+
+  function showRestFlash() {
+    const node = restFlashNode();
+    node.textContent = t('restOverGo');
+    node.classList.remove('is-hidden');
+    document.body.classList.add('wo-rest-flash-on');
+  }
+
+  function hideRestFlash() {
+    const node = $('workout-rest-flash');
+    if (node) node.classList.add('is-hidden');
+    document.body.classList.remove('wo-rest-flash-on');
+  }
+
+  function dismissRestFlash() {
+    if (rest) rest.alertDismissed = true;
+    hideRestFlash();
+    persistRest();
+  }
+
+  function syncRestFlash() {
+    if (rest && rest.fired && !rest.alertDismissed) showRestFlash();
+    else hideRestFlash();
+  }
+
   function playRestChimeNow() {
     if (rest) rest.chimed = true;
     if (!soundOn()) return;
-    setTransientAudioSession();
-    if (!audioCtx) primeAudio('transient');
+    setAmbientAudioSession();
+    if (!audioCtx) primeAudio('ambient');
     if (!audioCtx) {
       setAmbientAudioSession();
       return;
@@ -1078,7 +1164,7 @@
 
   function beep() {
     try {
-      if (navigator.vibrate) navigator.vibrate([180, 70, 220]);
+      if (navigator.vibrate) navigator.vibrate([240, 90, 240, 90, 480]);
     } catch (error) { /* vibration is optional */ }
     notifyRestDone();
     if (restAlertHidden()) {
@@ -1168,7 +1254,9 @@
       frozen: Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000)),
       total: rest.total,
       label: rest.label,
-      fired: rest.fired
+      fired: rest.fired,
+      chimed: rest.chimed,
+      alertDismissed: rest.alertDismissed
     };
     persistRest();
   }
@@ -1185,7 +1273,9 @@
       deadline: Date.now() + rest.frozen * 1000,
       total: rest.total,
       label: rest.label,
-      fired: rest.fired
+      fired: rest.fired,
+      chimed: rest.chimed,
+      alertDismissed: rest.alertDismissed
     };
     persistRest();
     scheduleRestAlarm();
@@ -1227,6 +1317,7 @@
       clearRestAlarm();
       box.classList.add('is-hidden');
       box.classList.remove('is-done');
+      hideRestFlash();
       return;
     }
     if (!active()) {
@@ -1235,6 +1326,7 @@
       clearRestAlarm();
       box.classList.add('is-hidden');
       box.classList.remove('is-done');
+      hideRestFlash();
       document.body.classList.remove('wo-resting');
       return;
     }
@@ -1247,6 +1339,7 @@
       paintRing(rest.frozen);
       box.classList.toggle('is-done', rest.frozen <= 0);
       syncRestChrome(rest.frozen <= 0);
+      syncRestFlash();
       return;
     }
     const remain = Math.ceil((rest.deadline - Date.now()) / 1000);
@@ -1259,15 +1352,18 @@
       syncRestChrome(true);
       if (!rest.fired) {
         rest.fired = true;
+        rest.alertDismissed = false;
         persistRest();
         beep();
       }
+      syncRestFlash();
     } else {
       if (clock) clock.textContent = model().formatRest(remain);
       if (label) label.textContent = rest.label ? `${t('rest')} · ${rest.label}` : t('rest');
       paintRing(remain);
       box.classList.remove('is-done');
       syncRestChrome(false);
+      hideRestFlash();
       scheduleRestAlarm();
     }
   }
@@ -1280,6 +1376,7 @@
       rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
       rest.fired = false;
       rest.chimed = false;
+      rest.alertDismissed = false;
       persistRest();
       paintRest();
       return;
@@ -1289,6 +1386,7 @@
     rest.total = Math.max(Number(rest.total) || 0, remain);
     rest.fired = false;
     rest.chimed = false;
+    rest.alertDismissed = false;
     persistRest();
     paintRest();
   }
@@ -1328,8 +1426,10 @@
       total: seconds,
       label: model().nameOf(exercise, lang),
       fired: false,
-      chimed: false
+      chimed: false,
+      alertDismissed: false
     };
+    hideRestFlash();
     if (soundOn()) primeAudio();
     persistRest();
     paintRest();
@@ -3146,22 +3246,7 @@
     wrap.append(el('p', 'small muted', t('extraBrowse')));
     const list = el('div', 'wo-picker');
     list.id = 'workout-extra-list';
-    const rows = model().filterExercises(bundle.exercises, {
-      query: extraLog.query,
-      muscle: extraLog.muscle,
-      lang,
-      includeArchived: false
-    });
-    if (!rows.length) list.append(el('p', 'small muted', t('noChart')));
-    for (const exercise of rows) {
-      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
-      button.append(photoBlock(exercise, 'thumb'));
-      const copy = el('div', 'wo-pick-copy');
-      copy.append(el('strong', '', model().nameOf(exercise, lang)));
-      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
-      button.append(copy);
-      list.append(button);
-    }
+    for (const node of extraRows()) list.append(node);
     wrap.append(list);
     wrap.append(customForm());
     return wrap;
@@ -3694,7 +3779,7 @@
       lang,
       includeArchived: false
     });
-    if (!rows.length) return [el('p', 'small muted', t('noChart'))];
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
     return rows.map((exercise) => {
       const row = el('div', 'wo-pick-row');
       const button = actionButton('wo-pick', '', 'pick', { id: exercise.id });
@@ -3708,6 +3793,25 @@
         row.append(actionButton('text-button', t('archive'), 'archive', { id: exercise.id }));
       }
       return row;
+    });
+  }
+
+  function extraRows() {
+    const rows = model().filterExercises(bundle.exercises, {
+      query: extraLog.query,
+      muscle: extraLog.muscle,
+      lang,
+      includeArchived: false
+    });
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
+    return rows.map((exercise) => {
+      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
+      return button;
     });
   }
 
@@ -4287,6 +4391,7 @@
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
     if (soundOn()) primeAudio();
+    dismissRestFlash();
     if (done) playSetCheckBeep();
     if (done && session?.status === 'active') {
       const move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
@@ -5077,14 +5182,8 @@
       extraLog.query = event.target.value;
       extraLog.browseAll = true;
       const list = $('workout-extra-list');
-      if (list) {
-        paint();
-        const next = $('workout-extra-search');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(next.value.length, next.value.length);
-        }
-      } else paint();
+      if (list) list.replaceChildren(...extraRows());
+      else paint();
       return;
     }
     if (field === 'extra-note' && extraLog) {
@@ -5343,6 +5442,7 @@
       document.body.classList.add('wo-typing');
       const field = event.target.dataset?.field;
       if (!restoringFocus && field && ['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+        dismissRestFlash();
         try { event.target.select(); } catch (error) { /* some mobile keyboards skip select */ }
       }
     });
@@ -5395,6 +5495,12 @@
       if (done) goToNextOpenSet();
     });
     $('workout-rest-dismiss')?.addEventListener('click', () => { rest = null; persistRest(); paintRest(); });
+    $('workout-rest-flash')?.addEventListener('click', () => dismissRestFlash());
+    document.addEventListener('pointerdown', () => {
+      if (!soundOn()) return;
+      primeAudio();
+      playMissedRestChime();
+    }, { passive: true });
     $('workout-rest-mute')?.addEventListener('click', () => {
       const nextOn = !soundOn();
       try { localStorage.setItem(SOUND_KEY, nextOn ? 'on' : 'off'); } catch (error) { /* storage off */ }
@@ -5605,6 +5711,7 @@
     setSync('');
     $('workout-livebar')?.classList.add('is-hidden');
     $('workout-rest')?.classList.add('is-hidden');
+    hideRestFlash();
     $('workout-progress')?.classList.add('is-hidden');
     document.body.classList.remove('wo-typing', 'wo-sheet-open', 'wo-focus-session', 'wo-resting');
     document.documentElement.classList.remove('wo-focus-session');

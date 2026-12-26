@@ -602,7 +602,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261223b$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261226a$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -612,7 +612,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -709,7 +709,7 @@ test('pause stops the clock and finish keeps only logged sets', () => {
 });
 
 test('swap stays on Murray equipment and keeps logged sets', () => {
-  const banned = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const banned = new Set(['back-squat', 'front-squat', 'goblet-squat']);
   const sql16 = readFileSync(new URL('../supabase/016_workouts.sql', import.meta.url), 'utf8');
   const sql17 = readFileSync(new URL('../supabase/017_eos_murray_plan.sql', import.meta.url), 'utf8');
   const slugs = new Set([
@@ -739,6 +739,15 @@ test('swap stays on Murray equipment and keeps logged sets', () => {
   const smithAlts = model.swapAlternates(library, smith);
   assert.equal(smithAlts.some((row) => row.id === 'mine'), true);
   assert.equal(smithAlts[0].slug, 'leg-press-45');
+  assert.equal(smithAlts.some((row) => row.slug === 'hack-squat'), true);
+  const press = library.find((row) => row.slug === 'leg-press');
+  press.muscle_group = 'quads';
+  assert.equal(model.swapAlternates(library, press).some((row) => row.slug === 'hack-squat'), true);
+  const press45 = library.find((row) => row.slug === 'leg-press-45');
+  if (press45) {
+    press45.muscle_group = 'quads';
+    assert.equal(model.swapAlternates(library, press45).some((row) => row.slug === 'hack-squat'), true);
+  }
 
   const bundle = model.emptyBundle();
   bundle.exercises.push(smith, library.find((row) => row.slug === 'leg-press'));
@@ -795,7 +804,7 @@ test('bodyweight dip is the first swap for assisted dip and shows the gym photo'
   assert.equal(dip[0].slug, 'assisted-dip');
   const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
   assert.equal(visual.kind, 'photo');
-  assert.match(visual.primary, /dip\/eos\.webp\?v=20261223b$/);
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261226a$/);
   assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
   assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
@@ -1282,14 +1291,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261223b$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261223b$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261226a$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
@@ -1649,5 +1658,172 @@ test('metric extra cardio stores kph while English drafts stay in mph', () => {
   const draft = model.extraDraftFromLast(walk, built.sets[0], 'en');
   assert.equal(draft.speed, '3.1');
   assert.equal(draft.minutes, '30');
+});
+
+function searchCatalog() {
+  return [
+    { id: 'abd', slug: 'hip-abductor-machine', name_en: 'Hip abductor machine (hip abduction)', name_pt: 'Cadeira abdutora', muscle_group: 'glutes', equipment: 'machine', setup_note: 'Seat 4, pad on the outer thigh' },
+    { id: 'add', slug: 'hip-adductor-machine', name_en: 'Hip adductor machine (hip adduction)', name_pt: 'Cadeira adutora', muscle_group: 'glutes', equipment: 'machine' },
+    { id: 'kneel', slug: 'kneeling-leg-curl', name_en: 'Kneeling leg curl', name_pt: 'Flexora ajoelhada', muscle_group: 'hamstrings', equipment: 'machine' },
+    { id: 'lying', slug: 'lying-leg-curl', name_en: 'Lying leg curl', name_pt: 'Mesa flexora', muscle_group: 'hamstrings', equipment: 'machine' },
+    { id: 'lat', slug: 'lat-pulldown', name_en: 'Lat pulldown', name_pt: 'Puxada alta', muscle_group: 'upper_back', equipment: 'cable' },
+    { id: 'pushdown', slug: 'triceps-pushdown', name_en: 'Triceps pushdown', name_pt: 'Triceps na polia', muscle_group: 'triceps', equipment: 'cable' },
+    { id: 'skull', slug: 'skull-crusher', name_en: 'EZ-bar skull crusher', name_pt: 'Triceps testa', muscle_group: 'triceps', equipment: 'barbell' },
+    { id: 'lying-tri', slug: 'lying-triceps-extension', name_en: 'Lying triceps extension', name_pt: 'Extensao de triceps deitada', muscle_group: 'triceps', equipment: 'barbell' },
+    { id: 'db-curl', slug: 'dumbbell-curl', name_en: 'Dumbbell curl', name_pt: 'Rosca com halteres', muscle_group: 'biceps', equipment: 'dumbbell' },
+    { id: 'ez', slug: 'ez-bar-curl', name_en: 'EZ-bar curl', name_pt: 'Rosca direta na barra W', muscle_group: 'biceps', equipment: 'barbell' },
+    { id: 'bb-curl', slug: 'barbell-curl', name_en: 'Barbell curl', name_pt: 'Rosca direta com barra', muscle_group: 'biceps', equipment: 'barbell' },
+    { id: 'leg-ext', slug: 'leg-extension', name_en: 'Leg extension', name_pt: 'Cadeira extensora', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'rdl', slug: 'romanian-deadlift', name_en: 'Romanian deadlift', name_pt: 'Levantamento terra romeno', muscle_group: 'hamstrings', equipment: 'barbell' },
+    { id: 'db-rdl', slug: 'dumbbell-rdl', name_en: 'Dumbbell Romanian deadlift', name_pt: 'Romeno com halteres', muscle_group: 'hamstrings', equipment: 'dumbbell' },
+    { id: 'calf', slug: 'standing-calf-raise', name_en: 'Standing calf raise', name_pt: 'Panturrilha em pe', muscle_group: 'calves', equipment: 'machine' },
+    { id: 'delt', slug: 'dumbbell-lateral-raise', name_en: 'Dumbbell lateral raise', name_pt: 'Elevacao lateral com halteres', muscle_group: 'shoulders', equipment: 'dumbbell' },
+    { id: 'pec', slug: 'pec-deck', name_en: 'Pec deck', name_pt: 'Crucifixo na maquina', muscle_group: 'chest', equipment: 'machine' },
+    { id: 'chest', slug: 'machine-chest-press', name_en: 'Machine chest press', name_pt: 'Supino na maquina', muscle_group: 'chest', equipment: 'machine' },
+    { id: 'hack', slug: 'hack-squat', name_en: 'Hack squat', name_pt: 'Agachamento no hack', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'smith', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento no Smith', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'row', slug: 'seated-cable-row', name_en: 'Seated cable row', name_pt: 'Remada sentada', muscle_group: 'upper_back', equipment: 'cable' },
+    { id: 'glute', slug: 'glute-bridge', name_en: 'Glute bridge', name_pt: 'Ponte de gluteos', muscle_group: 'glutes', equipment: 'bodyweight' },
+    { id: 'hidden', slug: 'archived-abductor', name_en: 'Archived abductor', name_pt: 'Abdutora oculta', muscle_group: 'glutes', equipment: 'machine', is_archived: true },
+    { id: 'alpha-a', slug: 'cable-abduction', name_en: 'Cable abduction', name_pt: 'Abducao no cabo', muscle_group: 'glutes', equipment: 'cable' },
+    { id: 'alpha-z', slug: 'machine-abduction', name_en: 'Machine abduction', name_pt: 'Abducao na maquina', muscle_group: 'glutes', equipment: 'machine' }
+  ];
+}
+
+function searchIds(query, extra) {
+  return model.filterExercises(searchCatalog(), { query, lang: 'en', ...extra }).map((row) => row.id);
+}
+
+test('exercise search finds abductor and adductor word forms', () => {
+  for (const query of ['abductor', 'abduction', 'abduct', 'hip abd']) {
+    assert.equal(searchIds(query).includes('abd'), true, query);
+  }
+  for (const query of ['adductor', 'adduction', 'adduct']) {
+    assert.equal(searchIds(query).includes('add'), true, query);
+  }
+  assert.equal(searchIds('curls').includes('db-curl'), true);
+  assert.equal(searchIds('curls').includes('ez'), true);
+  assert.equal(searchIds('extensions').includes('leg-ext'), true);
+  assert.equal(searchIds('extensions').includes('lying-tri'), true);
+});
+
+test('exercise search matches multi word queries in any order', () => {
+  assert.deepEqual(searchIds('curl leg kneeling'), ['kneel']);
+  assert.equal(searchIds('lat pull').includes('lat'), true);
+});
+
+test('exercise search ignores accents and punctuation', () => {
+  assert.equal(searchIds('Cadeira abdutora').includes('abd'), true);
+  assert.equal(searchIds('cadeira ABDUTORA').includes('abd'), true);
+  assert.equal(searchIds('ez bar').includes('ez'), true);
+  assert.equal(searchIds('EZ-bar').includes('ez'), true);
+  assert.equal(searchIds('hip abductor machine (hip abduction)').includes('abd'), true);
+});
+
+test('exercise search covers slug muscle equipment and setup note', () => {
+  assert.equal(searchIds('hip-abductor-machine').includes('abd'), true);
+  assert.equal(searchIds('glutes').includes('abd'), true);
+  assert.equal(searchIds('glutes').includes('glute'), true);
+  assert.equal(searchIds('hamstrings').includes('lying'), true);
+  assert.equal(searchIds('posterior').includes('lying'), true);
+  assert.equal(searchIds('machine').includes('abd'), true);
+  assert.equal(searchIds('cable').includes('lat'), true);
+  assert.equal(searchIds('dumbbell').includes('db-curl'), true);
+  assert.equal(searchIds('seat 4').includes('abd'), true);
+});
+
+test('exercise search understands common gym aliases', () => {
+  assert.equal(searchIds('outer thigh').includes('abd'), true);
+  assert.equal(searchIds('inner thigh').includes('add'), true);
+  assert.equal(searchIds('RDL').includes('rdl'), true);
+  assert.equal(searchIds('RDL').includes('db-rdl'), true);
+  assert.equal(searchIds('DB').includes('db-curl'), true);
+  assert.equal(searchIds('BB').includes('bb-curl'), true);
+  assert.equal(searchIds('skull crusher').includes('skull'), true);
+  assert.equal(searchIds('skull crusher').includes('lying-tri'), true);
+  assert.equal(searchIds('lying triceps extension').includes('skull'), true);
+  assert.equal(searchIds('pulldown').includes('lat'), true);
+  assert.equal(searchIds('pull down').includes('lat'), true);
+  assert.equal(searchIds('pushdown').includes('pushdown'), true);
+  assert.equal(searchIds('push down').includes('pushdown'), true);
+  assert.equal(searchIds('ham curl').includes('lying'), true);
+  assert.equal(searchIds('leg curl').includes('kneel'), true);
+  assert.equal(searchIds('calf').includes('calf'), true);
+  assert.equal(searchIds('calves').includes('calf'), true);
+  assert.equal(searchIds('delts').includes('delt'), true);
+  assert.equal(searchIds('shoulders').includes('delt'), true);
+  assert.equal(searchIds('lats').includes('lat'), true);
+  assert.equal(searchIds('lats').includes('row'), true);
+  assert.equal(searchIds('pec').includes('chest'), true);
+  assert.equal(searchIds('chest').includes('pec'), true);
+  assert.equal(searchIds('hack').includes('hack'), true);
+  assert.equal(searchIds('smith').includes('smith'), true);
+});
+
+test('exercise search tolerates small typos', () => {
+  assert.equal(searchIds('abducter').includes('abd'), true);
+  assert.equal(searchIds('hamstirng').includes('lying'), true);
+  assert.equal(searchIds('tricep').includes('pushdown'), true);
+  assert.equal(searchIds('tricep').includes('skull'), true);
+});
+
+test('hack squat search ranks the Murray hack squat first', () => {
+  const rows = [
+    { id: 'hack', slug: 'hack-squat', name_en: 'Hack squat', name_pt: 'Agachamento no hack', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'smith', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento no Smith', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'goblet', slug: 'goblet-squat', name_en: 'Goblet squat', name_pt: 'Agachamento goblet', muscle_group: 'quads', equipment: 'dumbbell' },
+    { id: 'front', slug: 'front-squat', name_en: 'Front squat', name_pt: 'Agachamento frontal', muscle_group: 'quads', equipment: 'barbell' },
+    { id: 'back', slug: 'back-squat', name_en: 'Barbell back squat', name_pt: 'Agachamento livre', muscle_group: 'quads', equipment: 'barbell' },
+    { id: 'press', slug: 'leg-press-45', name_en: '45-degree leg press', name_pt: 'Leg press 45', muscle_group: 'quads', equipment: 'machine' }
+  ];
+  for (const query of ['hack', 'hack squat', 'hack sq']) {
+    const ranked = model.filterExercises(rows, { query, lang: 'en' });
+    assert.equal(ranked[0]?.slug, 'hack-squat', query);
+  }
+});
+
+test('exercise search ranks exact and name start matches first', () => {
+  const ranked = model.filterExercises(searchCatalog(), { query: 'cable abduction', lang: 'en' });
+  assert.equal(ranked[0].id, 'alpha-a');
+  const start = model.filterExercises([
+    { id: 'start', slug: 'abductor-machine', name_en: 'Abductor machine', name_pt: 'Maquina abdutora', muscle_group: 'glutes', equipment: 'machine' },
+    { id: 'mid', slug: 'hip-abductor-machine', name_en: 'Hip abductor machine (hip abduction)', name_pt: 'Cadeira abdutora', muscle_group: 'glutes', equipment: 'machine' }
+  ], { query: 'abductor', lang: 'en' });
+  assert.equal(start[0].id, 'start');
+  const whole = model.filterExercises([
+    { id: 'word', slug: 'hip-abductor-machine', name_en: 'Hip abductor machine', name_pt: 'Cadeira abdutora', muscle_group: 'glutes', equipment: 'machine' },
+    { id: 'field', slug: 'glute-bridge', name_en: 'Glute bridge', name_pt: 'Ponte de gluteos', muscle_group: 'glutes', equipment: 'bodyweight', setup_note: 'abductor pad' }
+  ], { query: 'abductor', lang: 'en' });
+  assert.equal(whole[0].id, 'word');
+  const fuzzy = model.filterExercises([
+    { id: 'exact', slug: 'hip-abductor-machine', name_en: 'Hip abductor machine', name_pt: 'Cadeira abdutora', muscle_group: 'glutes', equipment: 'machine' },
+    { id: 'typo-only', slug: 'outer-thigh', name_en: 'Outer thigh press', name_pt: 'Coxa externa', muscle_group: 'glutes', equipment: 'machine' }
+  ], { query: 'abducter', lang: 'en' });
+  assert.equal(fuzzy[0].id, 'exact');
+  const tied = model.filterExercises(searchCatalog(), { query: 'abduction', lang: 'en' }).map((row) => row.name_en);
+  const abductionNames = tied.filter((name) => /abduction/i.test(name));
+  assert.deepEqual(abductionNames, [...abductionNames].sort((a, b) => a.localeCompare(b)));
+});
+
+test('exercise search keeps muscle equipment and archive filters', () => {
+  const gluteMachine = searchIds('abductor', { muscle: 'glutes', equipment: 'machine' });
+  assert.equal(gluteMachine.includes('abd'), true);
+  assert.equal(gluteMachine.includes('alpha-a'), false);
+  assert.equal(searchIds('abductor').includes('hidden'), false);
+  assert.equal(searchIds('abductor', { includeArchived: true }).includes('hidden'), true);
+  const empty = model.filterExercises(searchCatalog(), { query: '', lang: 'en' }).map((row) => row.name_en);
+  assert.deepEqual(empty, [...empty].sort((a, b) => a.localeCompare(b)));
+  const started = Date.now();
+  const many = Array.from({ length: 300 }, (_, index) => ({
+    id: `n${index}`,
+    slug: `sample-move-${index}`,
+    name_en: `Sample move ${index}`,
+    name_pt: `Movimento ${index}`,
+    muscle_group: 'core',
+    equipment: 'bodyweight'
+  }));
+  many.push(searchCatalog()[0]);
+  assert.equal(model.filterExercises(many, { query: 'abductor', lang: 'en' })[0].id, 'abd');
+  assert.equal(Date.now() - started < 250, true);
 });
 

@@ -2802,7 +2802,7 @@
     'triceps-pushdown': 'Triceps pushdown demonstration at the gym'
   };
 
-  const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat']);
   const EQUIPMENT_RANK = { machine: 50, cable: 40, dumbbell: 30, barbell: 20, bodyweight: 10, other: 0 };
   const SWAP_ALTERNATES = {
     'assisted-dip': ['dip', 'machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
@@ -2829,8 +2829,9 @@
     'incline-dumbbell-curl': ['dumbbell-curl', 'hammer-curl', 'cable-curl', 'ez-bar-curl', 'barbell-curl'],
     'incline-dumbbell-press': ['incline-machine-press', 'incline-barbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'cable-fly'],
     'incline-machine-press': ['incline-dumbbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'pec-deck', 'incline-barbell-press'],
-    'leg-press': ['leg-press-45', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
-    'leg-press-45': ['leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'hack-squat': ['leg-press-45', 'leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'leg-press': ['leg-press-45', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'leg-press-45': ['leg-press', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'lying-leg-curl': ['seated-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
     'neutral-lat-pulldown': ['lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row', 'machine-row'],
     'overhead-cable-extension': ['rope-overhead-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
@@ -2846,7 +2847,7 @@
     'seated-leg-curl': ['lying-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
     'side-plank': ['plank', 'cable-woodchop', 'bicycle-crunch', 'pallof-press', 'dead-bug'],
     'single-arm-cable-row': ['seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
-    'smith-machine-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'smith-machine-squat': ['leg-press-45', 'hack-squat', 'leg-press', 'leg-extension', 'bulgarian-split-squat'],
     'standing-calf-raise': ['seated-calf-raise', 'leg-press-calf-raise', 'leg-press-45', 'leg-press'],
     'straight-arm-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover', 'seated-cable-row'],
     'trap-bar-deadlift': ['conventional-deadlift', 'romanian-deadlift', 'dumbbell-rdl', 'leg-press-45', 'back-extension'],

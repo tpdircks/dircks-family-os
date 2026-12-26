@@ -709,7 +709,7 @@ test('pause stops the clock and finish keeps only logged sets', () => {
 });
 
 test('swap stays on Murray equipment and keeps logged sets', () => {
-  const banned = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const banned = new Set(['back-squat', 'front-squat', 'goblet-squat']);
   const sql16 = readFileSync(new URL('../supabase/016_workouts.sql', import.meta.url), 'utf8');
   const sql17 = readFileSync(new URL('../supabase/017_eos_murray_plan.sql', import.meta.url), 'utf8');
   const slugs = new Set([
@@ -739,6 +739,15 @@ test('swap stays on Murray equipment and keeps logged sets', () => {
   const smithAlts = model.swapAlternates(library, smith);
   assert.equal(smithAlts.some((row) => row.id === 'mine'), true);
   assert.equal(smithAlts[0].slug, 'leg-press-45');
+  assert.equal(smithAlts.some((row) => row.slug === 'hack-squat'), true);
+  const press = library.find((row) => row.slug === 'leg-press');
+  press.muscle_group = 'quads';
+  assert.equal(model.swapAlternates(library, press).some((row) => row.slug === 'hack-squat'), true);
+  const press45 = library.find((row) => row.slug === 'leg-press-45');
+  if (press45) {
+    press45.muscle_group = 'quads';
+    assert.equal(model.swapAlternates(library, press45).some((row) => row.slug === 'hack-squat'), true);
+  }
 
   const bundle = model.emptyBundle();
   bundle.exercises.push(smith, library.find((row) => row.slug === 'leg-press'));
@@ -1756,6 +1765,21 @@ test('exercise search tolerates small typos', () => {
   assert.equal(searchIds('hamstirng').includes('lying'), true);
   assert.equal(searchIds('tricep').includes('pushdown'), true);
   assert.equal(searchIds('tricep').includes('skull'), true);
+});
+
+test('hack squat search ranks the Murray hack squat first', () => {
+  const rows = [
+    { id: 'hack', slug: 'hack-squat', name_en: 'Hack squat', name_pt: 'Agachamento no hack', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'smith', slug: 'smith-machine-squat', name_en: 'Smith machine squat', name_pt: 'Agachamento no Smith', muscle_group: 'quads', equipment: 'machine' },
+    { id: 'goblet', slug: 'goblet-squat', name_en: 'Goblet squat', name_pt: 'Agachamento goblet', muscle_group: 'quads', equipment: 'dumbbell' },
+    { id: 'front', slug: 'front-squat', name_en: 'Front squat', name_pt: 'Agachamento frontal', muscle_group: 'quads', equipment: 'barbell' },
+    { id: 'back', slug: 'back-squat', name_en: 'Barbell back squat', name_pt: 'Agachamento livre', muscle_group: 'quads', equipment: 'barbell' },
+    { id: 'press', slug: 'leg-press-45', name_en: '45-degree leg press', name_pt: 'Leg press 45', muscle_group: 'quads', equipment: 'machine' }
+  ];
+  for (const query of ['hack', 'hack squat', 'hack sq']) {
+    const ranked = model.filterExercises(rows, { query, lang: 'en' });
+    assert.equal(ranked[0]?.slug, 'hack-squat', query);
+  }
 });
 
 test('exercise search ranks exact and name start matches first', () => {

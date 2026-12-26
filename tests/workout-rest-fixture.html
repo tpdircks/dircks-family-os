@@ -9,6 +9,8 @@
     window.__restTones = 0;
     window.__restFreqs = [];
     window.__restPeak = 0;
+    window.__restFilter = false;
+    window.__restCompressor = false;
     window.__vibrations = [];
     window.__setCheckTones = 0;
     window.__restResumes = 0;
@@ -95,7 +97,7 @@
           frequency: {
             setValueAtTime(frequency) {
               if (Number(frequency) >= 1200) window.__setCheckTones += 1;
-              else {
+              else if (osc.type === 'square') {
                 window.__restTones += 1;
                 window.__restFreqs.push(Number(frequency));
               }
@@ -106,6 +108,21 @@
           stop() {}
         };
         return osc;
+      }
+      createBiquadFilter() {
+        window.__restFilter = true;
+        return { type: 'lowpass', frequency: { setValueAtTime() {} }, Q: { setValueAtTime() {} }, connect() {} };
+      }
+      createDynamicsCompressor() {
+        window.__restCompressor = true;
+        return {
+          threshold: { setValueAtTime() {} },
+          knee: { setValueAtTime() {} },
+          ratio: { setValueAtTime() {} },
+          attack: { setValueAtTime() {} },
+          release: { setValueAtTime() {} },
+          connect() {}
+        };
       }
       createGain() {
         return {
@@ -322,6 +339,8 @@
       window.__restTones = 0;
       window.__restFreqs = [];
       window.__restPeak = 0;
+      window.__restFilter = false;
+      window.__restCompressor = false;
       window.__vibrations = [];
       paint({
         rest: { deadline: Date.now() - 250, total: 90, label: 'Seated Barbell Overhead Press', fired: false }
@@ -333,9 +352,11 @@
       const flash = document.getElementById('workout-rest-flash');
       assert(flash && !flash.classList.contains('is-hidden'), 'expired rest shows the full screen rest over banner');
       assert(flash?.textContent === 'Rest over, go!', 'rest over banner uses the gym call to action');
-      assert(window.__restTones === 3, `zero completion plays the three tone chime once, got ${window.__restTones}`);
-      assert(window.__restFreqs[0] < window.__restFreqs[1] && window.__restFreqs[1] < window.__restFreqs[2], 'rest chime tones rise');
-      assert(window.__restPeak >= 0.6, `rest chime is loud enough to notice, got ${window.__restPeak}`);
+      assert(window.__restTones === 4, `zero completion plays the two note alert twice, got ${window.__restTones}`);
+      assert(window.__restFreqs[0] > window.__restFreqs[1] && window.__restFreqs[2] > window.__restFreqs[3], 'each rest pair drops from the first note to the second');
+      assert(window.__restPeak >= 0.9, `rest chime is loud enough to notice, got ${window.__restPeak}`);
+      assert(window.__restFilter === true, 'rest chime uses a low pass so the alert is not harsh');
+      assert(window.__restCompressor === true, 'rest chime uses a compressor so it cuts through gym music');
       assert(window.__audioSessionAtChime === 'ambient', 'completion chime keeps the audio session ambient so music continues');
       assert(window.__vibrations.length === 1, 'zero completion vibrates once where the platform supports it');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
@@ -345,7 +366,7 @@
       assert(/lb x \d+/.test(window.__notes[0].body), 'rest notification target uses the live English load and reps');
       assert(window.__notePrompts === 0, 'rest completion does not prompt for notification permission');
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 3, 'zero completion alert does not fire again');
+      assert(window.__restTones === 4, 'zero completion alert does not fire again');
       assert(window.__notes.length === 1, 'zero completion notification does not fire again');
       assert(!document.getElementById('workout-rest-flash')?.classList.contains('is-hidden'), 'rest over banner stays visible until dismissed');
       click('#workout-rest-flash');
@@ -369,9 +390,9 @@
       assert(window.__restTones === 0, 'background rest does not play the in-app chime while hidden');
       window.__visibility = 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 3, `returning to the app plays the missed completion chime once, got ${window.__restTones}`);
+      assert(window.__restTones === 4, `returning to the app plays the missed completion chime once, got ${window.__restTones}`);
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 3, 'missed completion chime does not replay');
+      assert(window.__restTones === 4, 'missed completion chime does not replay');
       assert(window.__notes.length === 1, 'returning to the app does not post the rest notification again');
       click('#workout-rest-skip');
 

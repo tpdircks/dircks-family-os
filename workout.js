@@ -967,15 +967,57 @@
     return document.hidden || document.visibilityState === 'hidden';
   }
 
+  function restNote(when, frequency, length, dest) {
+    if (!audioCtx) return;
+    const mix = audioCtx.createGain();
+    mix.gain.setValueAtTime(0.0001, when);
+    mix.gain.exponentialRampToValueAtTime(1, when + 0.008);
+    mix.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    mix.connect(dest);
+    for (const [type, level] of [['square', 0.42], ['sawtooth', 0.28], ['sine', 0.78]]) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(frequency, when);
+      gain.gain.setValueAtTime(level, when);
+      osc.connect(gain);
+      gain.connect(mix);
+      osc.start(when);
+      osc.stop(when + length + 0.02);
+    }
+  }
+
   function playRestChime() {
     if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
       releaseAudio();
       return false;
     }
     const now = audioCtx.currentTime;
-    tone(now, 784, 0.48, 0.62, 'triangle');
-    tone(now + 0.52, 988, 0.48, 0.66, 'triangle');
-    tone(now + 1.04, 1174, 0.62, 0.7, 'triangle');
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2200, now);
+    filter.Q.setValueAtTime(0.7, now);
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, now);
+    compressor.knee.setValueAtTime(6, now);
+    compressor.ratio.setValueAtTime(14, now);
+    compressor.attack.setValueAtTime(0.002, now);
+    compressor.release.setValueAtTime(0.1, now);
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.98, now);
+    filter.connect(compressor);
+    compressor.connect(master);
+    master.connect(audioCtx.destination);
+    const note = 0.18;
+    const gap = 0.07;
+    const pairGap = 0.13;
+    let when = now;
+    for (let pair = 0; pair < 2; pair += 1) {
+      restNote(when, 880, note, filter);
+      when += note + gap;
+      restNote(when, 659, note, filter);
+      when += note + pairGap;
+    }
     if (rest) rest.chimed = true;
     releaseAudioSoon();
     return true;

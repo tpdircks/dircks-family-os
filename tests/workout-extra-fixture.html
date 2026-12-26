@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Extra work fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261223b">
-  <script src="../workout-model.js?v=20261223b"></script>
-  <script src="../workout.js?v=20261223b"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261226a">
+  <script src="../workout-model.js?v=20261226a"></script>
+  <script src="../workout.js?v=20261226a"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -67,7 +67,8 @@
           { id: 'walk', slug: 'incline-walk', name_en: 'Incline walk', name_pt: 'Caminhada inclinada', muscle_group: 'cardio', equipment: 'machine' },
           { id: 'stairs', slug: 'stair-climber', name_en: 'Stair climber', name_pt: 'Escada', muscle_group: 'cardio', equipment: 'machine' },
           { id: 'plank', slug: 'plank', name_en: 'Plank', name_pt: 'Prancha', muscle_group: 'core', equipment: 'bodyweight' },
-          { id: 'assist', slug: 'assisted-pull-up', name_en: 'Assisted pull-up', name_pt: 'Barra assistida', muscle_group: 'upper_back', equipment: 'machine' }
+          { id: 'assist', slug: 'assisted-pull-up', name_en: 'Assisted pull-up', name_pt: 'Barra assistida', muscle_group: 'upper_back', equipment: 'machine' },
+          { id: 'abd', slug: 'hip-abductor-machine', name_en: 'Hip abductor machine (hip abduction)', name_pt: 'Cadeira abdutora', muscle_group: 'glutes', equipment: 'machine' }
         ],
         routines: [
           { id: 'back', program_id: 'prog', slug: 'bb-back', kind: 'plan', day_index: 0, name_en: 'Day 1: Back', name_pt: 'Dia 1: Costas', sort_order: 0 },
@@ -110,6 +111,17 @@
       assert([...document.querySelectorAll('.wo-extra-quick .wo-chip')].some((node) => node.textContent === 'Pull-up'), 'quick chips include Pull-up');
       assert(viewText().includes('Push-up') && viewText().includes('Incline walk') && viewText().includes('Stair climber') && viewText().includes('Plank'), 'quick chips cover the bonus moves');
       assert(viewText().includes('New exercise'), 'sheet can create a custom exercise');
+
+      const extraSearch = document.querySelector('#workout-extra-search');
+      extraSearch.focus();
+      fill('#workout-extra-search', 'abductor');
+      assert(document.activeElement === extraSearch, 'extra search keeps focus while typing');
+      assert(viewText().includes('Hip abductor machine'), 'abductor finds the hip abductor machine');
+      fill('#workout-extra-search', 'zzzz-no-match');
+      assert(viewText().includes('No exercises match'), 'empty extra search says no exercises match');
+      assert(!viewText().includes('Log a few working sets to see this chart.'), 'empty extra search is not the chart message');
+      assert(viewText().includes('New exercise'), 'empty extra search still offers a custom exercise');
+      fill('#workout-extra-search', '');
 
       click('[data-act="extra-pick"][data-id="pull"]');
       assert(document.querySelector('input[data-field="extra-reps"]'), 'pull-up logs reps');

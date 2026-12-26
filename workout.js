@@ -127,6 +127,7 @@
     noHistory: { en: 'No finished workouts yet.', pt: 'Ainda não há treinos concluídos.' },
     noPlan: { en: 'The training plan will show here after the workouts migration is applied.', pt: 'O plano aparece aqui depois que a migração de treinos for aplicada.' },
     search: { en: 'Search exercises', pt: 'Buscar exercícios' },
+    noMatch: { en: 'No exercises match', pt: 'Nenhum exercício corresponde' },
     custom: { en: 'New exercise', pt: 'Novo exercício' },
     saveExercise: { en: 'Save exercise', pt: 'Salvar exercício' },
     name: { en: 'Name', pt: 'Nome' },
@@ -3146,22 +3147,7 @@
     wrap.append(el('p', 'small muted', t('extraBrowse')));
     const list = el('div', 'wo-picker');
     list.id = 'workout-extra-list';
-    const rows = model().filterExercises(bundle.exercises, {
-      query: extraLog.query,
-      muscle: extraLog.muscle,
-      lang,
-      includeArchived: false
-    });
-    if (!rows.length) list.append(el('p', 'small muted', t('noChart')));
-    for (const exercise of rows) {
-      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
-      button.append(photoBlock(exercise, 'thumb'));
-      const copy = el('div', 'wo-pick-copy');
-      copy.append(el('strong', '', model().nameOf(exercise, lang)));
-      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
-      button.append(copy);
-      list.append(button);
-    }
+    for (const node of extraRows()) list.append(node);
     wrap.append(list);
     wrap.append(customForm());
     return wrap;
@@ -3694,7 +3680,7 @@
       lang,
       includeArchived: false
     });
-    if (!rows.length) return [el('p', 'small muted', t('noChart'))];
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
     return rows.map((exercise) => {
       const row = el('div', 'wo-pick-row');
       const button = actionButton('wo-pick', '', 'pick', { id: exercise.id });
@@ -3708,6 +3694,25 @@
         row.append(actionButton('text-button', t('archive'), 'archive', { id: exercise.id }));
       }
       return row;
+    });
+  }
+
+  function extraRows() {
+    const rows = model().filterExercises(bundle.exercises, {
+      query: extraLog.query,
+      muscle: extraLog.muscle,
+      lang,
+      includeArchived: false
+    });
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
+    return rows.map((exercise) => {
+      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
+      return button;
     });
   }
 
@@ -5077,14 +5082,8 @@
       extraLog.query = event.target.value;
       extraLog.browseAll = true;
       const list = $('workout-extra-list');
-      if (list) {
-        paint();
-        const next = $('workout-extra-search');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(next.value.length, next.value.length);
-        }
-      } else paint();
+      if (list) list.replaceChildren(...extraRows());
+      else paint();
       return;
     }
     if (field === 'extra-note' && extraLog) {

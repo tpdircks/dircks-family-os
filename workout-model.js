@@ -1816,16 +1816,310 @@
       }));
   }
 
+  const SEARCH_ALIAS_GROUPS = [
+    ['abductor', 'abduction', 'abduct', 'abductors', 'outer thigh', 'hip abduction', 'abdutor', 'abdutora', 'abducao'],
+    ['adductor', 'adduction', 'adduct', 'adductors', 'inner thigh', 'hip adduction', 'adutor', 'adutora', 'aducao'],
+    ['rdl', 'romanian deadlift', 'romanian'],
+    ['db', 'dumbbell', 'dumbbells', 'halter', 'halteres'],
+    ['bb', 'barbell', 'barbells', 'barra'],
+    ['skull crusher', 'skullcrusher', 'lying triceps extension', 'lying tricep extension'],
+    ['pulldown', 'pulldowns', 'pull down', 'pull downs'],
+    ['pushdown', 'pushdowns', 'push down', 'push downs'],
+    ['ham curl', 'hamstring curl', 'leg curl', 'lying leg curl', 'seated leg curl'],
+    ['calf', 'calves', 'panturrilha', 'panturrilhas'],
+    ['delt', 'delts', 'deltoid', 'deltoids', 'shoulder', 'shoulders', 'ombro', 'ombros'],
+    ['lat', 'lats', 'latissimus', 'upper back', 'costas'],
+    ['pec', 'pecs', 'chest', 'peito'],
+    ['hack', 'hack squat'],
+    ['smith', 'smith machine']
+  ];
+  const SEARCH_JOIN_PAIRS = [
+    ['pull', 'down', 'pulldown'],
+    ['push', 'down', 'pushdown'],
+    ['skull', 'crusher', 'skullcrusher']
+  ];
+  const SEARCH_IRREGULAR = {
+    calves: 'calf',
+    calf: 'calf',
+    flies: 'fly'
+  };
+
+  function foldSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function searchTokens(value) {
+    const folded = foldSearchText(value);
+    return folded ? folded.split(' ') : [];
+  }
+
+  function stemSearchToken(token) {
+    let word = String(token || '');
+    if (!word) return '';
+    if (SEARCH_IRREGULAR[word]) return SEARCH_IRREGULAR[word];
+    if (word.length <= 3) return word;
+    const suffixes = ['ations', 'ation', 'tions', 'tion', 'ions', 'ion', 'ings', 'ing', 'ors', 'ora', 'or', 'ers', 'er', 'ies', 'es', 's'];
+    let changed = true;
+    while (changed && word.length > 3) {
+      changed = false;
+      if (SEARCH_IRREGULAR[word]) return SEARCH_IRREGULAR[word];
+      for (const suffix of suffixes) {
+        if (!word.endsWith(suffix)) continue;
+        const next = word.slice(0, -suffix.length);
+        if (next.length < 3) continue;
+        word = next;
+        changed = true;
+        break;
+      }
+    }
+    return word;
+  }
+
+  function searchEditDistance(left, right) {
+    const a = String(left || '');
+    const b = String(right || '');
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    const rows = a.length + 1;
+    const cols = b.length + 1;
+    const grid = Array.from({ length: rows }, () => new Array(cols).fill(0));
+    for (let i = 0; i < rows; i += 1) grid[i][0] = i;
+    for (let j = 0; j < cols; j += 1) grid[0][j] = j;
+    for (let i = 1; i < rows; i += 1) {
+      for (let j = 1; j < cols; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        grid[i][j] = Math.min(
+          grid[i - 1][j] + 1,
+          grid[i][j - 1] + 1,
+          grid[i - 1][j - 1] + cost
+        );
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          grid[i][j] = Math.min(grid[i][j], grid[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return grid[a.length][b.length];
+  }
+
+  function fuzzySearchLimit(token) {
+    const size = String(token || '').length;
+    if (size < 4) return 0;
+    if (size >= 8) return 2;
+    return 1;
+  }
+
+  function tokensMatch(queryToken, docToken, allowFuzzy) {
+    if (!queryToken || !docToken) return 0;
+    if (queryToken === docToken) return 4;
+    const queryStem = stemSearchToken(queryToken);
+    const docStem = stemSearchToken(docToken);
+    if (queryStem && queryStem === docStem) return 3;
+    if (queryToken.length >= 3 && docToken.startsWith(queryToken)) return 3;
+    if (queryStem.length >= 3 && docStem.startsWith(queryStem)) return 3;
+    if (docToken.length >= 3 && queryToken.startsWith(docToken) && queryToken.length - docToken.length <= 3) return 3;
+    if (!allowFuzzy) return 0;
+    const limit = Math.min(fuzzySearchLimit(queryToken), fuzzySearchLimit(docToken) || fuzzySearchLimit(queryToken));
+    if (!limit) return 0;
+    if (Math.abs(queryToken.length - docToken.length) > limit) return 0;
+    if (searchEditDistance(queryToken, docToken) <= limit) return 1;
+    if (queryStem.length >= 4 && docStem.length >= 4 && searchEditDistance(queryStem, docStem) <= limit) return 1;
+    return 0;
+  }
+
+  function addJoinedSearchTokens(tokens) {
+    const next = new Set(tokens);
+    const list = [...tokens];
+    for (let i = 0; i < list.length - 1; i += 1) {
+      for (const [left, right, joined] of SEARCH_JOIN_PAIRS) {
+        if (list[i] === left && list[i + 1] === right) next.add(joined);
+        if (list[i] === joined) {
+          next.add(left);
+          next.add(right);
+        }
+      }
+    }
+    if (list.includes('pulldown') || list.includes('pulldowns')) {
+      next.add('pull');
+      next.add('down');
+      next.add('pulldown');
+    }
+    if (list.includes('pushdown') || list.includes('pushdowns')) {
+      next.add('push');
+      next.add('down');
+      next.add('pushdown');
+    }
+    return next;
+  }
+
+  function aliasGroupHits(foldedText, tokens, group) {
+    const padded = ` ${foldedText} `;
+    return group.some((alias) => {
+      const folded = foldSearchText(alias);
+      if (!folded) return false;
+      if (folded.includes(' ')) return padded.includes(` ${folded} `);
+      if (tokens.has(folded)) return true;
+      const aliasStem = stemSearchToken(folded);
+      for (const token of tokens) {
+        if (token === folded || stemSearchToken(token) === aliasStem) return true;
+      }
+      return false;
+    });
+  }
+
+  function expandSearchTokens(foldedText, tokens) {
+    const next = addJoinedSearchTokens(tokens);
+    for (const group of SEARCH_ALIAS_GROUPS) {
+      if (!aliasGroupHits(foldedText, next, group)) continue;
+      for (const alias of group) {
+        for (const token of searchTokens(alias)) next.add(token);
+      }
+    }
+    return next;
+  }
+
+  function muscleSearchBits(key) {
+    const row = MUSCLE_LABELS[key];
+    if (!row) return key ? [key, String(key).replace(/_/g, ' ')] : [];
+    return [key, String(key).replace(/_/g, ' '), row.en, row.pt];
+  }
+
+  function equipmentSearchBits(key) {
+    const row = EQUIPMENT_LABELS[key];
+    if (!row) return key ? [key] : [];
+    return [key, row.en, row.pt];
+  }
+
+  function exerciseSearchDoc(row) {
+    const nameBits = [row?.name_en, row?.name_pt];
+    const fieldBits = [
+      row?.slug,
+      ...muscleSearchBits(row?.muscle_group),
+      ...muscleSearchBits(row?.secondary_muscle),
+      ...equipmentSearchBits(row?.equipment),
+      row?.setup_note
+    ];
+    const nameFold = foldSearchText(nameBits.filter(Boolean).join(' '));
+    const fieldFold = foldSearchText(fieldBits.filter(Boolean).join(' '));
+    const nameTokens = new Set(searchTokens(nameFold));
+    const fieldTokens = expandSearchTokens(`${nameFold} ${fieldFold}`.trim(), new Set([
+      ...nameTokens,
+      ...searchTokens(fieldFold)
+    ]));
+    return {
+      nameFolds: nameBits.map((bit) => foldSearchText(bit)).filter(Boolean),
+      nameTokens,
+      fieldTokens
+    };
+  }
+
+  function bestTokenScore(queryToken, tokens, allowFuzzy) {
+    let best = 0;
+    for (const token of tokens) {
+      const score = tokensMatch(queryToken, token, allowFuzzy);
+      if (score > best) best = score;
+      if (best === 4) return best;
+    }
+    return best;
+  }
+
+  function queryMatchers(queryFold) {
+    const tokens = searchTokens(queryFold);
+    const used = new Array(tokens.length).fill(false);
+    const matchers = [];
+    const padded = ` ${queryFold} `;
+    const phrases = [];
+    for (const group of SEARCH_ALIAS_GROUPS) {
+      for (const alias of group) {
+        const folded = foldSearchText(alias);
+        if (folded.includes(' ')) phrases.push({ folded, group, parts: folded.split(' ') });
+      }
+    }
+    phrases.sort((a, b) => b.parts.length - a.parts.length || b.folded.length - a.folded.length);
+    for (const phrase of phrases) {
+      if (!padded.includes(` ${phrase.folded} `)) continue;
+      for (let i = 0; i <= tokens.length - phrase.parts.length; i += 1) {
+        if (phrase.parts.every((part, offset) => tokens[i + offset] === part && !used[i + offset])) {
+          for (let offset = 0; offset < phrase.parts.length; offset += 1) used[i + offset] = true;
+          matchers.push({
+            kind: 'alias',
+            original: phrase.parts,
+            tokens: [...new Set(phrase.group.flatMap((alias) => searchTokens(alias)))]
+          });
+        }
+      }
+    }
+    tokens.forEach((token, index) => {
+      if (used[index]) return;
+      const group = SEARCH_ALIAS_GROUPS.find((entry) => entry.some((alias) => foldSearchText(alias) === token));
+      if (group) {
+        matchers.push({
+          kind: 'alias',
+          original: [token],
+          tokens: [...new Set(group.flatMap((alias) => searchTokens(alias)))]
+        });
+      } else matchers.push({ kind: 'token', original: [token], tokens: [token] });
+    });
+    return matchers;
+  }
+
+  function matcherScore(matcher, tokens, allowFuzzy) {
+    const originals = matcher.original || matcher.tokens;
+    let worst = 4;
+    let matchedAll = originals.length > 0;
+    for (const token of originals) {
+      const score = bestTokenScore(token, tokens, allowFuzzy);
+      if (!score) matchedAll = false;
+      if (score < worst) worst = score;
+    }
+    if (matchedAll) return worst;
+    if (matcher.kind !== 'alias') return 0;
+    let aliasBest = 0;
+    for (const token of matcher.tokens) {
+      const score = bestTokenScore(token, tokens, allowFuzzy);
+      if (score > aliasBest) aliasBest = score;
+      if (aliasBest === 4) break;
+    }
+    return aliasBest ? Math.min(aliasBest, 2) : 0;
+  }
+
+  function exerciseSearchRank(row, queryFold, lang) {
+    const doc = exerciseSearchDoc(row);
+    const display = foldSearchText(nameOf(row, lang));
+    if (doc.nameFolds.includes(queryFold) || display === queryFold) return 6;
+    if (doc.nameFolds.some((name) => name.startsWith(queryFold)) || display.startsWith(queryFold)) return 5;
+    const matchers = queryMatchers(queryFold);
+    if (!matchers.length) return 6;
+    const nameScores = matchers.map((matcher) => matcherScore(matcher, doc.nameTokens, false));
+    if (nameScores.every((score) => score >= 4)) return 4;
+    if (nameScores.every((score) => score >= 3)) return 3;
+    const fieldScores = matchers.map((matcher) => matcherScore(matcher, doc.fieldTokens, false));
+    if (fieldScores.every((score) => score >= 2)) return 2;
+    const fuzzyScores = matchers.map((matcher) => matcherScore(matcher, doc.fieldTokens, true));
+    if (fuzzyScores.every((score) => score >= 1)) return 1;
+    return 0;
+  }
+
   function filterExercises(exercises, options) {
-    const query = String(options?.query || '').trim().toLowerCase();
+    const queryFold = foldSearchText(options?.query || '');
     const lang = options?.lang === 'pt' ? 'pt' : 'en';
-    return [...(exercises || [])].filter((row) => {
-      if (row.is_archived && !options?.includeArchived) return false;
-      if (options?.muscle && row.muscle_group !== options.muscle) return false;
-      if (options?.equipment && row.equipment !== options.equipment) return false;
-      if (!query) return true;
-      return `${row.name_en || ''} ${row.name_pt || ''}`.toLowerCase().includes(query);
-    }).sort((a, b) => nameOf(a, lang).localeCompare(nameOf(b, lang)));
+    const ranked = [];
+    for (const row of exercises || []) {
+      if (row.is_archived && !options?.includeArchived) continue;
+      if (options?.muscle && row.muscle_group !== options.muscle) continue;
+      if (options?.equipment && row.equipment !== options.equipment) continue;
+      const rank = queryFold ? exerciseSearchRank(row, queryFold, lang) : 6;
+      if (!rank) continue;
+      ranked.push({ row, rank });
+    }
+    ranked.sort((a, b) => b.rank - a.rank || nameOf(a.row, lang).localeCompare(nameOf(b.row, lang)));
+    return ranked.map((item) => item.row);
   }
 
   function customExerciseDraft(input) {
@@ -2833,7 +3127,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261223b';
+  const IMAGE_VERSION = '20261226a';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
 
   function photoSlug(exercise) {

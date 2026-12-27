@@ -1831,7 +1831,10 @@
     ['lat', 'lats', 'latissimus', 'upper back', 'costas'],
     ['pec', 'pecs', 'chest', 'peito'],
     ['hack', 'hack squat'],
-    ['smith', 'smith machine']
+    ['smith', 'smith machine'],
+    ['hyperextension', 'hyper extension', 'hiperextensao', 'back extension', 'back raise'],
+    ['lateral raise machine', 'matrix lateral', 'matrix lateral raise', 'machine lateral raise', 'seated lateral raise'],
+    ['back extension machine', 'machine back extension', 'matrix back extension']
   ];
   const SEARCH_JOIN_PAIRS = [
     ['pull', 'down', 'pulldown'],
@@ -2764,8 +2767,11 @@
     'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
     'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
     'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
+    'hammer-mts-kneeling-leg-curl': 'Hammer Strength kneeling leg curl demonstration at the gym',
     'hammer-shoulder-press': 'Hammer Strength shoulder press demonstration at the gym',
     'hanging-knee-raise': 'Hanging knee raise demonstration at the gym',
+    'hack-squat': 'Cybex hack squat demonstration at the gym',
+    'hip-abductor-machine': 'Hip abductor machine demonstration at the gym',
     'hip-thrust': 'Barbell hip thrust demonstration at the gym',
     'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
     'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
@@ -2779,7 +2785,10 @@
     'leg-press-45': '45-degree plate-loaded leg press demonstration at the gym',
     'leg-press-calf-raise': 'Leg press calf raise demonstration at the gym',
     'lying-leg-curl': 'Plate-loaded lying leg curl demonstration at the gym',
+    'machine-back-extension': 'Matrix seated back extension demonstration at the gym',
     'machine-chest-press': 'Machine chest press demonstration at the gym',
+    'machine-hip-thrust': 'Matrix Glute Trainer hip thrust demonstration at the gym',
+    'machine-lateral-raise': 'Matrix seated lateral raise demonstration at the gym',
     'neutral-lat-pulldown': 'Neutral-grip lat pulldown demonstration at the gym',
     'overhead-cable-extension': 'Overhead cable triceps extension demonstration at the gym',
     'pallof-press': 'Pallof press demonstration at the gym',
@@ -2807,7 +2816,7 @@
   const SWAP_ALTERNATES = {
     'assisted-dip': ['dip', 'machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
     'assisted-pull-up': ['lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'machine-row', 'seated-cable-row'],
-    'back-extension': ['romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust', 'good-morning'],
+    'back-extension': ['machine-back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust'],
     'barbell-bench-press': ['machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'pec-deck', 'cable-fly'],
     'barbell-overhead-press': ['hammer-shoulder-press', 'machine-shoulder-press', 'dumbbell-shoulder-press', 'cable-lateral-raise', 'lateral-raise'],
     'barbell-row': ['hammer-chest-supported-row', 'machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row'],
@@ -2815,7 +2824,7 @@
     'booty-builder-hip-thrust': ['hip-thrust', 'glute-bridge', 'cable-pull-through', 'back-extension', 'romanian-deadlift'],
     'bulgarian-split-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'walking-lunge', 'smith-machine-squat'],
     'cable-fly': ['pec-deck', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
-    'cable-lateral-raise': ['lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press', 'dumbbell-shoulder-press'],
+    'cable-lateral-raise': ['machine-lateral-raise', 'lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
     'cable-woodchop': ['pallof-press', 'side-plank', 'bicycle-crunch', 'cable-crunch', 'dead-bug'],
     'dead-bug': ['plank', 'pallof-press', 'reverse-crunch', 'bicycle-crunch', 'side-plank'],
     'dip': ['assisted-dip', 'machine-dip', 'triceps-pushdown', 'machine-pushdown', 'push-up'],
@@ -2830,9 +2839,12 @@
     'incline-dumbbell-press': ['incline-machine-press', 'incline-barbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'cable-fly'],
     'incline-machine-press': ['incline-dumbbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'pec-deck', 'incline-barbell-press'],
     'hack-squat': ['leg-press-45', 'leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'lateral-raise': ['machine-lateral-raise', 'cable-lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
     'leg-press': ['leg-press-45', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'leg-press-45': ['leg-press', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'lying-leg-curl': ['seated-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
+    'machine-back-extension': ['back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'good-morning'],
+    'machine-lateral-raise': ['cable-lateral-raise', 'lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
     'neutral-lat-pulldown': ['lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row', 'machine-row'],
     'overhead-cable-extension': ['rope-overhead-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
     'pallof-press': ['cable-woodchop', 'dead-bug', 'plank', 'side-plank', 'cable-crunch'],
@@ -3128,8 +3140,8 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261227b';
-  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
+  const IMAGE_VERSION = '20261227c';
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise']);
 
   function photoSlug(exercise) {
     if (exercise?.slug) return exercise.slug;

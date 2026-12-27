@@ -373,7 +373,8 @@
       assert(flash && !flash.classList.contains('is-hidden'), 'expired rest shows the full screen rest over banner');
       assert(flash?.textContent === 'Rest over, go!', 'rest over banner uses the gym call to action');
       assert(window.__alertPlays === 1, `zero completion plays the urgent alert once, got ${window.__alertPlays}`);
-      assert(String(window.__alertSrc).includes('assets/workout-alert.wav'), 'rest alert plays the pre-rendered urgent audio file');
+      assert(String(window.__alertSrc).includes('assets/workout-alert.wav'), 'rest alert plays the pre-rendered bip bip BOOP file');
+      assert(String(window.__alertSrc).includes('v=20261227b'), 'rest alert uses the current cache key');
       assert(window.__audioSessionAtChime === 'ambient', 'completion alert keeps the audio session ambient so music continues');
       assert(window.__vibrations.length === 1, 'zero completion vibrates once where the platform supports it');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');

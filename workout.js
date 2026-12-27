@@ -929,7 +929,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261227a`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261227b`;
   }
 
   function ensureAlertAudio() {
@@ -1007,24 +1007,23 @@
     return document.hidden || document.visibilityState === 'hidden';
   }
 
-  function urgentPulse(when, dest) {
+  function softAlertNote(when, frequency, duration, decay, dest) {
     if (!audioCtx) return;
     const mix = audioCtx.createGain();
     mix.gain.setValueAtTime(0.0001, when);
-    mix.gain.exponentialRampToValueAtTime(1, when + 0.0015);
-    mix.gain.setValueAtTime(1, when + 0.1);
-    mix.gain.exponentialRampToValueAtTime(0.0001, when + 0.13);
+    mix.gain.exponentialRampToValueAtTime(0.89, when + 0.004);
+    mix.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.89 * Math.exp(-duration / decay)), when + duration);
     mix.connect(dest);
-    for (const [type, level] of [['square', 0.7], ['sawtooth', 0.45]]) {
+    for (const [mult, level] of [[1, 1], [3, 0.2]]) {
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(2480, when);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency * mult, when);
       gain.gain.setValueAtTime(level, when);
       osc.connect(gain);
       gain.connect(mix);
       osc.start(when);
-      osc.stop(when + 0.15);
+      osc.stop(when + duration + 0.02);
     }
   }
 
@@ -1035,23 +1034,18 @@
     }
     const now = audioCtx.currentTime;
     const compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-8, now);
-    compressor.knee.setValueAtTime(0, now);
-    compressor.ratio.setValueAtTime(20, now);
-    compressor.attack.setValueAtTime(0.001, now);
-    compressor.release.setValueAtTime(0.08, now);
+    compressor.threshold.setValueAtTime(-18, now);
+    compressor.knee.setValueAtTime(12, now);
+    compressor.ratio.setValueAtTime(3, now);
+    compressor.attack.setValueAtTime(0.006, now);
+    compressor.release.setValueAtTime(0.16, now);
     const master = audioCtx.createGain();
-    master.gain.setValueAtTime(1, now);
+    master.gain.setValueAtTime(0.89, now);
     compressor.connect(master);
     master.connect(audioCtx.destination);
-    let when = now;
-    for (let burst = 0; burst < 3; burst += 1) {
-      for (let pulse = 0; pulse < 3; pulse += 1) {
-        urgentPulse(when, compressor);
-        when += 0.17;
-      }
-      when += 0.11;
-    }
+    softAlertNote(now, 1047, 0.09, 0.08, compressor);
+    softAlertNote(now + 0.16, 1047, 0.09, 0.08, compressor);
+    softAlertNote(now + 0.32, 1568, 0.28, 0.2, compressor);
     releaseAudioSoon();
     return true;
   }

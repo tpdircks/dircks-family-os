@@ -602,7 +602,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261226a$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261227a$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -612,7 +612,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261227a$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261227a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -804,7 +804,7 @@ test('bodyweight dip is the first swap for assisted dip and shows the gym photo'
   assert.equal(dip[0].slug, 'assisted-dip');
   const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
   assert.equal(visual.kind, 'photo');
-  assert.match(visual.primary, /dip\/eos\.webp\?v=20261226a$/);
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261227a$/);
   assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
   assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
@@ -1291,14 +1291,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261226a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261227a$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261226a$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261227a$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
@@ -1803,6 +1803,25 @@ test('exercise search ranks exact and name start matches first', () => {
   const tied = model.filterExercises(searchCatalog(), { query: 'abduction', lang: 'en' }).map((row) => row.name_en);
   const abductionNames = tied.filter((name) => /abduction/i.test(name));
   assert.deepEqual(abductionNames, [...abductionNames].sort((a, b) => a.localeCompare(b)));
+});
+
+test('urgent workout alert wav is a short loud burst', () => {
+  const file = new URL('../assets/workout-alert.wav', import.meta.url);
+  assert.equal(existsSync(file), true);
+  const buf = readFileSync(file);
+  assert.equal(buf.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(buf.toString('ascii', 8, 12), 'WAVE');
+  const rate = buf.readUInt32LE(24);
+  const bits = buf.readUInt16LE(34);
+  const dataSize = buf.readUInt32LE(40);
+  const duration = dataSize / (rate * (bits / 8));
+  assert.equal(rate, 44100);
+  assert.equal(duration >= 1.5 && duration <= 2, true, String(duration));
+  let peak = 0;
+  for (let i = 44; i + 1 < buf.length; i += 2) {
+    peak = Math.max(peak, Math.abs(buf.readInt16LE(i)));
+  }
+  assert.equal(peak > 30000, true, String(peak));
 });
 
 test('exercise search keeps muscle equipment and archive filters', () => {

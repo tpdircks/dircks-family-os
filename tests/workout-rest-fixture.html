@@ -6,6 +6,8 @@
   <title>Rest timer fixture</title>
   <link rel="stylesheet" href="../styles.css?v=20261220c">
   <script>
+    window.__alertPlays = 0;
+    window.__alertSrc = '';
     window.__restTones = 0;
     window.__restFreqs = [];
     window.__restPeak = 0;
@@ -138,6 +140,23 @@
     }
     window.AudioContext = FakeAudioContext;
     window.webkitAudioContext = FakeAudioContext;
+    window.Audio = class FakeAlertAudio {
+      constructor(src) {
+        this.src = src || '';
+        this.preload = '';
+        this.muted = false;
+        this.volume = 1;
+        this.currentTime = 0;
+        window.__alertSrc = this.src;
+      }
+      setAttribute() {}
+      play() {
+        window.__audioSessionAtChime = navigator.audioSession?.type || '';
+        if (!this.muted) window.__alertPlays += 1;
+        return Promise.resolve();
+      }
+      pause() {}
+    };
   </script>
   <script src="../workout-model.js?v=20261220c"></script>
   <script src="../workout.js?v=20261220c"></script>
@@ -336,6 +355,7 @@
       assert(!cleared.ui?.rest, 'Skip clears the saved rest timer');
       assert(!document.body.classList.contains('wo-resting'), 'dismissing rest removes extra bottom padding');
 
+      window.__alertPlays = 0;
       window.__restTones = 0;
       window.__restFreqs = [];
       window.__restPeak = 0;
@@ -352,12 +372,9 @@
       const flash = document.getElementById('workout-rest-flash');
       assert(flash && !flash.classList.contains('is-hidden'), 'expired rest shows the full screen rest over banner');
       assert(flash?.textContent === 'Rest over, go!', 'rest over banner uses the gym call to action');
-      assert(window.__restTones === 4, `zero completion plays the two note alert twice, got ${window.__restTones}`);
-      assert(window.__restFreqs[0] > window.__restFreqs[1] && window.__restFreqs[2] > window.__restFreqs[3], 'each rest pair drops from the first note to the second');
-      assert(window.__restPeak >= 0.9, `rest chime is loud enough to notice, got ${window.__restPeak}`);
-      assert(window.__restFilter === true, 'rest chime uses a low pass so the alert is not harsh');
-      assert(window.__restCompressor === true, 'rest chime uses a compressor so it cuts through gym music');
-      assert(window.__audioSessionAtChime === 'ambient', 'completion chime keeps the audio session ambient so music continues');
+      assert(window.__alertPlays === 1, `zero completion plays the urgent alert once, got ${window.__alertPlays}`);
+      assert(String(window.__alertSrc).includes('assets/workout-alert.wav'), 'rest alert plays the pre-rendered urgent audio file');
+      assert(window.__audioSessionAtChime === 'ambient', 'completion alert keeps the audio session ambient so music continues');
       assert(window.__vibrations.length === 1, 'zero completion vibrates once where the platform supports it');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
       assert(window.__notes[0].silent === false, 'rest notification is not silent so the lock screen can play its alert');
@@ -366,7 +383,7 @@
       assert(/lb x \d+/.test(window.__notes[0].body), 'rest notification target uses the live English load and reps');
       assert(window.__notePrompts === 0, 'rest completion does not prompt for notification permission');
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 4, 'zero completion alert does not fire again');
+      assert(window.__alertPlays === 1, 'zero completion alert does not fire again');
       assert(window.__notes.length === 1, 'zero completion notification does not fire again');
       assert(!document.getElementById('workout-rest-flash')?.classList.contains('is-hidden'), 'rest over banner stays visible until dismissed');
       click('#workout-rest-flash');
@@ -376,6 +393,7 @@
       assert(restBox.classList.contains('is-hidden'), 'Next set clears the rest bar');
       assert(document.activeElement?.dataset?.id === 'p2', 'Next set focuses the next open set');
 
+      window.__alertPlays = 0;
       window.__restTones = 0;
       window.__notes = [];
       Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return window.__visibility || 'visible'; } });
@@ -387,21 +405,21 @@
       assert(document.getElementById('workout-rest-clock')?.textContent === '0:00', 'background rest still lands on 0:00');
       assert(window.__notes.length === 1, 'background rest still posts a system notification');
       assert(window.__notes[0].silent === false, 'background rest notification keeps its alert sound');
-      assert(window.__restTones === 0, 'background rest does not play the in-app chime while hidden');
+      assert(window.__alertPlays === 0, 'background rest does not play the in-app alert while hidden');
       window.__visibility = 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 4, `returning to the app plays the missed completion chime once, got ${window.__restTones}`);
+      assert(window.__alertPlays === 1, `returning to the app plays the missed completion alert once, got ${window.__alertPlays}`);
       document.dispatchEvent(new Event('visibilitychange'));
-      assert(window.__restTones === 4, 'missed completion chime does not replay');
+      assert(window.__alertPlays === 1, 'missed completion alert does not replay');
       assert(window.__notes.length === 1, 'returning to the app does not post the rest notification again');
       click('#workout-rest-skip');
 
-      window.__restTones = 0;
+      window.__alertPlays = 0;
       localStorage.setItem('family-os-rest-sound', 'off');
       paint({
         rest: { deadline: Date.now() - 250, total: 60, label: 'Seated cable row', fired: false }
       });
-      assert(window.__restTones === 0, 'muted rest timer stays silent at zero');
+      assert(window.__alertPlays === 0, 'muted rest timer stays silent at zero');
 
       localStorage.setItem('family-os-rest-sound', 'on');
       localStorage.removeItem('family-os-rest-seconds');
@@ -498,6 +516,22 @@
       assert(document.getElementById('workout-rest-notify')?.textContent.includes('Alertas de descanso na tela bloqueada estão ativos.'), 'Portuguese granted rest alerts are shown');
       assert(document.body.textContent.includes('Meu padrão'), 'Portuguese my default label is shown');
       assert(document.body.textContent.includes('Padrão do exercício'), 'Portuguese exercise default label is shown');
+
+      localStorage.setItem('family-os-rest-sound', 'on');
+      window.__alertPlays = 0;
+      const finishedBundle = liveBundle();
+      for (const set of finishedBundle.sets) set.is_done = true;
+      paint();
+      window.FamilyOSWorkout.preview({
+        bundle: finishedBundle,
+        today,
+        selectedDay: today,
+        lang: 'en',
+        view: 'train'
+      });
+      click('[data-act="end-workout"]');
+      if (document.querySelector('[data-act="confirm-finish"]')) click('[data-act="confirm-finish"]');
+      assert(window.__alertPlays === 1, `finishing a workout plays the urgent alert once, got ${window.__alertPlays}`);
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

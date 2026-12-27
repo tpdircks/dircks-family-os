@@ -299,6 +299,7 @@
   let restAlarmTimer = null;
   let flushing = null;
   let audioCtx = null;
+  let alertAudio = null;
   let audioReleaseTimer = null;
   let wakeLock = null;
   let plateSetId = null;
@@ -927,8 +928,47 @@
     }, 2200);
   }
 
+  function alertAudioSrc() {
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261227a`;
+  }
+
+  function ensureAlertAudio() {
+    if (alertAudio || typeof Audio !== 'function') return alertAudio;
+    try {
+      alertAudio = new Audio(alertAudioSrc());
+      alertAudio.preload = 'auto';
+      alertAudio.setAttribute('playsinline', '');
+      alertAudio.volume = 1;
+    } catch (error) {
+      alertAudio = null;
+    }
+    return alertAudio;
+  }
+
+  function unlockAlertAudio() {
+    if (!soundOn()) return;
+    const node = ensureAlertAudio();
+    if (!node) return;
+    try {
+      node.muted = true;
+      const played = node.play();
+      const finish = () => {
+        try {
+          node.pause();
+          node.currentTime = 0;
+        } catch (error) { /* already stopped */ }
+        node.muted = false;
+      };
+      if (played && typeof played.then === 'function') played.then(finish).catch(() => { node.muted = false; });
+      else finish();
+    } catch (error) {
+      try { node.muted = false; } catch (ignore) { /* audio stays locked until the next tap */ }
+    }
+  }
+
   function primeAudio(sessionType) {
     if (!soundOn()) return;
+    unlockAlertAudio();
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     try {
@@ -967,60 +1007,90 @@
     return document.hidden || document.visibilityState === 'hidden';
   }
 
-  function restNote(when, frequency, length, dest) {
+  function urgentPulse(when, dest) {
     if (!audioCtx) return;
     const mix = audioCtx.createGain();
     mix.gain.setValueAtTime(0.0001, when);
-    mix.gain.exponentialRampToValueAtTime(1, when + 0.008);
-    mix.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    mix.gain.exponentialRampToValueAtTime(1, when + 0.0015);
+    mix.gain.setValueAtTime(1, when + 0.1);
+    mix.gain.exponentialRampToValueAtTime(0.0001, when + 0.13);
     mix.connect(dest);
-    for (const [type, level] of [['square', 0.42], ['sawtooth', 0.28], ['sine', 0.78]]) {
+    for (const [type, level] of [['square', 0.7], ['sawtooth', 0.45]]) {
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(frequency, when);
+      osc.frequency.setValueAtTime(2480, when);
       gain.gain.setValueAtTime(level, when);
       osc.connect(gain);
       gain.connect(mix);
       osc.start(when);
-      osc.stop(when + length + 0.02);
+      osc.stop(when + 0.15);
     }
   }
 
-  function playRestChime() {
+  function playUrgentWebAudio() {
     if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
       releaseAudio();
       return false;
     }
     const now = audioCtx.currentTime;
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2200, now);
-    filter.Q.setValueAtTime(0.7, now);
     const compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-16, now);
-    compressor.knee.setValueAtTime(6, now);
-    compressor.ratio.setValueAtTime(14, now);
-    compressor.attack.setValueAtTime(0.002, now);
-    compressor.release.setValueAtTime(0.1, now);
+    compressor.threshold.setValueAtTime(-8, now);
+    compressor.knee.setValueAtTime(0, now);
+    compressor.ratio.setValueAtTime(20, now);
+    compressor.attack.setValueAtTime(0.001, now);
+    compressor.release.setValueAtTime(0.08, now);
     const master = audioCtx.createGain();
-    master.gain.setValueAtTime(0.98, now);
-    filter.connect(compressor);
+    master.gain.setValueAtTime(1, now);
     compressor.connect(master);
     master.connect(audioCtx.destination);
-    const note = 0.18;
-    const gap = 0.07;
-    const pairGap = 0.13;
     let when = now;
-    for (let pair = 0; pair < 2; pair += 1) {
-      restNote(when, 880, note, filter);
-      when += note + gap;
-      restNote(when, 659, note, filter);
-      when += note + pairGap;
+    for (let burst = 0; burst < 3; burst += 1) {
+      for (let pulse = 0; pulse < 3; pulse += 1) {
+        urgentPulse(when, compressor);
+        when += 0.17;
+      }
+      when += 0.11;
     }
-    if (rest) rest.chimed = true;
     releaseAudioSoon();
     return true;
+  }
+
+  function playUrgentAlert() {
+    if (!soundOn()) return false;
+    setAmbientAudioSession();
+    const node = ensureAlertAudio();
+    if (node) {
+      try {
+        node.muted = false;
+        node.volume = 1;
+        node.currentTime = 0;
+        const played = node.play();
+        if (played && typeof played.then === 'function') {
+          played.catch(() => { playUrgentWebAudio(); });
+          if (rest) rest.chimed = true;
+          return true;
+        }
+        if (rest) rest.chimed = true;
+        return true;
+      } catch (error) { /* fall through to Web Audio */ }
+    }
+    if (!audioCtx) primeAudio('ambient');
+    if (audioCtx && audioCtx.state === 'suspended' && audioCtx.resume) {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.then === 'function') {
+        resumed.then(() => playUrgentWebAudio()).catch(() => { releaseAudio(); });
+        if (rest) rest.chimed = true;
+        return true;
+      }
+    }
+    const played = playUrgentWebAudio();
+    if (played && rest) rest.chimed = true;
+    return played;
+  }
+
+  function playRestChime() {
+    return playUrgentAlert();
   }
 
   function playSetCheckBeep() {
@@ -1146,20 +1216,7 @@
   function playRestChimeNow() {
     if (rest) rest.chimed = true;
     if (!soundOn()) return;
-    setAmbientAudioSession();
-    if (!audioCtx) primeAudio('ambient');
-    if (!audioCtx) {
-      setAmbientAudioSession();
-      return;
-    }
-    if (audioCtx.state === 'suspended' && audioCtx.resume) {
-      const resumed = audioCtx.resume();
-      if (resumed && typeof resumed.then === 'function') {
-        resumed.then(() => playRestChime()).catch(() => { releaseAudio(); });
-        return;
-      }
-    }
-    playRestChime();
+    playUrgentAlert();
   }
 
   function beep() {
@@ -4618,6 +4675,10 @@
       return;
     }
     mutate(ops);
+    try {
+      if (navigator.vibrate) navigator.vibrate([180, 60, 180, 60, 180, 60, 360]);
+    } catch (error) { /* vibration is optional */ }
+    playUrgentAlert();
     const next = model().nextPlanRoutine(bundle);
     selectedRoutineId = null;
     if (!skipRecap) {

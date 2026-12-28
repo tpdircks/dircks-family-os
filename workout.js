@@ -929,7 +929,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261227c`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261228a`;
   }
 
   function ensureAlertAudio() {

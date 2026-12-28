@@ -1834,7 +1834,10 @@
     ['smith', 'smith machine'],
     ['hyperextension', 'hyper extension', 'hiperextensao', 'back extension', 'back raise'],
     ['lateral raise machine', 'matrix lateral', 'matrix lateral raise', 'machine lateral raise', 'seated lateral raise'],
-    ['back extension machine', 'machine back extension', 'matrix back extension']
+    ['back extension machine', 'machine back extension', 'matrix back extension'],
+    ['freemotion', 'free motion', 'free-motion', 'genesis ds', 'genesis'],
+    ['wide lat pulldown', 'wide pulldown', 'puxada aberta', 'freemotion lat pulldown', 'freemotion pulldown'],
+    ['inner high row', 'high row', 'seated high row', 'remada alta', 'freemotion high row']
   ];
   const SEARCH_JOIN_PAIRS = [
     ['pull', 'down', 'pulldown'],
@@ -2764,6 +2767,8 @@
     'dumbbell-reverse-lunge': 'Dumbbell reverse lunge demonstration at the gym',
     'ez-bar-curl': 'EZ-bar curl demonstration at the gym',
     'face-pull': 'Face pull demonstration at the gym',
+    'freemotion-high-row': 'FreeMotion seated high row demonstration at the gym',
+    'freemotion-lat-pulldown': 'FreeMotion wide lat pulldown demonstration at the gym',
     'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
     'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
     'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
@@ -2815,7 +2820,7 @@
   const EQUIPMENT_RANK = { machine: 50, cable: 40, dumbbell: 30, barbell: 20, bodyweight: 10, other: 0 };
   const SWAP_ALTERNATES = {
     'assisted-dip': ['dip', 'machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
-    'assisted-pull-up': ['lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'machine-row', 'seated-cable-row'],
+    'assisted-pull-up': ['freemotion-lat-pulldown', 'lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'seated-cable-row'],
     'back-extension': ['machine-back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust'],
     'barbell-bench-press': ['machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'pec-deck', 'cable-fly'],
     'barbell-overhead-press': ['hammer-shoulder-press', 'machine-shoulder-press', 'dumbbell-shoulder-press', 'cable-lateral-raise', 'lateral-raise'],
@@ -2831,7 +2836,7 @@
     'dumbbell-bench-press': ['machine-chest-press', 'incline-machine-press', 'pec-deck', 'cable-fly', 'barbell-bench-press'],
     'ez-bar-curl': ['cable-curl', 'dumbbell-curl', 'hammer-curl', 'incline-dumbbell-curl', 'barbell-curl'],
     'face-pull': ['reverse-pec-deck', 'cable-lateral-raise', 'rear-delt-row', 'lateral-raise', 'machine-shoulder-press'],
-    'hammer-chest-supported-row': ['machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row', 'barbell-row'],
+    'hammer-chest-supported-row': ['freemotion-high-row', 'machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row'],
     'hammer-curl': ['cable-curl', 'dumbbell-curl', 'ez-bar-curl', 'incline-dumbbell-curl', 'barbell-curl'],
     'hammer-shoulder-press': ['machine-shoulder-press', 'dumbbell-shoulder-press', 'barbell-overhead-press', 'cable-lateral-raise', 'lateral-raise'],
     'hanging-knee-raise': ['reverse-crunch', 'cable-crunch', 'bicycle-crunch', 'dead-bug', 'plank'],
@@ -2839,13 +2844,18 @@
     'incline-dumbbell-press': ['incline-machine-press', 'incline-barbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'cable-fly'],
     'incline-machine-press': ['incline-dumbbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'pec-deck', 'incline-barbell-press'],
     'hack-squat': ['leg-press-45', 'leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'freemotion-high-row': ['hammer-iso-lateral-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'single-arm-cable-row'],
+    'freemotion-lat-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'pull-up'],
+    'hammer-iso-lateral-high-row': ['freemotion-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'single-arm-cable-row'],
+    'lat-pulldown': ['freemotion-lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'pull-up'],
     'lateral-raise': ['machine-lateral-raise', 'cable-lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
     'leg-press': ['leg-press-45', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'leg-press-45': ['leg-press', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'lying-leg-curl': ['seated-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
     'machine-back-extension': ['back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'good-morning'],
     'machine-lateral-raise': ['cable-lateral-raise', 'lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
-    'neutral-lat-pulldown': ['lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row', 'machine-row'],
+    'machine-row': ['freemotion-high-row', 'seated-cable-row', 'hammer-chest-supported-row', 'single-arm-cable-row', 'hammer-iso-lateral-high-row'],
+    'neutral-lat-pulldown': ['freemotion-lat-pulldown', 'lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row'],
     'overhead-cable-extension': ['rope-overhead-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
     'pallof-press': ['cable-woodchop', 'dead-bug', 'plank', 'side-plank', 'cable-crunch'],
     'pec-deck': ['cable-fly', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
@@ -2854,14 +2864,14 @@
     'reverse-pec-deck': ['face-pull', 'rear-delt-row', 'cable-lateral-raise', 'lateral-raise', 'dumbbell-shoulder-press'],
     'romanian-deadlift': ['dumbbell-rdl', 'trap-bar-deadlift', 'conventional-deadlift', 'lying-leg-curl', 'seated-leg-curl'],
     'rope-overhead-extension': ['overhead-cable-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
-    'seated-cable-row': ['machine-row', 'single-arm-cable-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
+    'seated-cable-row': ['freemotion-high-row', 'machine-row', 'single-arm-cable-row', 'hammer-chest-supported-row', 'hammer-iso-lateral-high-row'],
     'seated-calf-raise': ['standing-calf-raise', 'leg-press-calf-raise', 'leg-press', 'leg-press-45'],
     'seated-leg-curl': ['lying-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
     'side-plank': ['plank', 'cable-woodchop', 'bicycle-crunch', 'pallof-press', 'dead-bug'],
-    'single-arm-cable-row': ['seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
+    'single-arm-cable-row': ['freemotion-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'hammer-iso-lateral-high-row'],
     'smith-machine-squat': ['leg-press-45', 'hack-squat', 'leg-press', 'leg-extension', 'bulgarian-split-squat'],
     'standing-calf-raise': ['seated-calf-raise', 'leg-press-calf-raise', 'leg-press-45', 'leg-press'],
-    'straight-arm-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover', 'seated-cable-row'],
+    'straight-arm-pulldown': ['freemotion-lat-pulldown', 'lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover'],
     'trap-bar-deadlift': ['conventional-deadlift', 'romanian-deadlift', 'dumbbell-rdl', 'leg-press-45', 'back-extension'],
     'triceps-pushdown': ['rope-overhead-extension', 'overhead-cable-extension', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip']
   };
@@ -3140,8 +3150,8 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261227c';
-  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise']);
+  const IMAGE_VERSION = '20261228a';
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise', 'freemotion-lat-pulldown', 'freemotion-high-row']);
 
   function photoSlug(exercise) {
     if (exercise?.slug) return exercise.slug;

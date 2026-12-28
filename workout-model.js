@@ -3150,7 +3150,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261228b';
+  const IMAGE_VERSION = '20261228c';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise', 'freemotion-lat-pulldown', 'freemotion-high-row']);
 
   function photoSlug(exercise) {

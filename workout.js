@@ -935,7 +935,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261228b`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261228c`;
   }
 
   function ensureAlertAudio() {
@@ -1652,20 +1652,47 @@
     }
   }
 
-  function revealNextWork(entryId) {
-    const entry = entryId ? (bundle.sessionExercises || []).find((row) => row.id === entryId) : null;
-    if (entry && model().supersetKey(entry)) return;
+  let listOpenTimer = null;
+
+  function clearListOpenTimer() {
+    if (!listOpenTimer) return;
+    clearTimeout(listOpenTimer);
+    listOpenTimer = null;
+  }
+
+  function scrollNextSetIntoView(entryId) {
     const sets = entryId ? model().setsFor(bundle, entryId) : [];
-    const next = sets.find((row) => !row.is_done);
-    const node = next
-      ? (document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`)?.closest('.wo-focus-set, .wo-set')
+    const next = currentOpenSet(sets);
+    const card = next
+      ? (document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`)?.closest('.wo-focus-set')
         || document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`))
-      : document.querySelector('.wo-focus-nav');
-    if (!node) return;
-    const floor = window.innerHeight - 12;
-    const box = node.getBoundingClientRect();
-    if (box.bottom > floor) window.scrollBy(0, box.bottom - floor + 8);
-    else if (box.top < 72) window.scrollBy(0, box.top - 80);
+      : null;
+    if (!card) return;
+    const stick = document.querySelector('.wo-focus-stick');
+    const top = Math.round((stick?.getBoundingClientRect().bottom || 0) + 8);
+    const restBox = document.getElementById('workout-rest');
+    const restTop = restBox && !restBox.classList.contains('is-hidden')
+      ? restBox.getBoundingClientRect().top
+      : window.innerHeight;
+    const box = card.getBoundingClientRect();
+    let delta = box.top - top;
+    if (box.bottom - delta > restTop - 8) delta = box.bottom - (restTop - 8);
+    if (Math.abs(delta) < 2) return;
+    try { window.scrollBy({ top: delta, behavior: 'smooth' }); } catch (error) { window.scrollBy(0, delta); }
+  }
+
+  function scheduleExerciseListOpen(entryId) {
+    clearListOpenTimer();
+    listOpenTimer = setTimeout(() => {
+      listOpenTimer = null;
+      const session = active();
+      if (!session || focusId !== entryId) return;
+      if (!model().entryIsComplete(bundle, entryId)) return;
+      if (listOpen || exitOpen || restPrefOpen) return;
+      listOpen = true;
+      persist();
+      paint();
+    }, 350);
   }
 
   function requestFinishWorkout() {
@@ -2731,7 +2758,8 @@
     if (model().finisherForDate(bundle, today())) tools.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
     tools.append(actionButton('button secondary wo-go', restPrefLabel(), 'open-rest-pref'));
     tools.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
-    tools.append(actionButton('button secondary wo-go', t('finishWorkout'), 'end-workout'));
+    const workoutDone = model().sessionExerciseProgress(bundle, session.id).remaining === 0;
+    tools.append(actionButton(`${workoutDone ? 'button primary wo-list-finish' : 'button secondary'} wo-go`, t('finishWorkout'), 'end-workout'));
     if (pendingFinish) tools.append(finishConfirm());
     sheet.append(tools);
     back.append(sheet);
@@ -2885,8 +2913,8 @@
     return wrap;
   }
 
-  function focusSetRow(set, entry, exercise, index, last, isPr) {
-    const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
+  function focusSetRow(set, entry, exercise, index, last, isPr, isNext) {
+    const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}${isNext ? ' is-next' : ''}`);
     const prior = model().priorSetAt(last, index);
     const type = model().trackingTypeOf(exercise);
     const unit = lang === 'en' ? 'lb' : 'kg';
@@ -3164,7 +3192,8 @@
       exercise,
       index,
       last,
-      prs.has(set.id) || beatsLastSession(set, last)
+      prs.has(set.id) || beatsLastSession(set, last),
+      Boolean(openSet && set.id === openSet.id)
     )));
     root.append(actionButton('button secondary wo-go', model().isCardioType(model().trackingTypeOf(exercise)) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const currentDone = model().entryIsComplete(bundle, entry.id);
@@ -4186,6 +4215,8 @@
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
+    const listSheet = document.querySelector('.wo-list-sheet');
+    if (listSheet && document.querySelector('.wo-list-finish')) listSheet.scrollTop = listSheet.scrollHeight;
     syncFocusChrome();
     ensureTicks();
     syncWakeLock();
@@ -4551,6 +4582,7 @@
     const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
+    const wasComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
     if (soundOn()) primeAudio();
     dismissRestFlash();
     if (done) playSetCheckBeep();
@@ -4583,8 +4615,10 @@
       ops.push(upsertOp('workout_sessions', { ...session, did_cardio: true, updated_at: nowIso() }));
     }
     mutate(ops);
-    const isSuperset = Boolean(entry && model().supersetKey(entry));
-    if (done && entry && !isSuperset) revealNextWork(entry.id);
+    const nowComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
+    if (done && entry && !nowComplete) scrollNextSetIntoView(entry.id);
+    if (done && entry && !wasComplete && nowComplete) scheduleExerciseListOpen(entry.id);
+    if (!done) clearListOpenTimer();
     if (!done && rest && entry) {
       const stillOpen = model().setsFor(bundle, entry.id).some((row) => !row.is_done);
       if (stillOpen && rest.label) {

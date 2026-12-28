@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261228b">
-  <script src="../workout-model.js?v=20261228b"></script>
-  <script src="../workout.js?v=20261228b"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261228c">
+  <script src="../workout-model.js?v=20261228c"></script>
+  <script src="../workout.js?v=20261228c"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -156,6 +156,19 @@
       click('[data-act="warmup-done"]');
       assert(!viewText().includes('Exercise Warmup'), 'Did It dismisses the warmup card');
 
+      paint({ doneFirst: false });
+      click('[data-act="warmup-done"]');
+      window.scrollTo(0, 0);
+      click('[data-act="set-done"][data-id="p1"]');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated Barbell Overhead Press', 'checking a non-last straight set stays on the current exercise');
+      assert(!document.querySelector('.wo-list-sheet'), 'checking a non-last straight set does not open the Exercise List');
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const nextPress = document.querySelector('[data-act="set-done"][data-id="p2"]')?.closest('.wo-focus-set');
+      const stickPress = document.querySelector('.wo-focus-stick');
+      assert(nextPress?.classList.contains('is-next'), 'the next unchecked straight set is marked as next');
+      assert(nextPress && stickPress && nextPress.getBoundingClientRect().top >= stickPress.getBoundingClientRect().bottom - 2, 'checking a non-last straight set scrolls the next set below the sticky stack');
+      assert(document.activeElement?.dataset?.field !== 'reps', 'checking a non-last set does not force-focus the reps input');
+
       click('[data-act="focus-next"]');
       assert(viewText().includes('Exercise 2/4'), 'next moves to the second exercise');
       assert(viewText().includes('Seated cable row'), 'second exercise is now focused');
@@ -225,9 +238,17 @@
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated Barbell Overhead Press', 'finishing a non-superset exercise stays on that exercise');
       assert(!viewText().includes('complete. Up next:'), 'finishing a non-superset exercise does not show an auto-advance notice');
       assert(!(scrollBeforeComplete > 0 && window.scrollY === 0), 'finishing a non-superset exercise does not jump to the top');
+      assert(!document.querySelector('.wo-list-sheet'), 'finishing a straight set waits before opening the Exercise List');
       await new Promise((resolve) => setTimeout(resolve, 900));
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated Barbell Overhead Press', 'finishing a non-superset exercise does not auto-advance');
+      assert(document.querySelector('.wo-list-sheet'), 'finishing the last set of a straight set opens the Exercise List');
       assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Next: Seated cable row'), 'finished straight set shows the sticky Next bar');
+      click('[data-act="close-list"]');
+      click('[data-act="set-done"][data-id="p2"]');
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      assert(!document.querySelector('.wo-list-sheet'), 'unchecking a set does not open the Exercise List');
+      click('[data-act="set-done"][data-id="p2"]');
+      await new Promise((resolve) => setTimeout(resolve, 900));
       click('[data-act="open-list"]');
       assert(!viewText().includes('Done (1/4)'), 'done section no longer reorders the list');
       assert(!document.querySelector('.wo-list-kicker.is-done'), 'list stays in workout order after a finish');
@@ -381,13 +402,19 @@
       assert(targetSlot.compareDocumentPosition(firstSetRow) & Node.DOCUMENT_POSITION_FOLLOWING, 'next set target stays above the set rows');
       const heroBeforeA = document.querySelector('.wo-focus-hero img');
       window.scrollTo(0, 80);
-      const scrollBeforeA = window.scrollY;
       click('[data-act="set-done"][data-id="f1"]');
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated cable row', 'checking Exercise 1 stays on Exercise 1');
       assert(viewText().includes('Exercise 2/4'), 'Exercise 1 check stays on the first exercise of the pair');
       assert(!document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'checking Exercise 1 starts rest');
       assert(!viewText().includes('complete. Up next:'), 'checking Exercise 1 does not schedule auto-advance');
-      assert(window.scrollY === scrollBeforeA, 'checking Exercise 1 does not change scroll');
+      assert(!document.querySelector('.wo-list-sheet'), 'checking a non-last superset set does not open the Exercise List');
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const nextFly = document.querySelector('[data-act="set-done"][data-id="f2"]')?.closest('.wo-focus-set');
+      const stickA = document.querySelector('.wo-focus-stick');
+      assert(nextFly?.classList.contains('is-next'), 'the next unchecked superset set is marked as next');
+      assert(nextFly && stickA && nextFly.getBoundingClientRect().top >= stickA.getBoundingClientRect().bottom - 2, 'checking a non-last superset set scrolls the next set below the sticky stack');
+      assert(document.activeElement?.dataset?.field !== 'reps', 'checking a set does not force-focus the reps input');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated cable row', 'checking Exercise 1 still stays on Exercise 1 after the scroll');
       assert(document.querySelector('.wo-focus-hero img') === heroBeforeA, 'checking Exercise 1 reuses the same hero image node');
       click('[data-act="focus-jump"][data-id="e-chest"]');
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Chest Press', 'the user can still toggle to the superset partner');
@@ -396,12 +423,16 @@
       const rowHeightsBefore = [...document.querySelectorAll('.wo-focus-set')].map((row) => Math.round(row.getBoundingClientRect().height));
       const heroBeforeB = document.querySelector('.wo-focus-hero img');
       window.scrollTo(0, 80);
-      const scrollBeforeB = window.scrollY;
       click('[data-act="set-done"][data-id="c1"]');
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Chest Press', 'checking Exercise 2 stays on Exercise 2');
       assert(viewText().includes('Exercise 3/4'), 'Exercise 2 check stays on the second exercise of the pair');
       assert(!document.getElementById('workout-rest')?.classList.contains('is-hidden'), 'checking Exercise 2 starts rest');
-      assert(window.scrollY === scrollBeforeB, 'checking Exercise 2 does not jump the page');
+      assert(!document.querySelector('.wo-list-sheet'), 'checking a non-last partner set does not open the Exercise List');
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const nextChest = document.querySelector('[data-act="set-done"][data-id="c2"]')?.closest('.wo-focus-set');
+      const stickB = document.querySelector('.wo-focus-stick');
+      assert(nextChest?.classList.contains('is-next'), 'the next unchecked partner set is marked as next');
+      assert(nextChest && stickB && nextChest.getBoundingClientRect().top >= stickB.getBoundingClientRect().bottom - 2, 'checking a non-last partner set scrolls the next set below the sticky stack');
       assert(document.querySelector('.wo-focus-hero img') === heroBeforeB, 'checking a set reuses the same hero image node');
       const rowHeightsAfter = [...document.querySelectorAll('.wo-focus-set')].map((row) => Math.round(row.getBoundingClientRect().height));
       assert(rowHeightsBefore.length === rowHeightsAfter.length, 'set row count stays the same after a check');
@@ -414,9 +445,11 @@
       click('[data-act="set-done"][data-id="c2"]');
       assert(viewText().includes('Chest Press'), 'finishing Exercise 2 stays on Exercise 2 while the partner still has open sets');
       assert(viewText().includes('Exercise Complete'), 'finishing Exercise 2 shows the completion state');
+      assert(!document.querySelector('.wo-list-sheet'), 'the Exercise List waits for the short confirmation beat');
       await new Promise((resolve) => setTimeout(resolve, 900));
       assert(viewText().includes('Chest Press'), 'finishing Exercise 2 does not auto-advance away from the pair');
-      assert(window.scrollY === scrollBeforeB, 'finishing Exercise 2 keeps the same scroll position');
+      assert(document.querySelector('.wo-list-sheet'), 'finishing the last set of a superset half opens the Exercise List');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Chest Press', 'opening the Exercise List does not switch the active exercise');
 
       assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Go to Seated cable row'), 'finished superset partner offers Go to the open partner');
       click('[data-act="open-list"]');
@@ -445,6 +478,20 @@
       assert(!document.querySelector('.wo-list-kicker.is-done'), 'fully finished pair does not jump into a Done group');
       const pairOrder = [...document.querySelectorAll('.wo-list-row strong')].map((node) => node.textContent);
       assert(pairOrder.join('|') === 'Seated Barbell Overhead Press|Seated cable row|Chest Press|Triceps Press Machine', 'finished pair stays in workout order');
+
+      paint({
+        bundle: supersetBundle({ flyDone: [0, 1], chestDone: [0, 1] }),
+        focusId: 'e-tri',
+        warmupHidden: { 'e-press': true, 'e-fly': true, 'e-chest': true, 'e-tri': true }
+      });
+      click('[data-act="set-done"][data-id="t1"]');
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert(document.querySelector('.wo-list-sheet'), 'finishing the final remaining exercise opens the Exercise List');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Triceps Press Machine', 'finishing the final exercise does not switch away behind the list');
+      const finishBtn = document.querySelector('.wo-list-tools [data-act="end-workout"]');
+      assert(finishBtn?.classList.contains('primary'), 'completed workout shows a primary Finish workout button in the Exercise List');
+      assert(finishBtn?.textContent.includes('Finish Workout'), 'Exercise List Finish workout label is clear');
+      assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Finish workout'), 'sticky Finish workout bar stays available behind the list');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

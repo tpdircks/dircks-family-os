@@ -373,13 +373,13 @@
     if (isCardioType(type)) return 1;
     const count = num(planned);
     if (count != null && count >= 1) return Math.min(10, Math.round(count));
-    return 3;
+    return 4;
   }
 
   function defaultTargets(type) {
     if (isCardioType(type)) return { target_sets: 1, rep_min: 20, rep_max: 30, rest_seconds: 0, count_unit: 'minutes' };
-    if (type === 'timed_hold') return { target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' };
-    return { target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' };
+    if (type === 'timed_hold') return { target_sets: 4, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' };
+    return { target_sets: 4, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' };
   }
 
   function speedToKph(value, lang) {
@@ -3150,7 +3150,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261228c';
+  const IMAGE_VERSION = '20261228d';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise', 'freemotion-lat-pulldown', 'freemotion-high-row']);
 
   function photoSlug(exercise) {

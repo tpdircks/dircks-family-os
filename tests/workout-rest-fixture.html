@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Rest timer fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261228c">
+  <link rel="stylesheet" href="../styles.css?v=20261228d">
   <script>
     window.__alertPlays = 0;
     window.__alertSrc = '';
@@ -158,8 +158,8 @@
       pause() {}
     };
   </script>
-  <script src="../workout-model.js?v=20261228c"></script>
-  <script src="../workout.js?v=20261228c"></script>
+  <script src="../workout-model.js?v=20261228d"></script>
+  <script src="../workout.js?v=20261228d"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -382,7 +382,7 @@
       assert(flash?.textContent === 'Rest over, go!', 'rest over banner uses the gym call to action');
       assert(window.__alertPlays === 1, `zero completion plays the urgent alert once, got ${window.__alertPlays}`);
       assert(String(window.__alertSrc).includes('assets/workout-alert.wav'), 'rest alert plays the pre-rendered bip bip BOOP file');
-      assert(String(window.__alertSrc).includes('v=20261228c'), 'rest alert uses the current cache key');
+      assert(String(window.__alertSrc).includes('v=20261228d'), 'rest alert uses the current cache key');
       assert(window.__audioSessionAtChime === 'ambient', 'completion alert keeps the audio session ambient so music continues');
       assert(window.__vibrations.length === 1, 'zero completion vibrates once where the platform supports it');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');

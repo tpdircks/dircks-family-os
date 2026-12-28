@@ -935,7 +935,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261228c`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261228d`;
   }
 
   function ensureAlertAudio() {
@@ -3361,7 +3361,9 @@
 
   function seedExtraSets(exercise) {
     const last = model().lastWorkingSets(bundle, exercise.id)[0] || null;
-    return [model().extraDraftFromLast(exercise, last, lang)];
+    const type = model().trackingTypeOf(exercise);
+    const count = model().defaultSetCount(type, model().defaultTargets(type).target_sets);
+    return Array.from({ length: count }, () => model().extraDraftFromLast(exercise, last, lang));
   }
 
   function pickExtraExercise(exerciseId) {

@@ -602,7 +602,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261228c$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261228d$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -612,7 +612,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228c$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228d$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228c$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228d$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -662,7 +662,7 @@ test('approved EOS heroes load for the six new gym photos', () => {
   for (const [slug, expected] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'other' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228c$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228d$`));
     assert.equal(visual.alt, expected.alt);
     if (expected.steps == null) assert.equal(visual.steps, null, slug);
     else assert.equal(visual.steps.length, expected.steps, slug);
@@ -682,7 +682,7 @@ test('FreeMotion Genesis DS heroes load for the two new gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'upper_back' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228c$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228d$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps, null, slug);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -847,7 +847,7 @@ test('bodyweight dip is the first swap for assisted dip and shows the gym photo'
   assert.equal(dip[0].slug, 'assisted-dip');
   const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
   assert.equal(visual.kind, 'photo');
-  assert.match(visual.primary, /dip\/eos\.webp\?v=20261228c$/);
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261228d$/);
   assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
   assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
@@ -1334,14 +1334,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228c$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228d$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261228c$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261228d$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
@@ -1386,6 +1386,39 @@ test('focused session helpers group supersets and total live volume', () => {
   assert.equal(model.copyHasDash(model.formatFocusTarget({ target_sets: 4, rep_min: 10, rep_max: 12 }, null, 'en')), false);
 });
 
+test('newly added exercises default to 4 working sets', () => {
+  const bundle = model.prepareBundle({
+    exercises: [
+      { id: 'bench', slug: 'barbell-bench-press', name_en: 'Bench', name_pt: 'Supino', muscle_group: 'chest', equipment: 'barbell' },
+      { id: 'row', slug: 'barbell-row', name_en: 'Row', name_pt: 'Remada', muscle_group: 'upper_back', equipment: 'barbell' }
+    ],
+    routines: [{ id: 'push', kind: 'custom', name_en: 'Push', name_pt: 'Push' }],
+    routineItems: [
+      { id: 'ri-saved', routine_id: 'push', exercise_id: 'bench', sort_order: 0, target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' },
+      { id: 'ri-new', routine_id: 'push', exercise_id: 'row', sort_order: 1, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' }
+    ]
+  });
+  const built = model.buildSessionFromRoutine({
+    bundle,
+    routine: bundle.routines[0],
+    now: new Date('2026-12-19T16:00:00Z'),
+    idFactory: ids(),
+    lang: 'en',
+    performedOn: '2026-12-19'
+  });
+  const next = model.prepareBundle({
+    ...bundle,
+    sessions: [built.session],
+    sessionExercises: built.sessionExercises,
+    sets: built.sets
+  });
+  const saved = next.sessionExercises.find((row) => row.exercise_id === 'bench');
+  const added = next.sessionExercises.find((row) => row.exercise_id === 'row');
+  assert.equal(model.setsFor(next, saved.id).length, 3);
+  assert.equal(model.setsFor(next, added.id).length, 4);
+  assert.equal(bundle.routineItems.find((row) => row.id === 'ri-saved').target_sets, 3);
+});
+
 test('tracking types match the catalog and fall back from slug heuristics', () => {
   assert.equal(model.trackingTypeOf({ slug: 'incline-walk', muscle_group: 'cardio' }), 'cardio_incline');
   assert.equal(model.trackingTypeOf({ slug: 'stair-climber', muscle_group: 'cardio' }), 'cardio_stairs');
@@ -1397,6 +1430,13 @@ test('tracking types match the catalog and fall back from slug heuristics', () =
   assert.equal(model.trackingTypeOf({ slug: 'incline-walk', tracking_type: 'weighted_reps' }), 'cardio_incline');
   assert.equal(model.inferTrackingType({ name_en: 'Hotel treadmill', muscle_group: 'cardio' }), 'cardio_incline');
   assert.equal(model.defaultSetCount('cardio_incline', 3), 1);
+  assert.equal(model.defaultSetCount('weighted_reps'), 4);
+  assert.equal(model.defaultSetCount('bodyweight_reps', null), 4);
+  assert.equal(model.defaultSetCount('timed_hold', 0), 4);
+  assert.equal(model.defaultSetCount('weighted_reps', 3), 3);
+  assert.equal(model.defaultTargets('weighted_reps').target_sets, 4);
+  assert.equal(model.defaultTargets('timed_hold').target_sets, 4);
+  assert.equal(model.defaultTargets('cardio_incline').target_sets, 1);
   assert.equal(model.countUnitForTracking('timed_hold'), 'seconds');
   assert.equal(model.countUnitForTracking('cardio_stairs'), 'minutes');
 });

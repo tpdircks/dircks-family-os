@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Extra work fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261228c">
-  <script src="../workout-model.js?v=20261228c"></script>
-  <script src="../workout.js?v=20261228c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261228d">
+  <script src="../workout-model.js?v=20261228d"></script>
+  <script src="../workout.js?v=20261228d"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -125,6 +125,7 @@
 
       click('[data-act="extra-pick"][data-id="pull"]');
       assert(document.querySelector('input[data-field="extra-reps"]'), 'pull-up logs reps');
+      assert(document.querySelectorAll('input[data-field="extra-reps"]').length === 4, 'new extra strength work defaults to 4 sets');
       assert(viewText().includes('+ Add set'), 'strength extra work can add a set');
       fill('input[data-field="extra-reps"][data-index="0"]', '8');
       click('[data-act="save-extra"]');

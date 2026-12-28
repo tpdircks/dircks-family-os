@@ -3150,7 +3150,7 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261228a';
+  const IMAGE_VERSION = '20261228b';
   const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise', 'freemotion-lat-pulldown', 'freemotion-high-row']);
 
   function photoSlug(exercise) {
@@ -3383,6 +3383,171 @@
     return { total: entries.length, completed, remaining: Math.max(0, entries.length - completed) };
   }
 
+  function entryDisplayName(bundle, entry, lang) {
+    const exercise = exerciseMap(bundle).get(entry?.exercise_id);
+    return exercise ? nameOf(exercise, lang) : '';
+  }
+
+  function entrySetCursor(bundle, entryId) {
+    const sets = setsFor(bundle, entryId);
+    const working = sets.filter((row) => !flag(row.is_warmup));
+    const pool = working.length ? working : sets;
+    const done = pool.filter((row) => flag(row.is_done)).length;
+    const openIndex = pool.findIndex((row) => !flag(row.is_done));
+    return {
+      done,
+      total: pool.length,
+      current: openIndex >= 0 ? openIndex + 1 : Math.max(pool.length, 1),
+      complete: pool.length > 0 && openIndex < 0
+    };
+  }
+
+  function supersetMembers(entries, entry) {
+    const key = supersetKey(entry);
+    if (!key) return [];
+    return sessionExerciseGroups(entries).find((group) => group.key === key)?.entries || [];
+  }
+
+  function openSupersetPartner(bundle, entries, entry) {
+    const group = supersetMembers(entries, entry);
+    if (group.length < 2) return null;
+    return group.find((row) => row.id !== entry.id && !entryIsComplete(bundle, row.id)) || null;
+  }
+
+  function focusContext(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || entries[0] || null;
+    if (!entry) return null;
+    const cursor = entrySetCursor(bundle, entry.id);
+    const group = supersetMembers(entries, entry);
+    const place = group.findIndex((row) => row.id === entry.id) + 1;
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    const setLine = locale === 'pt'
+      ? `Série ${cursor.current} de ${cursor.total}`
+      : `Set ${cursor.current} of ${cursor.total}`;
+    return {
+      name: entryDisplayName(bundle, entry, locale),
+      setLine,
+      supersetLine: group.length > 1 ? `${locale === 'pt' ? 'Supersérie' : 'Superset'} ${place}/${group.length}` : '',
+      upNext: next ? entryDisplayName(bundle, next, locale) : (locale === 'pt' ? 'Último exercício' : 'Last exercise'),
+      last: !next,
+      complete: cursor.complete
+    };
+  }
+
+  function stickyNextAction(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || null;
+    if (!entry || !entryIsComplete(bundle, entry.id)) return null;
+    const progress = sessionExerciseProgress(bundle, session.id);
+    if (progress.remaining === 0) {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null
+      };
+    }
+    const partner = openSupersetPartner(bundle, entries, entry);
+    if (partner) {
+      const name = entryDisplayName(bundle, partner, locale);
+      return {
+        kind: 'partner',
+        label: locale === 'pt' ? `Ir para ${name}` : `Go to ${name}`,
+        targetId: partner.id,
+        name
+      };
+    }
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    if (!next) {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null
+      };
+    }
+    const name = entryDisplayName(bundle, next, locale);
+    return {
+      kind: 'next',
+      label: locale === 'pt' ? `Próximo: ${name}` : `Next: ${name}`,
+      targetId: next.id,
+      name
+    };
+  }
+
+  function restNextCue(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || entries[0] || null;
+    if (!session || !entry) {
+      return { kind: 'done', label: locale === 'pt' ? 'Todas as séries concluídas' : 'All sets complete' };
+    }
+    const cursor = entrySetCursor(bundle, entry.id);
+    if (!cursor.complete) {
+      const setLine = locale === 'pt'
+        ? `Série ${cursor.current} de ${cursor.total}`
+        : `Set ${cursor.current} of ${cursor.total}`;
+      return {
+        kind: 'set',
+        label: locale === 'pt' ? `Próxima: ${setLine}` : `Next: ${setLine}`
+      };
+    }
+    const partner = openSupersetPartner(bundle, entries, entry);
+    if (partner) {
+      const name = entryDisplayName(bundle, partner, locale);
+      return {
+        kind: 'partner',
+        label: locale === 'pt' ? `Próxima: ${name} (Supersérie)` : `Next: ${name} (Superset)`,
+        targetId: partner.id,
+        name
+      };
+    }
+    if (sessionExerciseProgress(bundle, session.id).remaining === 0) {
+      return { kind: 'done', label: locale === 'pt' ? 'Todas as séries concluídas' : 'All sets complete' };
+    }
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    const name = next ? entryDisplayName(bundle, next, locale) : '';
+    return {
+      kind: 'exercise',
+      label: locale === 'pt' ? `Próxima: ${name}` : `Next: ${name}`,
+      targetId: next?.id || null,
+      name
+    };
+  }
+
+  function restEndAction(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || null;
+    if (!entry || !entryIsComplete(bundle, entry.id)) {
+      return {
+        kind: 'same',
+        label: locale === 'pt' ? 'Próxima série' : 'Next set',
+        targetId: entry?.id || null,
+        landAtTop: false,
+        focusSet: true
+      };
+    }
+    const next = stickyNextAction(bundle, session, entry.id, locale);
+    if (!next || next.kind === 'finish') {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null,
+        landAtTop: false,
+        focusSet: false
+      };
+    }
+    return {
+      kind: next.kind,
+      label: locale === 'pt' ? `Próximo: ${next.name}` : `Next: ${next.name}`,
+      targetId: next.targetId,
+      landAtTop: true,
+      focusSet: false
+    };
+  }
+
   function muscleBadge(muscle) {
     const key = String(muscle || '');
     if (key === 'upper_back' || key === 'lower_back') return { view: 'back', region: 'back', muscle: key };
@@ -3610,6 +3775,11 @@
     entryIsComplete,
     nextUncompletedEntry,
     sessionExerciseProgress,
+    entrySetCursor,
+    focusContext,
+    stickyNextAction,
+    restNextCue,
+    restEndAction,
     muscleBadge,
     isWarmupExercise,
     warmupSteps,

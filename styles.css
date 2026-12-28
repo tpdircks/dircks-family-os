@@ -883,7 +883,7 @@ html[data-theme="light"] .wo-rpe { background: #F4F7F5; border-color: rgba(18, 2
 #workout-rest-skip { background: #fff; color: var(--forest); min-width: 56px; }
 #workout-rest-dismiss { background: transparent; border: 1px solid #ffffff55; min-width: 56px; }
 #workout-rest-mute { min-height: 44px; min-width: 44px; padding: 0 8px; background: transparent; border: 1px solid #ffffff55; }
-#workout-rest-label { display: block; color: #d7e4d6; font-size: .64rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38vw; }
+#workout-rest-label { display: block; color: #d7e4d6; font-size: .64rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
 .wo-rest.is-done #workout-rest-label { max-width: 52vw; white-space: normal; text-transform: none; letter-spacing: 0; font-size: .78rem; line-height: 1.2; color: #F5F7FA; }
 .wo-rest.is-done { border-color: rgba(34, 197, 94, 0.7); box-shadow: 0 12px 32px rgba(34, 197, 94, 0.22); }
 .wo-rest-flash { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; border: 0; background: #10B981; color: #04140E; font: inherit; font-size: clamp(2.4rem, 11vw, 4.6rem); font-weight: 850; letter-spacing: -.04em; line-height: 1.05; text-align: center; cursor: pointer; }
@@ -1133,7 +1133,7 @@ html.wo-focus-session #workout-livebar { display: none; }
 html.wo-focus-session .dashboard { padding: calc(10px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom)); }
 html.wo-focus-session [data-tab-panel="workouts"] { padding-bottom: 12px; }
 html.wo-focus-session .wo-rest { bottom: calc(10px + env(safe-area-inset-bottom)); }
-html.wo-focus-session body.wo-resting [data-tab-panel="workouts"] { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+html.wo-focus-session body.wo-resting [data-tab-panel="workouts"] { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
 .wo-focus { display: flex; flex-direction: column; gap: 12px; max-width: 100%; min-width: 0; }
 .wo-focus-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; max-width: 100%; }
 .wo-focus-top-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-width: 0; }
@@ -1290,7 +1290,31 @@ html[data-theme="light"] .wo-list-card { background: var(--surface-muted); }
 .wo-sheet-head h2 { margin: 0; font-size: 1.2rem; line-height: 1.2; min-width: 0; }
 .wo-list-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 0 8px; }
 .wo-list-head h2 { margin: 0; font-size: 1.35rem; }
-.wo-focus-top { position: sticky; top: 0; z-index: 8; padding: 4px 0 6px; background: var(--paper); flex-wrap: nowrap; white-space: nowrap; }
+.wo-focus-stick { position: sticky; top: 0; z-index: 8; padding: 0 0 6px; background: var(--paper); }
+.wo-focus-top { position: relative; top: auto; z-index: 1; padding: 4px 0 6px; background: var(--paper); flex-wrap: nowrap; white-space: nowrap; }
+.wo-focus-strip { display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wo-focus-strip::-webkit-scrollbar { display: none; }
+.wo-focus-ss { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 4px 6px 4px 4px; border: 1px dashed rgba(245, 197, 24, 0.7); border-radius: 16px; }
+.wo-focus-ss-tag { flex: 0 0 auto; color: #F5C518; font-size: .62rem; font-weight: 850; letter-spacing: .04em; }
+.wo-focus-thumb { appearance: none; position: relative; flex: 0 0 auto; width: 52px; height: 52px; padding: 0; border: 2px solid transparent; border-radius: 14px; overflow: hidden; background: #1b2430; color: #F5F7FA; }
+.wo-focus-thumb .wo-thumb, .wo-focus-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wo-focus-thumb.is-current { border-color: #22C55E; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.28); }
+.wo-focus-thumb.is-done { opacity: .88; }
+.wo-focus-thumb-num { position: absolute; left: 4px; top: 3px; min-width: 16px; padding: 0 4px; border-radius: 999px; background: rgba(11, 14, 17, 0.78); color: #F5F7FA; font-size: .62rem; font-weight: 800; line-height: 16px; text-align: center; }
+.wo-focus-thumb-check { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #16A34A; color: #fff; font-size: .62rem; font-weight: 800; }
+.wo-focus-thumb-fallback { display: grid; place-items: center; width: 100%; height: 100%; font-weight: 800; }
+.wo-focus-context { display: none; align-items: baseline; gap: 8px; min-width: 0; padding: 2px 2px 4px; }
+.wo-focus-stick.is-context .wo-focus-context { display: flex; }
+.wo-focus-context-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; font-weight: 800; }
+.wo-focus-context-meta, .wo-focus-context-next { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font-size: .72rem; font-weight: 700; }
+.wo-focus-context-next { color: #F5C518; }
+.wo-sticky-next { position: fixed; z-index: 31; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+.wo-sticky-next-btn { width: 100%; min-height: 52px; }
+body.wo-resting .wo-sticky-next { bottom: calc(78px + env(safe-area-inset-bottom)); }
+html.wo-focus-session body.wo-next-ready [data-tab-panel="workouts"] { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+html.wo-focus-session body.wo-resting.wo-next-ready [data-tab-panel="workouts"] { padding-bottom: calc(220px + env(safe-area-inset-bottom)); }
+html.wo-focus-session body.wo-next-ready .wo-focus,
+html.wo-focus-session body.wo-resting .wo-focus { padding-bottom: 12px; }
 .wo-focus-top .wo-back { color: #F5F7FA; flex: 0 0 auto; padding-right: 4px; white-space: nowrap; }
 html[data-theme="light"] .wo-focus-top .wo-back { color: var(--ink); }
 .wo-video-player .wo-back { margin: 0 0 8px; }

@@ -218,6 +218,12 @@
     time: { en: 'Time', pt: 'Tempo' },
     exerciseList: { en: 'Exercise List', pt: 'Lista de exercícios' },
     currentExercise: { en: 'Current Exercise', pt: 'Exercício atual' },
+    currentBadge: { en: 'Current', pt: 'Atual' },
+    upNextNamed: { en: 'Up next: {name}', pt: 'A seguir: {name}' },
+    lastExercise: { en: 'Last exercise', pt: 'Último exercício' },
+    goToNamed: { en: 'Go to {name}', pt: 'Ir para {name}' },
+    finishWorkoutShort: { en: 'Finish workout', pt: 'Encerrar treino' },
+    allSetsComplete: { en: 'All sets complete', pt: 'Todas as séries concluídas' },
     nextExercises: { en: 'Next Exercises', pt: 'Próximos exercícios' },
     earlierExercises: { en: 'Earlier', pt: 'Anteriores' },
     remainingExercises: { en: 'Remaining', pt: 'Restantes' },
@@ -929,7 +935,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261228a`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261228b`;
   }
 
   function ensureAlertAudio() {
@@ -1346,7 +1352,7 @@
     const minus = $('workout-rest-minus');
     const plus = $('workout-rest-plus');
     const mute = $('workout-rest-mute');
-    if (skip) skip.textContent = done ? t('nextSet') : t('skip');
+    if (skip) skip.textContent = done ? restEndButtonLabel() : t('skip');
     if (dismiss) {
       dismiss.textContent = t('dismiss');
       dismiss.classList.toggle('is-hidden', !done);
@@ -1410,7 +1416,7 @@
       syncRestFlash();
     } else {
       if (clock) clock.textContent = model().formatRest(remain);
-      if (label) label.textContent = rest.label ? `${t('rest')} · ${rest.label}` : t('rest');
+      if (label) label.textContent = restRunningLabel();
       paintRing(remain);
       box.classList.remove('is-done');
       syncRestChrome(false);
@@ -1595,22 +1601,21 @@
     return document.activeElement === next;
   }
 
-  function goToNextOpenSet() {
+  function restRunningLabel() {
     const session = active();
-    if (!session) return;
-    const entries = sessionEntries(session);
-    let entry = currentFocus(session);
-    let nextSet = entry ? model().setsFor(bundle, entry.id).find((row) => !row.is_done) : null;
-    if (!nextSet) {
-      const nextEntry = model().nextUncompletedEntry(bundle, entries, entry?.id);
-      if (nextEntry) {
-        focusId = nextEntry.id;
-        persist();
-        paint();
-        entry = nextEntry;
-        nextSet = model().setsFor(bundle, entry.id).find((row) => !row.is_done);
-      }
-    }
+    const entry = session ? currentFocus(session) : null;
+    const cue = session ? model().restNextCue(bundle, session, entry?.id, lang) : null;
+    return cue?.label || t('rest');
+  }
+
+  function restEndButtonLabel() {
+    const session = active();
+    const entry = session ? currentFocus(session) : null;
+    const action = session ? model().restEndAction(bundle, session, entry?.id, lang) : null;
+    return action?.label || t('nextSet');
+  }
+
+  function focusOpenSet(nextSet) {
     const target = nextSet
       ? (document.querySelector(`[data-field="reps"][data-id="${nextSet.id}"]`)
         || document.querySelector(`[data-field="seconds"][data-id="${nextSet.id}"]`)
@@ -1621,6 +1626,29 @@
     try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (error) { target.scrollIntoView(); }
     if (target.matches?.('input')) {
       try { target.focus({ preventScroll: true }); } catch (error) { target.focus(); }
+    }
+  }
+
+  function goToNextOpenSet() {
+    const session = active();
+    if (!session) return;
+    const entry = currentFocus(session);
+    const action = model().restEndAction(bundle, session, entry?.id, lang);
+    if (!action || action.kind === 'same') {
+      const nextSet = entry ? model().setsFor(bundle, entry.id).find((row) => !row.is_done) : null;
+      focusOpenSet(nextSet);
+      return;
+    }
+    if (action.kind === 'finish') {
+      requestFinishWorkout();
+      return;
+    }
+    if (action.targetId) {
+      clearAdvance();
+      focusId = action.targetId;
+      persist();
+      paint();
+      window.scrollTo(0, 0);
     }
   }
 
@@ -2664,22 +2692,20 @@
     copy.append(title);
     copy.append(el('span', '', listTarget(session, entry)));
     const badges = el('div', 'wo-list-badges');
-    if (done) badges.append(el('span', 'wo-list-badge is-done', t('completedExercises')));
-    if (current) badges.append(el('span', 'wo-list-badge is-current', t('currentExercise')));
-    if (entry.id === upNextId) badges.append(el('span', 'wo-list-badge is-up-next', t('upNext')));
+    if (current) badges.append(el('span', 'wo-list-badge is-current', t('currentBadge')));
+    if (!current && done) badges.append(el('span', 'wo-list-badge is-done', t('completedExercises')));
+    if (!current && entry.id === upNextId) badges.append(el('span', 'wo-list-badge is-up-next', t('upNext')));
     if (badges.childElementCount) copy.append(badges);
-    const mark = done ? el('span', 'wo-list-check', '✓') : muscleBadgeNode(exercise?.muscle_group);
+    const mark = done ? el('span', `wo-list-check${current ? ' is-current' : ''}`, '✓') : muscleBadgeNode(exercise?.muscle_group);
     if (done) mark.setAttribute('aria-hidden', 'true');
     button.append(copy, mark);
     return button;
   }
 
   function listUpNextId(session, entries, current) {
-    if (current && !model().entryIsComplete(bundle, current.id)) {
-      const after = model().nextUncompletedEntry(bundle, entries, current.id);
-      return after?.id || current.id;
-    }
-    return model().nextUncompletedEntry(bundle, entries, current?.id)?.id || null;
+    const next = model().nextUncompletedEntry(bundle, entries, current?.id);
+    if (next && next.id !== current?.id) return next.id;
+    return null;
   }
 
   function paintExerciseList(session) {
@@ -2697,24 +2723,8 @@
     const entries = sessionEntries(session);
     const current = currentFocus(session);
     const upNextId = listUpNextId(session, entries, current);
-    const progress = model().sessionExerciseProgress(bundle, session.id);
-    const remaining = [];
-    const completed = [];
     for (const group of model().sessionExerciseGroups(entries)) {
-      if (group.entries.every((entry) => model().entryIsComplete(bundle, entry.id))) completed.push(group);
-      else remaining.push(group);
-    }
-    if (completed.length) {
-      const doneHead = el('p', 'wo-list-kicker is-done');
-      const check = el('span', 'wo-list-kicker-check', '✓');
-      check.setAttribute('aria-hidden', 'true');
-      doneHead.append(check, document.createTextNode(` ${t('doneExercises')} (${progress.completed}/${progress.total})`));
-      sheet.append(doneHead);
-      for (const group of completed) sheet.append(listGroupCard(session, group, current?.id, upNextId));
-    }
-    if (remaining.length) {
-      sheet.append(el('p', 'wo-list-kicker is-current', t('remainingExercises')));
-      for (const group of remaining) sheet.append(listGroupCard(session, group, current?.id, upNextId));
+      sheet.append(listGroupCard(session, group, current?.id, upNextId));
     }
     const tools = el('div', 'wo-list-tools');
     tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
@@ -2970,6 +2980,99 @@
     return card;
   }
 
+  function focusThumb(session, entry, index, currentId) {
+    const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
+    const done = model().entryIsComplete(bundle, entry.id);
+    const button = actionButton(`wo-focus-thumb${entry.id === currentId ? ' is-current' : ''}${done ? ' is-done' : ''}`, '', 'focus-jump', { id: entry.id });
+    button.setAttribute('aria-label', `${index + 1}. ${exercise ? model().nameOf(exercise, lang) : t('name')}`);
+    if (exercise) button.append(photoBlock(exercise, 'card'));
+    else button.append(el('span', 'wo-focus-thumb-fallback', String(index + 1)));
+    button.append(el('span', 'wo-focus-thumb-num', String(index + 1)));
+    if (done) {
+      const check = el('span', 'wo-focus-thumb-check', '✓');
+      check.setAttribute('aria-hidden', 'true');
+      button.append(check);
+    }
+    return button;
+  }
+
+  function paintFocusStrip(session, entries, currentId) {
+    const strip = el('div', 'wo-focus-strip');
+    strip.setAttribute('role', 'navigation');
+    strip.setAttribute('aria-label', t('exerciseList'));
+    const indexById = new Map(entries.map((entry, index) => [entry.id, index]));
+    for (const group of model().sessionExerciseGroups(entries)) {
+      if (group.entries.length > 1) {
+        const wrap = el('div', 'wo-focus-ss');
+        wrap.append(el('span', 'wo-focus-ss-tag', 'SS'));
+        for (const entry of group.entries) wrap.append(focusThumb(session, entry, indexById.get(entry.id), currentId));
+        strip.append(wrap);
+      } else {
+        const entry = group.entries[0];
+        strip.append(focusThumb(session, entry, indexById.get(entry.id), currentId));
+      }
+    }
+    return strip;
+  }
+
+  function paintFocusContext(session, entry) {
+    const cue = model().focusContext(bundle, session, entry?.id, lang);
+    const bar = el('div', 'wo-focus-context');
+    bar.hidden = true;
+    if (!cue) return bar;
+    const name = el('strong', 'wo-focus-context-name', cue.name);
+    const meta = el('span', 'wo-focus-context-meta', cue.supersetLine ? `${cue.setLine} · ${cue.supersetLine}` : cue.setLine);
+    const next = el('span', 'wo-focus-context-next', cue.last ? cue.upNext : fillCopy('upNextNamed', { name: cue.upNext }));
+    bar.append(name, meta, next);
+    return bar;
+  }
+
+  function paintStickyNext(session, entry) {
+    const action = model().stickyNextAction(bundle, session, entry?.id, lang);
+    document.body.classList.toggle('wo-next-ready', Boolean(action));
+    if (!action) return null;
+    const bar = el('div', 'wo-sticky-next');
+    const label = action.kind === 'finish' ? action.label : `${action.label} →`;
+    const button = action.kind === 'finish'
+      ? actionButton('button primary wo-sticky-next-btn', label, 'end-workout')
+      : actionButton('button primary wo-sticky-next-btn', label, 'sticky-next', { id: action.targetId });
+    bar.append(button);
+    return bar;
+  }
+
+  let focusChromeObserver = null;
+
+  function syncFocusChrome() {
+    const stick = document.querySelector('.wo-focus-stick');
+    const hero = document.querySelector('.wo-focus-hero');
+    const context = document.querySelector('.wo-focus-context');
+    const current = document.querySelector('.wo-focus-thumb.is-current');
+    if (current) {
+      try { current.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (error) { /* older phones skip this */ }
+    }
+    if (focusChromeObserver) {
+      focusChromeObserver.disconnect();
+      focusChromeObserver = null;
+    }
+    if (!stick || !hero || !context) {
+      document.body.classList.remove('wo-next-ready');
+      return;
+    }
+    const showContext = (visible) => {
+      context.hidden = visible;
+      stick.classList.toggle('is-context', !visible);
+    };
+    if (typeof IntersectionObserver === 'function') {
+      focusChromeObserver = new IntersectionObserver((entries) => {
+        const hit = entries[0];
+        showContext(Boolean(hit?.isIntersecting));
+      }, { root: null, threshold: 0.15, rootMargin: `-${Math.round(stick.getBoundingClientRect().height || 0)}px 0px 0px 0px` });
+      focusChromeObserver.observe(hero);
+    } else {
+      showContext(hero.getBoundingClientRect().bottom > (stick.getBoundingClientRect().bottom || 0));
+    }
+  }
+
   function paintFocus(session) {
     const root = el('div', 'wo-focus');
     const plates = paintPlates();
@@ -2980,6 +3083,7 @@
       focusId = entry.id;
       noteFocusVisit(entry);
     }
+    const stick = el('div', 'wo-focus-stick');
     const top = el('div', 'wo-focus-top');
     top.append(backButton(t('back'), 'focus-leave', null, t('backToToday')));
     const tools = el('div', 'wo-focus-top-tools');
@@ -2990,7 +3094,9 @@
     tools.append(restPill);
     tools.append(actionButton('wo-focus-pill', t('sessionTools'), 'open-exit'));
     top.append(tools);
-    root.append(top);
+    stick.append(top);
+    if (entry) stick.append(paintFocusStrip(session, entries, entry.id), paintFocusContext(session, entry));
+    root.append(stick);
     const stats = model().sessionLiveStats(bundle, session, new Date());
     const bar = el('div', `wo-focus-stats${session.paused_at ? ' is-paused' : ''}`);
     const time = actionButton('wo-focus-stat', '', 'focus-pause');
@@ -3011,6 +3117,7 @@
     bar.append(time, volume, reps);
     root.append(bar);
     if (!entry) {
+      document.body.classList.remove('wo-next-ready');
       root.append(el('p', 'small muted', t('emptySession')));
       root.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
       root.append(extraWorkButton());
@@ -3114,6 +3221,8 @@
       else if (next) tools.append(actionButton('button secondary wo-go', t('supersetNext'), 'link-session', { id: entry.id }));
       root.append(tools);
     }
+    const stickyNext = entry ? paintStickyNext(session, entry) : null;
+    if (stickyNext) root.append(stickyNext);
     if (listOpen) root.append(paintExerciseList(session));
     if (exitOpen) root.append(paintExitSheet(session));
     if (restPrefOpen) root.append(paintRestPrefSheet());
@@ -4077,6 +4186,7 @@
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
+    syncFocusChrome();
     ensureTicks();
     syncWakeLock();
     syncNavHistory();
@@ -4840,7 +4950,7 @@
       discardOldAndStart();
       return;
     }
-    if (act === 'focus-jump' || act === 'focus-up-next') {
+    if (act === 'focus-jump' || act === 'focus-up-next' || act === 'sticky-next') {
       clearAdvance();
       focusId = id;
       listOpen = false;

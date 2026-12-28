@@ -602,7 +602,7 @@ test('the Murray plan migration keeps logs and has photos for every new exercise
 
 test('corrected gym photos are the default, including the two lifts that now pass', () => {
   const smith = model.exerciseImage({ slug: 'smith-machine-squat', muscle_group: 'quads' });
-  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261228a$/);
+  assert.match(smith.primary, /smith-machine-squat\/eos\.webp\?v=20261228b$/);
   assert.equal(smith.steps.length, 2);
   const cases = {
     'back-extension': '45-degree back extension demonstration at the gym',
@@ -612,7 +612,7 @@ test('corrected gym photos are the default, including the two lifts that now pas
   };
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'glutes' });
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228b$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps.length, 2);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -636,7 +636,7 @@ test('new program and library heroes use the gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'chest' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228b$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
@@ -662,7 +662,7 @@ test('approved EOS heroes load for the six new gym photos', () => {
   for (const [slug, expected] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'other' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228b$`));
     assert.equal(visual.alt, expected.alt);
     if (expected.steps == null) assert.equal(visual.steps, null, slug);
     else assert.equal(visual.steps.length, expected.steps, slug);
@@ -682,7 +682,7 @@ test('FreeMotion Genesis DS heroes load for the two new gym photos', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'upper_back' });
     assert.equal(visual.kind, 'photo', slug);
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228b$`));
     assert.equal(visual.alt, alt);
     assert.equal(visual.steps, null, slug);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
@@ -847,7 +847,7 @@ test('bodyweight dip is the first swap for assisted dip and shows the gym photo'
   assert.equal(dip[0].slug, 'assisted-dip');
   const visual = model.exerciseImage({ slug: 'dip', name_en: 'Dip', muscle_group: 'chest' });
   assert.equal(visual.kind, 'photo');
-  assert.match(visual.primary, /dip\/eos\.webp\?v=20261228a$/);
+  assert.match(visual.primary, /dip\/eos\.webp\?v=20261228b$/);
   assert.equal(visual.alt, 'Bodyweight dip demonstration at the gym');
   assert.equal(existsSync(new URL('../assets/exercises/dip/eos.webp', import.meta.url)), true);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
@@ -1334,14 +1334,14 @@ test('matrix machine hero photos load from the exercise catalog', () => {
   for (const [slug, alt] of Object.entries(cases)) {
     const visual = model.exerciseImage({ slug, muscle_group: 'core' });
     assert.equal(visual.kind, 'photo');
-    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228a$`));
+    assert.match(visual.primary, new RegExp(`${slug}/eos\\.webp\\?v=20261228b$`));
     assert.equal(visual.alt, alt);
     const file = new URL(`../${visual.primary.split('?')[0]}`, import.meta.url);
     assert.equal(existsSync(file), true, slug);
     assert.equal(model.copyHasDash(alt), false);
   }
   const named = model.exerciseImage({ slug: null, name_en: 'Matrix Abdominal Crunch', muscle_group: 'core' });
-  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261228a$/);
+  assert.match(named.primary, /matrix-abdominal-crunch\/eos\.webp\?v=20261228b$/);
   const index = JSON.parse(readFileSync(new URL('../assets/exercises/index.json', import.meta.url), 'utf8'));
   assert.equal(index.includes('./assets/exercises/matrix-abdominal-crunch/eos.webp'), true);
   assert.equal(index.includes('./assets/exercises/matrix-rotary-torso/eos.webp'), true);
@@ -1468,6 +1468,88 @@ test('completed exercises and the next remaining lift follow checked sets', () =
   assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-curl')?.id, 'e-press');
   assert.equal(model.nextUncompletedEntry(bundle, entries, 'e-ext')?.id, 'e-press');
   assert.deepEqual(model.sessionExerciseProgress(bundle, 'live'), { total: 3, completed: 1, remaining: 2 });
+});
+
+function navBundle(state) {
+  const pressDone = state?.pressDone || [];
+  const flyDone = state?.flyDone || [];
+  const chestDone = state?.chestDone || [];
+  const triDone = state?.triDone || [];
+  return model.prepareBundle({
+    exercises: [
+      { id: 'press', slug: 'barbell-overhead-press', name_en: 'Seated Barbell Overhead Press', name_pt: 'Desenvolvimento', muscle_group: 'shoulders', equipment: 'barbell' },
+      { id: 'fly', slug: 'cable-fly', name_en: 'Cable Fly', name_pt: 'Crucifixo no cabo', muscle_group: 'chest', equipment: 'cable' },
+      { id: 'chest', slug: 'machine-chest-press', name_en: 'Machine Chest Press', name_pt: 'Supino na maquina', muscle_group: 'chest', equipment: 'machine' },
+      { id: 'tri', slug: 'triceps-pushdown', name_en: 'Triceps Pushdown', name_pt: 'Triceps na polia', muscle_group: 'triceps', equipment: 'cable' }
+    ],
+    sessions: [{ id: 'live', status: 'active', started_at: '2026-12-19T16:00:00Z', performed_on: '2026-12-19' }],
+    sessionExercises: [
+      { id: 'e-press', session_id: 'live', exercise_id: 'press', sort_order: 0 },
+      { id: 'e-fly', session_id: 'live', exercise_id: 'fly', sort_order: 1, superset_key: 'ss-chest' },
+      { id: 'e-chest', session_id: 'live', exercise_id: 'chest', sort_order: 2, superset_key: 'ss-chest' },
+      { id: 'e-tri', session_id: 'live', exercise_id: 'tri', sort_order: 3 }
+    ],
+    sets: [
+      { id: 'p1', session_exercise_id: 'e-press', set_index: 0, weight_kg: 40, reps: 8, is_done: pressDone.includes(0) },
+      { id: 'p2', session_exercise_id: 'e-press', set_index: 1, weight_kg: 40, reps: 8, is_done: pressDone.includes(1) },
+      { id: 'p3', session_exercise_id: 'e-press', set_index: 2, weight_kg: 40, reps: 8, is_done: pressDone.includes(2) },
+      { id: 'p4', session_exercise_id: 'e-press', set_index: 3, weight_kg: 40, reps: 8, is_done: pressDone.includes(3) },
+      { id: 'f1', session_exercise_id: 'e-fly', set_index: 0, weight_kg: 15, reps: 12, is_done: flyDone.includes(0) },
+      { id: 'f2', session_exercise_id: 'e-fly', set_index: 1, weight_kg: 15, reps: 12, is_done: flyDone.includes(1) },
+      { id: 'c1', session_exercise_id: 'e-chest', set_index: 0, weight_kg: 40, reps: 12, is_done: chestDone.includes(0) },
+      { id: 'c2', session_exercise_id: 'e-chest', set_index: 1, weight_kg: 40, reps: 12, is_done: chestDone.includes(1) },
+      { id: 't1', session_exercise_id: 'e-tri', set_index: 0, weight_kg: 20, reps: 12, is_done: triDone.includes(0) }
+    ]
+  });
+}
+
+test('active workout navigation labels stay in workout order and never auto-advance', () => {
+  const session = { id: 'live' };
+  const mid = navBundle({ pressDone: [0, 1] });
+  assert.equal(model.stickyNextAction(mid, session, 'e-press', 'en'), null);
+  const midContext = model.focusContext(mid, session, 'e-press', 'en');
+  assert.equal(midContext.setLine, 'Set 3 of 4');
+  assert.equal(midContext.upNext, 'Cable Fly');
+  assert.equal(model.restNextCue(mid, session, 'e-press', 'en').label, 'Next: Set 3 of 4');
+  assert.equal(model.restEndAction(mid, session, 'e-press', 'en').kind, 'same');
+  assert.equal(model.restEndAction(mid, session, 'e-press', 'en').focusSet, true);
+  assert.equal(model.focusContext(mid, session, 'e-press', 'pt').setLine, 'Série 3 de 4');
+  assert.equal(model.restNextCue(mid, session, 'e-press', 'pt').label, 'Próxima: Série 3 de 4');
+
+  const pressDone = navBundle({ pressDone: [0, 1, 2, 3] });
+  const pressNext = model.stickyNextAction(pressDone, session, 'e-press', 'en');
+  assert.equal(pressNext.kind, 'next');
+  assert.equal(pressNext.label, 'Next: Cable Fly');
+  assert.equal(pressNext.targetId, 'e-fly');
+  assert.equal(model.restNextCue(pressDone, session, 'e-press', 'en').label, 'Next: Cable Fly');
+  assert.equal(model.restEndAction(pressDone, session, 'e-press', 'en').label, 'Next: Cable Fly');
+  assert.equal(model.restEndAction(pressDone, session, 'e-press', 'en').landAtTop, true);
+  assert.equal(model.restEndAction(pressDone, session, 'e-press', 'en').focusSet, false);
+  assert.equal(model.stickyNextAction(pressDone, session, 'e-press', 'pt').label, 'Próximo: Crucifixo no cabo');
+
+  const partnerOpen = navBundle({ pressDone: [0, 1, 2, 3], flyDone: [0], chestDone: [0, 1] });
+  const partner = model.stickyNextAction(partnerOpen, session, 'e-chest', 'en');
+  assert.equal(partner.kind, 'partner');
+  assert.equal(partner.label, 'Go to Cable Fly');
+  assert.equal(partner.targetId, 'e-fly');
+  assert.equal(model.restNextCue(partnerOpen, session, 'e-chest', 'en').label, 'Next: Cable Fly (Superset)');
+  assert.equal(model.stickyNextAction(partnerOpen, session, 'e-chest', 'pt').label, 'Ir para Crucifixo no cabo');
+
+  const pairDone = navBundle({ pressDone: [0, 1, 2, 3], flyDone: [0, 1], chestDone: [0, 1] });
+  const afterPair = model.stickyNextAction(pairDone, session, 'e-chest', 'en');
+  assert.equal(afterPair.kind, 'next');
+  assert.equal(afterPair.label, 'Next: Triceps Pushdown');
+  assert.equal(model.restNextCue(pairDone, session, 'e-chest', 'en').label, 'Next: Triceps Pushdown');
+
+  const allDone = navBundle({ pressDone: [0, 1, 2, 3], flyDone: [0, 1], chestDone: [0, 1], triDone: [0] });
+  assert.equal(model.stickyNextAction(allDone, session, 'e-tri', 'en').kind, 'finish');
+  assert.equal(model.stickyNextAction(allDone, session, 'e-tri', 'en').label, 'Finish workout');
+  assert.equal(model.restNextCue(allDone, session, 'e-tri', 'en').label, 'All sets complete');
+  assert.equal(model.restEndAction(allDone, session, 'e-tri', 'en').label, 'Finish workout');
+  assert.equal(model.focusContext(allDone, session, 'e-tri', 'en').upNext, 'Last exercise');
+  assert.equal(model.focusContext(allDone, session, 'e-tri', 'pt').upNext, 'Último exercício');
+  assert.equal(model.copyHasDash(model.stickyNextAction(pressDone, session, 'e-press', 'en').label), false);
+  assert.equal(model.copyHasDash(model.restNextCue(partnerOpen, session, 'e-chest', 'pt').label), false);
 });
 
 test('stale overnight sessions finish with a sensible duration and block a silent start hijack', () => {

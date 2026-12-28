@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focused session fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261228a">
-  <script src="../workout-model.js?v=20261228a"></script>
-  <script src="../workout.js?v=20261228a"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261228b">
+  <script src="../workout-model.js?v=20261228b"></script>
+  <script src="../workout.js?v=20261228b"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -117,7 +117,8 @@
       assert(document.querySelector('.wo-focus-top .wo-back'), 'focused Back button is in the sticky top bar');
       assert(viewText().includes('Exercise 1/4'), 'exercise counter shows 1/4');
       assert(document.querySelectorAll('.wo-focus-set').length === 2, 'only the current exercise sets are shown');
-      assert(!viewText().includes('Seated cable row'), 'later exercises stay off the focused screen');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated Barbell Overhead Press', 'later exercises stay off the focused screen');
+      assert(!document.querySelector('[data-act="set-done"][data-id="f1"]'), 'later exercise sets stay off the focused screen');
       assert(viewText().includes('Seated Barbell Overhead Press'), 'current exercise name is shown');
       assert(viewText().includes('Exercise Warmup'), 'compound warmup card is shown');
       assert(viewText().includes('Did It'), 'warmup can be dismissed');
@@ -180,9 +181,16 @@
       assert(viewText().includes('Exercise List'), 'exercise list drawer opens');
       assert(viewText().includes('Back to Workout'), 'exercise list has a Back to Workout button');
       assert(document.querySelector('.wo-list-sheet .wo-back'), 'exercise list Back button is visible');
-      assert(viewText().includes('Remaining'), 'list separates remaining exercises');
-      assert(viewText().includes('Current Exercise'), 'list marks the current exercise');
+      assert(!viewText().includes('Remaining'), 'list no longer splits remaining exercises');
+      assert(!document.querySelector('.wo-list-kicker.is-done'), 'list no longer starts with a Done group');
+      assert(viewText().includes('Current'), 'list marks the current exercise');
       assert(viewText().includes('Up Next'), 'list highlights the next uncompleted exercise');
+      const listNames = [...document.querySelectorAll('.wo-list-row strong')].map((node) => node.textContent);
+      assert(listNames.join('|') === 'Seated Barbell Overhead Press|Seated cable row|Chest Press|Triceps Press Machine', 'exercise list stays in workout order');
+      assert(document.querySelector('.wo-focus-strip'), 'active workout shows the exercise thumbnail strip');
+      assert(document.querySelectorAll('.wo-focus-thumb').length === 4, 'thumbnail strip lists every exercise');
+      assert(document.querySelector('.wo-focus-ss .wo-focus-ss-tag')?.textContent === 'SS', 'superset thumbnails are grouped with an SS tag');
+      assert(!document.querySelector('.wo-sticky-next'), 'sticky Next stays hidden while the current exercise still has open sets');
       assert(document.querySelector('.wo-list-card.is-superset'), 'list groups supersets in one card');
       assert(viewText().includes('Superset'), 'superset badge is shown between paired lifts');
       click('[data-act="focus-jump"][data-id="e-tri"]');
@@ -219,13 +227,15 @@
       assert(!(scrollBeforeComplete > 0 && window.scrollY === 0), 'finishing a non-superset exercise does not jump to the top');
       await new Promise((resolve) => setTimeout(resolve, 900));
       assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated Barbell Overhead Press', 'finishing a non-superset exercise does not auto-advance');
+      assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Next: Seated cable row'), 'finished straight set shows the sticky Next bar');
       click('[data-act="open-list"]');
-      assert(viewText().includes('Done (1/4)'), 'done section shows the finished count');
-      const doneKicker = document.querySelector('.wo-list-kicker.is-done');
-      const remainingKicker = document.querySelector('.wo-list-kicker.is-current');
-      assert(doneKicker && remainingKicker, 'list shows Done and Remaining headings');
-      assert(doneKicker.compareDocumentPosition(remainingKicker) & Node.DOCUMENT_POSITION_FOLLOWING, 'Done section renders above Remaining');
-      assert(document.querySelector('.wo-list-row.is-done[data-id="e-press"]'), 'finished exercise stays tappable in Done');
+      assert(!viewText().includes('Done (1/4)'), 'done section no longer reorders the list');
+      assert(!document.querySelector('.wo-list-kicker.is-done'), 'list stays in workout order after a finish');
+      const finishedOrder = [...document.querySelectorAll('.wo-list-row strong')].map((node) => node.textContent);
+      assert(finishedOrder[0] === 'Seated Barbell Overhead Press', 'finished first exercise stays first in the list');
+      assert(document.querySelector('.wo-list-row.is-done[data-id="e-press"]'), 'finished exercise stays tappable in workout order');
+      assert(document.querySelector('.wo-list-row.is-current[data-id="e-press"] .wo-list-badge.is-current')?.textContent === 'Current', 'completed current exercise shows Current');
+      assert(!document.querySelector('.wo-list-row.is-current[data-id="e-press"] .wo-list-badge.is-done'), 'completed current exercise does not also show Completed');
       click('[data-act="focus-jump"][data-id="e-press"]');
       assert(viewText().includes('Exercise Complete'), 'a completed exercise can still be reviewed');
       click('[data-act="set-done"][data-id="p2"]');
@@ -408,18 +418,18 @@
       assert(viewText().includes('Chest Press'), 'finishing Exercise 2 does not auto-advance away from the pair');
       assert(window.scrollY === scrollBeforeB, 'finishing Exercise 2 keeps the same scroll position');
 
+      assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Go to Seated cable row'), 'finished superset partner offers Go to the open partner');
       click('[data-act="open-list"]');
-      const remainingHead = document.querySelector('.wo-list-kicker.is-current');
-      const doneHead = document.querySelector('.wo-list-kicker.is-done');
-      assert(doneHead && remainingHead && (doneHead.compareDocumentPosition(remainingHead) & Node.DOCUMENT_POSITION_FOLLOWING), 'Done stays above Remaining after a half-done superset');
+      assert(!document.querySelector('.wo-list-kicker.is-done'), 'half-done superset list stays in workout order');
       const pairCard = document.querySelector('.wo-list-card.is-superset');
       assert(pairCard, 'half-done superset stays grouped in one card');
-      assert(remainingHead.compareDocumentPosition(pairCard) & Node.DOCUMENT_POSITION_FOLLOWING, 'half-done superset stays in Remaining');
+      const halfOrder = [...document.querySelectorAll('.wo-list-row strong')].map((node) => node.textContent);
+      assert(halfOrder.join('|') === 'Seated Barbell Overhead Press|Seated cable row|Chest Press|Triceps Press Machine', 'half-done superset list keeps workout order');
       assert(pairCard.textContent.includes('Seated cable row'), 'half-done superset still shows Exercise 1');
       assert(pairCard.textContent.includes('Chest Press'), 'half-done superset still shows Exercise 2');
       assert(pairCard.querySelector('[data-id="e-fly"] .wo-list-progress')?.textContent === '1/2', 'Exercise 1 progress stays visible as done/total');
       assert(pairCard.querySelector('[data-id="e-chest"] .wo-list-progress')?.textContent === '2/2', 'Exercise 2 progress stays visible as done/total');
-      assert(pairCard.querySelector('.wo-list-row.is-done[data-id="e-chest"]'), 'finished partner is marked done inside the remaining card');
+      assert(pairCard.querySelector('.wo-list-row.is-done[data-id="e-chest"]'), 'finished partner is marked done inside the pair card');
       assert(pairCard.querySelector('.wo-list-ss-head')?.textContent.includes('Superset'), 'superset card keeps a Superset header');
       click('[data-act="close-list"]');
 
@@ -428,13 +438,13 @@
         focusId: 'e-chest',
         warmupHidden: { 'e-press': true, 'e-fly': true, 'e-chest': true, 'e-tri': true }
       });
+      assert(document.querySelector('.wo-sticky-next-btn')?.textContent.includes('Next: Triceps Press Machine'), 'finished superset pair offers the next exercise after the pair');
       click('[data-act="open-list"]');
       const finishedPair = [...document.querySelectorAll('.wo-list-card.is-superset')].find((card) => card.textContent.includes('Chest Press'));
-      const doneSection = document.querySelector('.wo-list-kicker.is-done');
-      const remainingSection = document.querySelector('.wo-list-kicker.is-current');
-      assert(finishedPair && doneSection && remainingSection, 'fully finished superset pair is listed');
-      assert(doneSection.compareDocumentPosition(finishedPair) & Node.DOCUMENT_POSITION_FOLLOWING, 'fully finished superset pair moves into Done');
-      assert(finishedPair.compareDocumentPosition(remainingSection) & Node.DOCUMENT_POSITION_FOLLOWING, 'fully finished superset pair sits above Remaining');
+      assert(finishedPair, 'fully finished superset pair is listed');
+      assert(!document.querySelector('.wo-list-kicker.is-done'), 'fully finished pair does not jump into a Done group');
+      const pairOrder = [...document.querySelectorAll('.wo-list-row strong')].map((node) => node.textContent);
+      assert(pairOrder.join('|') === 'Seated Barbell Overhead Press|Seated cable row|Chest Press|Triceps Press Machine', 'finished pair stays in workout order');
     } catch (error) {
       errors.push(String(error && error.message ? error.message : error));
     }

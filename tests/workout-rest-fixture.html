@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Rest timer fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261220c">
+  <link rel="stylesheet" href="../styles.css?v=20261228b">
   <script>
     window.__alertPlays = 0;
     window.__alertSrc = '';
@@ -158,8 +158,8 @@
       pause() {}
     };
   </script>
-  <script src="../workout-model.js?v=20261220c"></script>
-  <script src="../workout.js?v=20261220c"></script>
+  <script src="../workout-model.js?v=20261228b"></script>
+  <script src="../workout.js?v=20261228b"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -254,13 +254,21 @@
 
     function paint(extra) {
       window.FamilyOSWorkout.preview({
-        bundle: liveBundle(),
+        bundle: extra?.bundle || liveBundle(),
         today,
         selectedDay: today,
         lang: 'en',
         view: 'train',
         ...(extra || {})
       });
+    }
+
+    function finishedPressBundle() {
+      const bundle = liveBundle();
+      bundle.sets = bundle.sets.map((set) => (
+        set.session_exercise_id === 'e-press' ? { ...set, is_done: true } : set
+      ));
+      return model.prepareBundle(bundle);
     }
 
     const params = new URLSearchParams(location.search);
@@ -374,7 +382,7 @@
       assert(flash?.textContent === 'Rest over, go!', 'rest over banner uses the gym call to action');
       assert(window.__alertPlays === 1, `zero completion plays the urgent alert once, got ${window.__alertPlays}`);
       assert(String(window.__alertSrc).includes('assets/workout-alert.wav'), 'rest alert plays the pre-rendered bip bip BOOP file');
-      assert(String(window.__alertSrc).includes('v=20261228a'), 'rest alert uses the current cache key');
+      assert(String(window.__alertSrc).includes('v=20261228b'), 'rest alert uses the current cache key');
       assert(window.__audioSessionAtChime === 'ambient', 'completion alert keeps the audio session ambient so music continues');
       assert(window.__vibrations.length === 1, 'zero completion vibrates once where the platform supports it');
       assert(window.__notes.length === 1 && window.__notes[0].title === 'Rest done', 'granted notifications fire once when rest ends');
@@ -393,6 +401,25 @@
       click('#workout-rest-skip');
       assert(restBox.classList.contains('is-hidden'), 'Next set clears the rest bar');
       assert(document.activeElement?.dataset?.id === 'p2', 'Next set focuses the next open set');
+
+      paint({ bundle: finishedPressBundle(), focusId: 'e-press' });
+      paint({
+        bundle: finishedPressBundle(),
+        focusId: 'e-press',
+        rest: { deadline: Date.now() + 45000, total: 90, fired: false }
+      });
+      assert(document.getElementById('workout-rest-label')?.textContent === 'Next: Seated cable row', 'finished exercise rest bar names the next exercise');
+      paint({
+        bundle: finishedPressBundle(),
+        focusId: 'e-press',
+        rest: { deadline: Date.now() - 250, total: 90, fired: false }
+      });
+      assert(document.getElementById('workout-rest-skip')?.textContent === 'Next: Seated cable row', 'finished exercise rest end offers Next with the next exercise');
+      window.scrollTo(0, 80);
+      click('#workout-rest-skip');
+      assert(document.querySelector('.wo-focus-ident strong')?.textContent === 'Seated cable row', 'rest end Next opens the next exercise');
+      assert(window.scrollY === 0, 'rest end Next lands at the top of the next exercise');
+      assert(document.activeElement?.dataset?.field !== 'reps', 'rest end Next does not focus the next exercise reps field');
 
       window.__alertPlays = 0;
       window.__restTones = 0;
@@ -496,7 +523,7 @@
 
       localStorage.setItem('family-os-rest-sound', 'on');
       paint({ lang: 'pt', rest: { deadline: Date.now() + 45000, total: 45, label: 'Desenvolvimento', fired: false } });
-      assert(document.getElementById('workout-rest-label')?.textContent.includes('Descanso'), 'Portuguese rest label is shown');
+      assert(document.getElementById('workout-rest-label')?.textContent.includes('Próxima:'), 'Portuguese rest label shows what is next');
       assert(document.getElementById('workout-rest-skip')?.textContent === 'Pular', 'Portuguese skip label is shown');
       assert(document.getElementById('workout-rest-mute')?.textContent === 'Silenciar', 'Portuguese mute label is shown');
       paint({ lang: 'pt', rest: { deadline: Date.now() - 10, total: 45, fired: false } });

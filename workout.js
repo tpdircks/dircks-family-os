@@ -496,7 +496,8 @@
         elapsed: Math.max(0, Number(state.elapsed) || 0),
         running: Boolean(state.running),
         startedAt: state.running ? Number(state.startedAt) || Date.now() : null,
-        held: Boolean(state.held)
+        held: Boolean(state.held),
+        used: Boolean(state.used || state.running || state.held)
       };
     }
     return out;
@@ -510,7 +511,8 @@
         elapsed: Math.max(0, Number(state?.elapsed) || 0),
         running: Boolean(state?.running),
         startedAt: state?.running ? Number(state.startedAt) || Date.now() : null,
-        held: Boolean(state?.held)
+        held: Boolean(state?.held),
+        used: Boolean(state?.used || state?.running || state?.held)
       };
     }
   }
@@ -747,6 +749,7 @@
       level: parsed.level
     };
     mutate([upsertOp('workout_sets', next)], { paintNow: false });
+    syncIdleDurationTimer(id);
     if (!element) return;
     if (patch.weight != null) element.value = weightField(next.weight_kg);
     if (patch.reps != null) element.value = next.reps == null ? '' : String(next.reps);
@@ -756,6 +759,53 @@
     if (patch.incline != null) element.value = next.incline_pct == null ? '' : String(next.incline_pct);
     if (patch.level != null) element.value = next.level == null ? '' : String(next.level);
     if (patch.rpe != null) element.value = next.rpe == null ? '' : String(next.rpe);
+  }
+
+  function visibleSetPatch(id) {
+    const patch = {};
+    for (const field of ['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level']) {
+      const input = document.querySelector(`[data-field="${CSS.escape(field)}"][data-id="${CSS.escape(id)}"]`);
+      if (input) patch[field] = input.value;
+    }
+    return patch;
+  }
+
+  function commitVisibleSetFields(id) {
+    if (!id) return;
+    const patch = visibleSetPatch(id);
+    if (Object.keys(patch).length) commitSet(id, patch);
+  }
+
+  function timerWasUsed(state) {
+    return Boolean(state && (state.running || state.held || state.used));
+  }
+
+  function syncIdleDurationTimer(id) {
+    const set = (bundle.sets || []).find((row) => row.id === id);
+    if (!set) return;
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+    const exercise = exerciseForSet(set);
+    const type = model().trackingTypeOf(exercise);
+    const seconds = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
+    if (model().isCardioType(type) && cardioTimers[id] && !cardioTimers[id].running && !timerWasUsed(cardioTimers[id])) {
+      cardioTimers[id] = { ...cardioTimers[id], elapsed: seconds };
+    }
+  }
+
+  function adoptTypedDuration(id) {
+    const set = (bundle.sets || []).find((row) => row.id === id);
+    if (!set) return;
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+    const exercise = exerciseForSet(set);
+    const type = model().trackingTypeOf(exercise);
+    const seconds = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
+    if (model().isCardioType(type) && cardioTimers[id] && !cardioTimers[id].running) {
+      cardioTimers[id] = { ...cardioTimers[id], elapsed: seconds };
+    }
+    if (type === 'timed_hold' && holdTimers[id] && !holdTimers[id].running) {
+      holdTimers[id] = { ...holdTimers[id], elapsed: seconds };
+    }
+    paintLiveClocks();
   }
 
   function captureActiveField() {
@@ -935,7 +985,7 @@
   }
 
   function alertAudioSrc() {
-    return `${assetUrl('assets/workout-alert.wav')}?v=20261228d`;
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261230a`;
   }
 
   function ensureAlertAudio() {
@@ -2544,7 +2594,7 @@
   function cardioFields(set, entry, exercise) {
     const type = model().trackingTypeOf(exercise);
     const wrap = el('div', 'wo-cardio');
-    const state = cardioTimers[set.id] || { elapsed: model().durationSecondsOf(set, type, entry.count_unit) || 0, running: false, startedAt: null };
+    const state = cardioTimers[set.id] || { elapsed: model().durationSecondsOf(set, type, entry.count_unit) || 0, running: false, startedAt: null, held: false, used: false };
     cardioTimers[set.id] = state;
     const clock = el('strong', 'wo-cardio-clock', model().formatClock(timerSeconds(state)));
     clock.dataset.cardioClock = set.id;
@@ -2570,7 +2620,7 @@
   function holdFields(set, entry, exercise) {
     const wrap = el('div', 'wo-hold');
     const seeded = set.is_done ? (model().durationSecondsOf(set, 'timed_hold', entry.count_unit) || 0) : 0;
-    const state = holdTimers[set.id] || { elapsed: seeded, running: false, startedAt: null };
+    const state = holdTimers[set.id] || { elapsed: seeded, running: false, startedAt: null, held: false, used: false };
     holdTimers[set.id] = state;
     const clock = el('strong', 'wo-hold-clock', model().formatClock(timerSeconds(state)));
     clock.dataset.holdClock = set.id;
@@ -4543,13 +4593,17 @@
     if (act === 'minutes-step') {
       const current = model().durationMinutesOf(set, type, entry?.count_unit) || 0;
       const next = Math.max(0, Math.round((current + dir) * 10) / 10);
-      mutate([upsertOp('workout_sets', { ...set, duration_seconds: Math.round(next * 60), reps: Math.round(next) })]);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: Math.round(next * 60), reps: Math.round(next) })], { paintNow: false });
+      adoptTypedDuration(id);
+      paint();
       return;
     }
     if (act === 'seconds-step') {
       const current = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
       const next = Math.max(0, current + dir * 5);
-      mutate([upsertOp('workout_sets', { ...set, duration_seconds: next, reps: next })]);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: next, reps: next })], { paintNow: false });
+      adoptTypedDuration(id);
+      paint();
       return;
     }
     if (act === 'speed-step') {
@@ -4579,6 +4633,7 @@
   }
 
   function toggleDone(id) {
+    commitVisibleSetFields(id);
     const set = (bundle.sets || []).find((row) => row.id === id);
     if (!set) return;
     const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
@@ -4597,20 +4652,28 @@
     const type = model().trackingTypeOf(exercise);
     let nextSet = { ...set, is_done: done, completed_at: done ? nowIso() : null };
     if (done && model().isCardioType(type)) {
-      const timed = timerSeconds(cardioTimers[set.id]);
-      if (timed > 0) {
+      const timer = cardioTimers[set.id];
+      const timed = timerSeconds(timer);
+      if (timerWasUsed(timer) && timed > 0) {
         nextSet.duration_seconds = timed;
         nextSet.reps = Math.max(1, Math.round(timed / 60));
       }
-      if (cardioTimers[set.id]) cardioTimers[set.id] = { ...cardioTimers[set.id], running: false, elapsed: timed, startedAt: null };
+      if (timer) {
+        const elapsed = timerWasUsed(timer) ? timed : (model().durationSecondsOf(nextSet, type, entry?.count_unit) || 0);
+        cardioTimers[set.id] = { ...timer, running: false, elapsed, startedAt: null, held: false, used: timerWasUsed(timer) };
+      }
     }
     if (done && type === 'timed_hold') {
-      const timed = timerSeconds(holdTimers[set.id]);
-      if (timed > 0) {
+      const timer = holdTimers[set.id];
+      const timed = timerSeconds(timer);
+      if (timerWasUsed(timer) && timed > 0) {
         nextSet.duration_seconds = timed;
         nextSet.reps = timed;
       }
-      if (holdTimers[set.id]) holdTimers[set.id] = { ...holdTimers[set.id], running: false, elapsed: timed, startedAt: null };
+      if (timer) {
+        const elapsed = timerWasUsed(timer) ? timed : (model().durationSecondsOf(nextSet, type, entry?.count_unit) || 0);
+        holdTimers[set.id] = { ...timer, running: false, elapsed, startedAt: null, held: false, used: timerWasUsed(timer) };
+      }
     }
     const ops = [upsertOp('workout_sets', nextSet)];
     if (done && model().isCardioType(type) && session && !session.did_cardio) {
@@ -5121,27 +5184,27 @@
       const seeded = set && (model().isCardioType(type) || set.is_done)
         ? (model().durationSecondsOf(set, type, entry?.count_unit) || 0)
         : 0;
-      const current = bag[id] || { elapsed: seeded, running: false, startedAt: null };
-      bag[id] = { ...current, running: true, startedAt: Date.now(), held: false };
+      const current = bag[id] || { elapsed: seeded, running: false, startedAt: null, held: false, used: false };
+      bag[id] = { ...current, running: true, startedAt: Date.now(), held: false, used: true };
       persist();
       ensureTicks();
       paint();
     } else if (act === 'cardio-pause' || act === 'hold-pause') {
       const bag = act === 'cardio-pause' ? cardioTimers : holdTimers;
-      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
-      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null, held: false };
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null, held: false, used: false };
+      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null, held: true, used: true };
       persist();
       paint();
     } else if (act === 'cardio-reset' || act === 'hold-reset') {
       const bag = act === 'cardio-reset' ? cardioTimers : holdTimers;
-      bag[id] = { elapsed: 0, running: false, startedAt: null, held: false };
+      bag[id] = { elapsed: 0, running: false, startedAt: null, held: false, used: false };
       persist();
       paint();
     } else if (act === 'cardio-finish' || act === 'hold-finish') {
       const bag = act === 'cardio-finish' ? cardioTimers : holdTimers;
-      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null, held: false, used: false };
       const seconds = timerSeconds(current);
-      bag[id] = { elapsed: seconds, running: false, startedAt: null, held: false };
+      bag[id] = { elapsed: seconds, running: false, startedAt: null, held: true, used: true };
       const set = (bundle.sets || []).find((row) => row.id === id);
       if (set) {
         const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
@@ -5407,6 +5470,7 @@
     if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
       markTypedField(event.target.dataset.id, field);
       commitSet(event.target.dataset.id, { [field]: event.target.value });
+      if (field === 'minutes' || field === 'seconds') adoptTypedDuration(event.target.dataset.id);
     }
     if (field === 'session-note' || field === 'entry-note') {
       const table = field === 'session-note' ? 'workout_sessions' : 'workout_session_exercises';

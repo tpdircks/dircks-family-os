@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#10213A"/>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -256)">
+    <circle cx="256" cy="256" r="176" fill="none" stroke="#B5925B" stroke-width="10"/>
+    <text x="256" y="318" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="220" fill="#B5925B">E</text>
+  </g>
+</svg>

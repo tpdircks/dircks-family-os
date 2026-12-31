@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elite 14 fixture</title>
+  <link rel="stylesheet" href="../elite14/styles.css?v=20261231e">
+  <script>
+    window.__errors = [];
+    window.addEventListener('error', (event) => { window.__errors.push(String(event.message || event.error || 'error')); });
+    window.__audioCreates = 0;
+    window.__audioStarts = 0;
+    window.__wake = { requests: 0, releases: 0 };
+    const fakeWakeLock = {
+      release() { window.__wake.releases += 1; return Promise.resolve(); },
+      addEventListener() {}
+    };
+    try {
+      Object.defineProperty(navigator, 'wakeLock', {
+        configurable: true,
+        value: { request() { window.__wake.requests += 1; return Promise.resolve(fakeWakeLock); } }
+      });
+    } catch (error) {
+      navigator.wakeLock = { request() { window.__wake.requests += 1; return Promise.resolve(fakeWakeLock); } };
+    }
+    class FakeAudioContext {
+      constructor() { window.__audioCreates += 1; this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+      resume() { this.state = 'running'; return Promise.resolve(); }
+      createBuffer() { return {}; }
+      createBufferSource() { return { buffer: null, connect() {}, start() { window.__audioStarts += 1; } }; }
+      createOscillator() {
+        return { type: 'sine', frequency: { setValueAtTime() {} }, connect() {}, start() { window.__audioStarts += 1; }, stop() {} };
+      }
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+    }
+    window.AudioContext = FakeAudioContext;
+    window.webkitAudioContext = FakeAudioContext;
+    localStorage.removeItem('elite14-v1');
+    localStorage.setItem('elite14-v1', JSON.stringify({
+      version: 1,
+      onboarded: true,
+      firstName: 'Isaiah',
+      why: 'A young man who keeps his word.',
+      triggers: [
+        { trigger: 'phone in bed', timeOfDay: '10 PM', feeling: 'tired' },
+        { trigger: 'boredom', timeOfDay: 'after homework', feeling: 'bored' },
+        { trigger: 'stress', timeOfDay: 'after a game', feeling: 'stressed' }
+      ],
+      dangerHours: 'late night',
+      favoriteTradeIds: ['walk', 'pushups'],
+      customTrade: '',
+      startDate: '2026-12-31',
+      pinEnabled: false,
+      days: {},
+      checkpointRewards: { 3: '', 7: '', 14: '' },
+      checkpointsEarned: { 3: false, 7: false, 14: false },
+      sunday: { week1: { wins: '', hard: '', next: '' }, week2: { wins: '', hard: '', next: '' } },
+      day14Reflection: ['', '', '', ''],
+      urgeLogs: [],
+      stumbles: []
+    }));
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <pre id="dom-result">PENDING</pre>
+  <script src="../elite14/content.js?v=20261231e"></script>
+  <script src="../elite14/model.js?v=20261231e"></script>
+  <script src="../elite14/app.js?v=20261231e"></script>
+  <script>
+    function assert(cond, message) {
+      if (!cond) throw new Error(message);
+    }
+    function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+    async function run() {
+      const result = document.getElementById('dom-result');
+      try {
+        await wait(50);
+        assert(document.body.textContent.includes('Name the Gap'), 'today shows Day 1 title');
+        assert(document.body.textContent.includes('Introduction: The Gap (pp. 1-6)'), 'today shows Day 1 reading');
+        const morning = document.querySelector('[data-check="morning14"][data-day="1"]');
+        assert(morning, 'morning checkbox exists');
+        morning.click();
+        await wait(20);
+        const saved = JSON.parse(localStorage.getItem('elite14-v1'));
+        assert(saved.days['1'].morning14 === true, 'checkbox persists');
+        const urgeBtn = document.querySelector('[data-go="urge"]');
+        assert(urgeBtn, 'urge button is one tap away');
+        urgeBtn.click();
+        await wait(20);
+        assert(window.__audioCreates >= 1, 'urge tap unlocks audio');
+        assert(document.getElementById('urge-clock'), 'urge clock is visible');
+        assert(document.body.textContent.includes('A young man who keeps his word.'), 'urge screen shows why');
+        assert(document.body.textContent.includes('Say "Not right now."'), 'urge screen shows gap steps');
+        assert(window.__wake.requests >= 1, 'wake lock requested during timer');
+        document.querySelector('[data-action="urge-cancel"]').click();
+        await wait(20);
+        const checkpointsBtn = document.querySelector('[data-go="checkpoints"]');
+        assert(checkpointsBtn, 'checkpoints nav exists after the urge screen');
+        checkpointsBtn.click();
+        await wait(20);
+        assert(document.body.textContent.includes('Checkpoints, Not Finish Lines'), 'checkpoints packet heading');
+        assert(document.body.textContent.includes('Day 3 Reward'), 'checkpoint reward field');
+        document.querySelector('[data-go="tracker"]').click();
+        await wait(20);
+        assert(document.body.textContent.includes('14-Day Progress Tracker'), 'tracker heading');
+        assert(document.body.textContent.includes('PHONE OUT BY 10 PM'), 'tracker column from packet');
+        document.querySelector('[data-go="more"]').click();
+        await wait(20);
+        document.querySelector('[data-go="about"]').click();
+        await wait(20);
+        assert(document.body.textContent.includes('Elite Mindset'), 'about names Elite Mindset');
+        assert(document.body.textContent.includes('eltmindset.com'), 'about names the site');
+        assert(window.__errors.length === 0, 'no window errors: ' + window.__errors.join('; '));
+        result.textContent = 'PASS';
+      } catch (error) {
+        result.textContent = 'FAIL ' + (error && error.message ? error.message : error);
+      }
+    }
+    run();
+  </script>
+</body>
+</html>

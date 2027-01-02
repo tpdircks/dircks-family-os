@@ -373,13 +373,13 @@
     if (isCardioType(type)) return 1;
     const count = num(planned);
     if (count != null && count >= 1) return Math.min(10, Math.round(count));
-    return 3;
+    return 4;
   }
 
   function defaultTargets(type) {
     if (isCardioType(type)) return { target_sets: 1, rep_min: 20, rep_max: 30, rest_seconds: 0, count_unit: 'minutes' };
-    if (type === 'timed_hold') return { target_sets: 3, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' };
-    return { target_sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' };
+    if (type === 'timed_hold') return { target_sets: 4, rep_min: 30, rep_max: 45, rest_seconds: 45, count_unit: 'seconds' };
+    return { target_sets: 4, rep_min: 8, rep_max: 12, rest_seconds: 90, count_unit: 'reps' };
   }
 
   function speedToKph(value, lang) {
@@ -1816,16 +1816,316 @@
       }));
   }
 
+  const SEARCH_ALIAS_GROUPS = [
+    ['abductor', 'abduction', 'abduct', 'abductors', 'outer thigh', 'hip abduction', 'abdutor', 'abdutora', 'abducao'],
+    ['adductor', 'adduction', 'adduct', 'adductors', 'inner thigh', 'hip adduction', 'adutor', 'adutora', 'aducao'],
+    ['rdl', 'romanian deadlift', 'romanian'],
+    ['db', 'dumbbell', 'dumbbells', 'halter', 'halteres'],
+    ['bb', 'barbell', 'barbells', 'barra'],
+    ['skull crusher', 'skullcrusher', 'lying triceps extension', 'lying tricep extension'],
+    ['pulldown', 'pulldowns', 'pull down', 'pull downs'],
+    ['pushdown', 'pushdowns', 'push down', 'push downs'],
+    ['ham curl', 'hamstring curl', 'leg curl', 'lying leg curl', 'seated leg curl'],
+    ['calf', 'calves', 'panturrilha', 'panturrilhas'],
+    ['delt', 'delts', 'deltoid', 'deltoids', 'shoulder', 'shoulders', 'ombro', 'ombros'],
+    ['lat', 'lats', 'latissimus', 'upper back', 'costas'],
+    ['pec', 'pecs', 'chest', 'peito'],
+    ['hack', 'hack squat'],
+    ['smith', 'smith machine'],
+    ['hyperextension', 'hyper extension', 'hiperextensao', 'back extension', 'back raise'],
+    ['lateral raise machine', 'matrix lateral', 'matrix lateral raise', 'machine lateral raise', 'seated lateral raise'],
+    ['back extension machine', 'machine back extension', 'matrix back extension'],
+    ['freemotion', 'free motion', 'free-motion', 'genesis ds', 'genesis'],
+    ['wide lat pulldown', 'wide pulldown', 'puxada aberta', 'freemotion lat pulldown', 'freemotion pulldown'],
+    ['inner high row', 'high row', 'seated high row', 'remada alta', 'freemotion high row']
+  ];
+  const SEARCH_JOIN_PAIRS = [
+    ['pull', 'down', 'pulldown'],
+    ['push', 'down', 'pushdown'],
+    ['skull', 'crusher', 'skullcrusher']
+  ];
+  const SEARCH_IRREGULAR = {
+    calves: 'calf',
+    calf: 'calf',
+    flies: 'fly'
+  };
+
+  function foldSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function searchTokens(value) {
+    const folded = foldSearchText(value);
+    return folded ? folded.split(' ') : [];
+  }
+
+  function stemSearchToken(token) {
+    let word = String(token || '');
+    if (!word) return '';
+    if (SEARCH_IRREGULAR[word]) return SEARCH_IRREGULAR[word];
+    if (word.length <= 3) return word;
+    const suffixes = ['ations', 'ation', 'tions', 'tion', 'ions', 'ion', 'ings', 'ing', 'ors', 'ora', 'or', 'ers', 'er', 'ies', 'es', 's'];
+    let changed = true;
+    while (changed && word.length > 3) {
+      changed = false;
+      if (SEARCH_IRREGULAR[word]) return SEARCH_IRREGULAR[word];
+      for (const suffix of suffixes) {
+        if (!word.endsWith(suffix)) continue;
+        const next = word.slice(0, -suffix.length);
+        if (next.length < 3) continue;
+        word = next;
+        changed = true;
+        break;
+      }
+    }
+    return word;
+  }
+
+  function searchEditDistance(left, right) {
+    const a = String(left || '');
+    const b = String(right || '');
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    const rows = a.length + 1;
+    const cols = b.length + 1;
+    const grid = Array.from({ length: rows }, () => new Array(cols).fill(0));
+    for (let i = 0; i < rows; i += 1) grid[i][0] = i;
+    for (let j = 0; j < cols; j += 1) grid[0][j] = j;
+    for (let i = 1; i < rows; i += 1) {
+      for (let j = 1; j < cols; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        grid[i][j] = Math.min(
+          grid[i - 1][j] + 1,
+          grid[i][j - 1] + 1,
+          grid[i - 1][j - 1] + cost
+        );
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          grid[i][j] = Math.min(grid[i][j], grid[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return grid[a.length][b.length];
+  }
+
+  function fuzzySearchLimit(token) {
+    const size = String(token || '').length;
+    if (size < 4) return 0;
+    if (size >= 8) return 2;
+    return 1;
+  }
+
+  function tokensMatch(queryToken, docToken, allowFuzzy) {
+    if (!queryToken || !docToken) return 0;
+    if (queryToken === docToken) return 4;
+    const queryStem = stemSearchToken(queryToken);
+    const docStem = stemSearchToken(docToken);
+    if (queryStem && queryStem === docStem) return 3;
+    if (queryToken.length >= 3 && docToken.startsWith(queryToken)) return 3;
+    if (queryStem.length >= 3 && docStem.startsWith(queryStem)) return 3;
+    if (docToken.length >= 3 && queryToken.startsWith(docToken) && queryToken.length - docToken.length <= 3) return 3;
+    if (!allowFuzzy) return 0;
+    const limit = Math.min(fuzzySearchLimit(queryToken), fuzzySearchLimit(docToken) || fuzzySearchLimit(queryToken));
+    if (!limit) return 0;
+    if (Math.abs(queryToken.length - docToken.length) > limit) return 0;
+    if (searchEditDistance(queryToken, docToken) <= limit) return 1;
+    if (queryStem.length >= 4 && docStem.length >= 4 && searchEditDistance(queryStem, docStem) <= limit) return 1;
+    return 0;
+  }
+
+  function addJoinedSearchTokens(tokens) {
+    const next = new Set(tokens);
+    const list = [...tokens];
+    for (let i = 0; i < list.length - 1; i += 1) {
+      for (const [left, right, joined] of SEARCH_JOIN_PAIRS) {
+        if (list[i] === left && list[i + 1] === right) next.add(joined);
+        if (list[i] === joined) {
+          next.add(left);
+          next.add(right);
+        }
+      }
+    }
+    if (list.includes('pulldown') || list.includes('pulldowns')) {
+      next.add('pull');
+      next.add('down');
+      next.add('pulldown');
+    }
+    if (list.includes('pushdown') || list.includes('pushdowns')) {
+      next.add('push');
+      next.add('down');
+      next.add('pushdown');
+    }
+    return next;
+  }
+
+  function aliasGroupHits(foldedText, tokens, group) {
+    const padded = ` ${foldedText} `;
+    return group.some((alias) => {
+      const folded = foldSearchText(alias);
+      if (!folded) return false;
+      if (folded.includes(' ')) return padded.includes(` ${folded} `);
+      if (tokens.has(folded)) return true;
+      const aliasStem = stemSearchToken(folded);
+      for (const token of tokens) {
+        if (token === folded || stemSearchToken(token) === aliasStem) return true;
+      }
+      return false;
+    });
+  }
+
+  function expandSearchTokens(foldedText, tokens) {
+    const next = addJoinedSearchTokens(tokens);
+    for (const group of SEARCH_ALIAS_GROUPS) {
+      if (!aliasGroupHits(foldedText, next, group)) continue;
+      for (const alias of group) {
+        for (const token of searchTokens(alias)) next.add(token);
+      }
+    }
+    return next;
+  }
+
+  function muscleSearchBits(key) {
+    const row = MUSCLE_LABELS[key];
+    if (!row) return key ? [key, String(key).replace(/_/g, ' ')] : [];
+    return [key, String(key).replace(/_/g, ' '), row.en, row.pt];
+  }
+
+  function equipmentSearchBits(key) {
+    const row = EQUIPMENT_LABELS[key];
+    if (!row) return key ? [key] : [];
+    return [key, row.en, row.pt];
+  }
+
+  function exerciseSearchDoc(row) {
+    const nameBits = [row?.name_en, row?.name_pt];
+    const fieldBits = [
+      row?.slug,
+      ...muscleSearchBits(row?.muscle_group),
+      ...muscleSearchBits(row?.secondary_muscle),
+      ...equipmentSearchBits(row?.equipment),
+      row?.setup_note
+    ];
+    const nameFold = foldSearchText(nameBits.filter(Boolean).join(' '));
+    const fieldFold = foldSearchText(fieldBits.filter(Boolean).join(' '));
+    const nameTokens = new Set(searchTokens(nameFold));
+    const fieldTokens = expandSearchTokens(`${nameFold} ${fieldFold}`.trim(), new Set([
+      ...nameTokens,
+      ...searchTokens(fieldFold)
+    ]));
+    return {
+      nameFolds: nameBits.map((bit) => foldSearchText(bit)).filter(Boolean),
+      nameTokens,
+      fieldTokens
+    };
+  }
+
+  function bestTokenScore(queryToken, tokens, allowFuzzy) {
+    let best = 0;
+    for (const token of tokens) {
+      const score = tokensMatch(queryToken, token, allowFuzzy);
+      if (score > best) best = score;
+      if (best === 4) return best;
+    }
+    return best;
+  }
+
+  function queryMatchers(queryFold) {
+    const tokens = searchTokens(queryFold);
+    const used = new Array(tokens.length).fill(false);
+    const matchers = [];
+    const padded = ` ${queryFold} `;
+    const phrases = [];
+    for (const group of SEARCH_ALIAS_GROUPS) {
+      for (const alias of group) {
+        const folded = foldSearchText(alias);
+        if (folded.includes(' ')) phrases.push({ folded, group, parts: folded.split(' ') });
+      }
+    }
+    phrases.sort((a, b) => b.parts.length - a.parts.length || b.folded.length - a.folded.length);
+    for (const phrase of phrases) {
+      if (!padded.includes(` ${phrase.folded} `)) continue;
+      for (let i = 0; i <= tokens.length - phrase.parts.length; i += 1) {
+        if (phrase.parts.every((part, offset) => tokens[i + offset] === part && !used[i + offset])) {
+          for (let offset = 0; offset < phrase.parts.length; offset += 1) used[i + offset] = true;
+          matchers.push({
+            kind: 'alias',
+            original: phrase.parts,
+            tokens: [...new Set(phrase.group.flatMap((alias) => searchTokens(alias)))]
+          });
+        }
+      }
+    }
+    tokens.forEach((token, index) => {
+      if (used[index]) return;
+      const group = SEARCH_ALIAS_GROUPS.find((entry) => entry.some((alias) => foldSearchText(alias) === token));
+      if (group) {
+        matchers.push({
+          kind: 'alias',
+          original: [token],
+          tokens: [...new Set(group.flatMap((alias) => searchTokens(alias)))]
+        });
+      } else matchers.push({ kind: 'token', original: [token], tokens: [token] });
+    });
+    return matchers;
+  }
+
+  function matcherScore(matcher, tokens, allowFuzzy) {
+    const originals = matcher.original || matcher.tokens;
+    let worst = 4;
+    let matchedAll = originals.length > 0;
+    for (const token of originals) {
+      const score = bestTokenScore(token, tokens, allowFuzzy);
+      if (!score) matchedAll = false;
+      if (score < worst) worst = score;
+    }
+    if (matchedAll) return worst;
+    if (matcher.kind !== 'alias') return 0;
+    let aliasBest = 0;
+    for (const token of matcher.tokens) {
+      const score = bestTokenScore(token, tokens, allowFuzzy);
+      if (score > aliasBest) aliasBest = score;
+      if (aliasBest === 4) break;
+    }
+    return aliasBest ? Math.min(aliasBest, 2) : 0;
+  }
+
+  function exerciseSearchRank(row, queryFold, lang) {
+    const doc = exerciseSearchDoc(row);
+    const display = foldSearchText(nameOf(row, lang));
+    if (doc.nameFolds.includes(queryFold) || display === queryFold) return 6;
+    if (doc.nameFolds.some((name) => name.startsWith(queryFold)) || display.startsWith(queryFold)) return 5;
+    const matchers = queryMatchers(queryFold);
+    if (!matchers.length) return 6;
+    const nameScores = matchers.map((matcher) => matcherScore(matcher, doc.nameTokens, false));
+    if (nameScores.every((score) => score >= 4)) return 4;
+    if (nameScores.every((score) => score >= 3)) return 3;
+    const fieldScores = matchers.map((matcher) => matcherScore(matcher, doc.fieldTokens, false));
+    if (fieldScores.every((score) => score >= 2)) return 2;
+    const fuzzyScores = matchers.map((matcher) => matcherScore(matcher, doc.fieldTokens, true));
+    if (fuzzyScores.every((score) => score >= 1)) return 1;
+    return 0;
+  }
+
   function filterExercises(exercises, options) {
-    const query = String(options?.query || '').trim().toLowerCase();
+    const queryFold = foldSearchText(options?.query || '');
     const lang = options?.lang === 'pt' ? 'pt' : 'en';
-    return [...(exercises || [])].filter((row) => {
-      if (row.is_archived && !options?.includeArchived) return false;
-      if (options?.muscle && row.muscle_group !== options.muscle) return false;
-      if (options?.equipment && row.equipment !== options.equipment) return false;
-      if (!query) return true;
-      return `${row.name_en || ''} ${row.name_pt || ''}`.toLowerCase().includes(query);
-    }).sort((a, b) => nameOf(a, lang).localeCompare(nameOf(b, lang)));
+    const ranked = [];
+    for (const row of exercises || []) {
+      if (row.is_archived && !options?.includeArchived) continue;
+      if (options?.muscle && row.muscle_group !== options.muscle) continue;
+      if (options?.equipment && row.equipment !== options.equipment) continue;
+      const rank = queryFold ? exerciseSearchRank(row, queryFold, lang) : 6;
+      if (!rank) continue;
+      ranked.push({ row, rank });
+    }
+    ranked.sort((a, b) => b.rank - a.rank || nameOf(a.row, lang).localeCompare(nameOf(b.row, lang)));
+    return ranked.map((item) => item.row);
   }
 
   function customExerciseDraft(input) {
@@ -2467,11 +2767,16 @@
     'dumbbell-reverse-lunge': 'Dumbbell reverse lunge demonstration at the gym',
     'ez-bar-curl': 'EZ-bar curl demonstration at the gym',
     'face-pull': 'Face pull demonstration at the gym',
+    'freemotion-high-row': 'FreeMotion seated high row demonstration at the gym',
+    'freemotion-lat-pulldown': 'FreeMotion wide lat pulldown demonstration at the gym',
     'hammer-chest-supported-row': 'Hammer Strength chest-supported row demonstration at the gym',
     'hammer-curl': 'Dumbbell hammer curl demonstration at the gym',
     'hammer-iso-lateral-high-row': 'Hammer Strength iso-lateral high row demonstration at the gym',
+    'hammer-mts-kneeling-leg-curl': 'Hammer Strength kneeling leg curl demonstration at the gym',
     'hammer-shoulder-press': 'Hammer Strength shoulder press demonstration at the gym',
     'hanging-knee-raise': 'Hanging knee raise demonstration at the gym',
+    'hack-squat': 'Cybex hack squat demonstration at the gym',
+    'hip-abductor-machine': 'Hip abductor machine demonstration at the gym',
     'hip-thrust': 'Barbell hip thrust demonstration at the gym',
     'incline-dumbbell-curl': 'Incline dumbbell curl demonstration at the gym',
     'incline-dumbbell-press': 'Incline dumbbell press demonstration at the gym',
@@ -2485,7 +2790,10 @@
     'leg-press-45': '45-degree plate-loaded leg press demonstration at the gym',
     'leg-press-calf-raise': 'Leg press calf raise demonstration at the gym',
     'lying-leg-curl': 'Plate-loaded lying leg curl demonstration at the gym',
+    'machine-back-extension': 'Matrix seated back extension demonstration at the gym',
     'machine-chest-press': 'Machine chest press demonstration at the gym',
+    'machine-hip-thrust': 'Matrix Glute Trainer hip thrust demonstration at the gym',
+    'machine-lateral-raise': 'Matrix seated lateral raise demonstration at the gym',
     'neutral-lat-pulldown': 'Neutral-grip lat pulldown demonstration at the gym',
     'overhead-cable-extension': 'Overhead cable triceps extension demonstration at the gym',
     'pallof-press': 'Pallof press demonstration at the gym',
@@ -2508,12 +2816,12 @@
     'triceps-pushdown': 'Triceps pushdown demonstration at the gym'
   };
 
-  const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat', 'hack-squat']);
+  const BANNED_SWAPS = new Set(['back-squat', 'front-squat', 'goblet-squat']);
   const EQUIPMENT_RANK = { machine: 50, cable: 40, dumbbell: 30, barbell: 20, bodyweight: 10, other: 0 };
   const SWAP_ALTERNATES = {
     'assisted-dip': ['dip', 'machine-dip', 'triceps-pushdown', 'rope-overhead-extension', 'machine-pushdown', 'overhead-cable-extension'],
-    'assisted-pull-up': ['lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'machine-row', 'seated-cable-row'],
-    'back-extension': ['romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust', 'good-morning'],
+    'assisted-pull-up': ['freemotion-lat-pulldown', 'lat-pulldown', 'neutral-lat-pulldown', 'straight-arm-pulldown', 'seated-cable-row'],
+    'back-extension': ['machine-back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'hip-thrust'],
     'barbell-bench-press': ['machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'pec-deck', 'cable-fly'],
     'barbell-overhead-press': ['hammer-shoulder-press', 'machine-shoulder-press', 'dumbbell-shoulder-press', 'cable-lateral-raise', 'lateral-raise'],
     'barbell-row': ['hammer-chest-supported-row', 'machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row'],
@@ -2521,24 +2829,33 @@
     'booty-builder-hip-thrust': ['hip-thrust', 'glute-bridge', 'cable-pull-through', 'back-extension', 'romanian-deadlift'],
     'bulgarian-split-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'walking-lunge', 'smith-machine-squat'],
     'cable-fly': ['pec-deck', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
-    'cable-lateral-raise': ['lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press', 'dumbbell-shoulder-press'],
+    'cable-lateral-raise': ['machine-lateral-raise', 'lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
     'cable-woodchop': ['pallof-press', 'side-plank', 'bicycle-crunch', 'cable-crunch', 'dead-bug'],
     'dead-bug': ['plank', 'pallof-press', 'reverse-crunch', 'bicycle-crunch', 'side-plank'],
     'dip': ['assisted-dip', 'machine-dip', 'triceps-pushdown', 'machine-pushdown', 'push-up'],
     'dumbbell-bench-press': ['machine-chest-press', 'incline-machine-press', 'pec-deck', 'cable-fly', 'barbell-bench-press'],
     'ez-bar-curl': ['cable-curl', 'dumbbell-curl', 'hammer-curl', 'incline-dumbbell-curl', 'barbell-curl'],
     'face-pull': ['reverse-pec-deck', 'cable-lateral-raise', 'rear-delt-row', 'lateral-raise', 'machine-shoulder-press'],
-    'hammer-chest-supported-row': ['machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row', 'barbell-row'],
+    'hammer-chest-supported-row': ['freemotion-high-row', 'machine-row', 'seated-cable-row', 'chest-supported-row', 'single-arm-cable-row'],
     'hammer-curl': ['cable-curl', 'dumbbell-curl', 'ez-bar-curl', 'incline-dumbbell-curl', 'barbell-curl'],
     'hammer-shoulder-press': ['machine-shoulder-press', 'dumbbell-shoulder-press', 'barbell-overhead-press', 'cable-lateral-raise', 'lateral-raise'],
     'hanging-knee-raise': ['reverse-crunch', 'cable-crunch', 'bicycle-crunch', 'dead-bug', 'plank'],
     'incline-dumbbell-curl': ['dumbbell-curl', 'hammer-curl', 'cable-curl', 'ez-bar-curl', 'barbell-curl'],
     'incline-dumbbell-press': ['incline-machine-press', 'incline-barbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'cable-fly'],
     'incline-machine-press': ['incline-dumbbell-press', 'machine-chest-press', 'dumbbell-bench-press', 'pec-deck', 'incline-barbell-press'],
-    'leg-press': ['leg-press-45', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
-    'leg-press-45': ['leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'hack-squat': ['leg-press-45', 'leg-press', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'freemotion-high-row': ['hammer-iso-lateral-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'single-arm-cable-row'],
+    'freemotion-lat-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'pull-up'],
+    'hammer-iso-lateral-high-row': ['freemotion-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'single-arm-cable-row'],
+    'lat-pulldown': ['freemotion-lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'pull-up'],
+    'lateral-raise': ['machine-lateral-raise', 'cable-lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
+    'leg-press': ['leg-press-45', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
+    'leg-press-45': ['leg-press', 'hack-squat', 'smith-machine-squat', 'leg-extension', 'bulgarian-split-squat'],
     'lying-leg-curl': ['seated-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
-    'neutral-lat-pulldown': ['lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row', 'machine-row'],
+    'machine-back-extension': ['back-extension', 'romanian-deadlift', 'dumbbell-rdl', 'booty-builder-hip-thrust', 'good-morning'],
+    'machine-lateral-raise': ['cable-lateral-raise', 'lateral-raise', 'reverse-pec-deck', 'face-pull', 'machine-shoulder-press'],
+    'machine-row': ['freemotion-high-row', 'seated-cable-row', 'hammer-chest-supported-row', 'single-arm-cable-row', 'hammer-iso-lateral-high-row'],
+    'neutral-lat-pulldown': ['freemotion-lat-pulldown', 'lat-pulldown', 'assisted-pull-up', 'straight-arm-pulldown', 'seated-cable-row'],
     'overhead-cable-extension': ['rope-overhead-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
     'pallof-press': ['cable-woodchop', 'dead-bug', 'plank', 'side-plank', 'cable-crunch'],
     'pec-deck': ['cable-fly', 'machine-chest-press', 'dumbbell-bench-press', 'incline-machine-press', 'push-up'],
@@ -2547,14 +2864,14 @@
     'reverse-pec-deck': ['face-pull', 'rear-delt-row', 'cable-lateral-raise', 'lateral-raise', 'dumbbell-shoulder-press'],
     'romanian-deadlift': ['dumbbell-rdl', 'trap-bar-deadlift', 'conventional-deadlift', 'lying-leg-curl', 'seated-leg-curl'],
     'rope-overhead-extension': ['overhead-cable-extension', 'triceps-pushdown', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip'],
-    'seated-cable-row': ['machine-row', 'single-arm-cable-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
+    'seated-cable-row': ['freemotion-high-row', 'machine-row', 'single-arm-cable-row', 'hammer-chest-supported-row', 'hammer-iso-lateral-high-row'],
     'seated-calf-raise': ['standing-calf-raise', 'leg-press-calf-raise', 'leg-press', 'leg-press-45'],
     'seated-leg-curl': ['lying-leg-curl', 'dumbbell-rdl', 'romanian-deadlift', 'cable-pull-through', 'trap-bar-deadlift'],
     'side-plank': ['plank', 'cable-woodchop', 'bicycle-crunch', 'pallof-press', 'dead-bug'],
-    'single-arm-cable-row': ['seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'chest-supported-row', 'barbell-row'],
-    'smith-machine-squat': ['leg-press-45', 'leg-press', 'leg-extension', 'bulgarian-split-squat', 'walking-lunge'],
+    'single-arm-cable-row': ['freemotion-high-row', 'seated-cable-row', 'machine-row', 'hammer-chest-supported-row', 'hammer-iso-lateral-high-row'],
+    'smith-machine-squat': ['leg-press-45', 'hack-squat', 'leg-press', 'leg-extension', 'bulgarian-split-squat'],
     'standing-calf-raise': ['seated-calf-raise', 'leg-press-calf-raise', 'leg-press-45', 'leg-press'],
-    'straight-arm-pulldown': ['lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover', 'seated-cable-row'],
+    'straight-arm-pulldown': ['freemotion-lat-pulldown', 'lat-pulldown', 'neutral-lat-pulldown', 'assisted-pull-up', 'dumbbell-pullover'],
     'trap-bar-deadlift': ['conventional-deadlift', 'romanian-deadlift', 'dumbbell-rdl', 'leg-press-45', 'back-extension'],
     'triceps-pushdown': ['rope-overhead-extension', 'overhead-cable-extension', 'machine-pushdown', 'overhead-dumbbell-extension', 'assisted-dip']
   };
@@ -2833,8 +3150,8 @@
     return Object.keys(FORM_VIDEOS);
   }
 
-  const IMAGE_VERSION = '20261223b';
-  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row']);
+  const IMAGE_VERSION = '20261230a';
+  const HERO_ONLY = new Set(['matrix-abdominal-crunch', 'matrix-rotary-torso', 'dumbbell-reverse-lunge', 'hammer-iso-lateral-high-row', 'hammer-mts-kneeling-leg-curl', 'hip-abductor-machine', 'machine-back-extension', 'machine-lateral-raise', 'freemotion-lat-pulldown', 'freemotion-high-row']);
 
   function photoSlug(exercise) {
     if (exercise?.slug) return exercise.slug;
@@ -3066,6 +3383,171 @@
     return { total: entries.length, completed, remaining: Math.max(0, entries.length - completed) };
   }
 
+  function entryDisplayName(bundle, entry, lang) {
+    const exercise = exerciseMap(bundle).get(entry?.exercise_id);
+    return exercise ? nameOf(exercise, lang) : '';
+  }
+
+  function entrySetCursor(bundle, entryId) {
+    const sets = setsFor(bundle, entryId);
+    const working = sets.filter((row) => !flag(row.is_warmup));
+    const pool = working.length ? working : sets;
+    const done = pool.filter((row) => flag(row.is_done)).length;
+    const openIndex = pool.findIndex((row) => !flag(row.is_done));
+    return {
+      done,
+      total: pool.length,
+      current: openIndex >= 0 ? openIndex + 1 : Math.max(pool.length, 1),
+      complete: pool.length > 0 && openIndex < 0
+    };
+  }
+
+  function supersetMembers(entries, entry) {
+    const key = supersetKey(entry);
+    if (!key) return [];
+    return sessionExerciseGroups(entries).find((group) => group.key === key)?.entries || [];
+  }
+
+  function openSupersetPartner(bundle, entries, entry) {
+    const group = supersetMembers(entries, entry);
+    if (group.length < 2) return null;
+    return group.find((row) => row.id !== entry.id && !entryIsComplete(bundle, row.id)) || null;
+  }
+
+  function focusContext(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || entries[0] || null;
+    if (!entry) return null;
+    const cursor = entrySetCursor(bundle, entry.id);
+    const group = supersetMembers(entries, entry);
+    const place = group.findIndex((row) => row.id === entry.id) + 1;
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    const setLine = locale === 'pt'
+      ? `Série ${cursor.current} de ${cursor.total}`
+      : `Set ${cursor.current} of ${cursor.total}`;
+    return {
+      name: entryDisplayName(bundle, entry, locale),
+      setLine,
+      supersetLine: group.length > 1 ? `${locale === 'pt' ? 'Supersérie' : 'Superset'} ${place}/${group.length}` : '',
+      upNext: next ? entryDisplayName(bundle, next, locale) : (locale === 'pt' ? 'Último exercício' : 'Last exercise'),
+      last: !next,
+      complete: cursor.complete
+    };
+  }
+
+  function stickyNextAction(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || null;
+    if (!entry || !entryIsComplete(bundle, entry.id)) return null;
+    const progress = sessionExerciseProgress(bundle, session.id);
+    if (progress.remaining === 0) {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null
+      };
+    }
+    const partner = openSupersetPartner(bundle, entries, entry);
+    if (partner) {
+      const name = entryDisplayName(bundle, partner, locale);
+      return {
+        kind: 'partner',
+        label: locale === 'pt' ? `Ir para ${name}` : `Go to ${name}`,
+        targetId: partner.id,
+        name
+      };
+    }
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    if (!next) {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null
+      };
+    }
+    const name = entryDisplayName(bundle, next, locale);
+    return {
+      kind: 'next',
+      label: locale === 'pt' ? `Próximo: ${name}` : `Next: ${name}`,
+      targetId: next.id,
+      name
+    };
+  }
+
+  function restNextCue(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || entries[0] || null;
+    if (!session || !entry) {
+      return { kind: 'done', label: locale === 'pt' ? 'Todas as séries concluídas' : 'All sets complete' };
+    }
+    const cursor = entrySetCursor(bundle, entry.id);
+    if (!cursor.complete) {
+      const setLine = locale === 'pt'
+        ? `Série ${cursor.current} de ${cursor.total}`
+        : `Set ${cursor.current} of ${cursor.total}`;
+      return {
+        kind: 'set',
+        label: locale === 'pt' ? `Próxima: ${setLine}` : `Next: ${setLine}`
+      };
+    }
+    const partner = openSupersetPartner(bundle, entries, entry);
+    if (partner) {
+      const name = entryDisplayName(bundle, partner, locale);
+      return {
+        kind: 'partner',
+        label: locale === 'pt' ? `Próxima: ${name} (Supersérie)` : `Next: ${name} (Superset)`,
+        targetId: partner.id,
+        name
+      };
+    }
+    if (sessionExerciseProgress(bundle, session.id).remaining === 0) {
+      return { kind: 'done', label: locale === 'pt' ? 'Todas as séries concluídas' : 'All sets complete' };
+    }
+    const next = nextUncompletedEntry(bundle, entries, entry.id);
+    const name = next ? entryDisplayName(bundle, next, locale) : '';
+    return {
+      kind: 'exercise',
+      label: locale === 'pt' ? `Próxima: ${name}` : `Next: ${name}`,
+      targetId: next?.id || null,
+      name
+    };
+  }
+
+  function restEndAction(bundle, session, focusEntryId, lang) {
+    const locale = lang === 'pt' ? 'pt' : 'en';
+    const entries = session ? sessionExercisesFor(bundle, session.id) : [];
+    const entry = entries.find((row) => row.id === focusEntryId) || null;
+    if (!entry || !entryIsComplete(bundle, entry.id)) {
+      return {
+        kind: 'same',
+        label: locale === 'pt' ? 'Próxima série' : 'Next set',
+        targetId: entry?.id || null,
+        landAtTop: false,
+        focusSet: true
+      };
+    }
+    const next = stickyNextAction(bundle, session, entry.id, locale);
+    if (!next || next.kind === 'finish') {
+      return {
+        kind: 'finish',
+        label: locale === 'pt' ? 'Encerrar treino' : 'Finish workout',
+        targetId: null,
+        landAtTop: false,
+        focusSet: false
+      };
+    }
+    return {
+      kind: next.kind,
+      label: locale === 'pt' ? `Próximo: ${next.name}` : `Next: ${next.name}`,
+      targetId: next.targetId,
+      landAtTop: true,
+      focusSet: false
+    };
+  }
+
   function muscleBadge(muscle) {
     const key = String(muscle || '');
     if (key === 'upper_back' || key === 'lower_back') return { view: 'back', region: 'back', muscle: key };
@@ -3293,6 +3775,11 @@
     entryIsComplete,
     nextUncompletedEntry,
     sessionExerciseProgress,
+    entrySetCursor,
+    focusContext,
+    stickyNextAction,
+    restNextCue,
+    restEndAction,
     muscleBadge,
     isWarmupExercise,
     warmupSteps,

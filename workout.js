@@ -21,6 +21,7 @@
     rest: { en: 'Rest', pt: 'Descanso' },
     restDone: { en: 'Rest done', pt: 'Descanso feito' },
     restDoneAlert: { en: 'Rest done. Time for your next set.', pt: 'Descanso concluído. Hora da próxima série.' },
+    restOverGo: { en: 'Rest over, go!', pt: 'Descanso acabou, vai!' },
     restDoneNoticeTitle: { en: 'Rest done', pt: 'Descanso concluído' },
     restDoneNoticeBody: { en: 'Time for your next set', pt: 'Hora da próxima série' },
     nextSetTarget: { en: 'Next set', pt: 'Próxima série' },
@@ -127,6 +128,7 @@
     noHistory: { en: 'No finished workouts yet.', pt: 'Ainda não há treinos concluídos.' },
     noPlan: { en: 'The training plan will show here after the workouts migration is applied.', pt: 'O plano aparece aqui depois que a migração de treinos for aplicada.' },
     search: { en: 'Search exercises', pt: 'Buscar exercícios' },
+    noMatch: { en: 'No exercises match', pt: 'Nenhum exercício corresponde' },
     custom: { en: 'New exercise', pt: 'Novo exercício' },
     saveExercise: { en: 'Save exercise', pt: 'Salvar exercício' },
     name: { en: 'Name', pt: 'Nome' },
@@ -216,6 +218,12 @@
     time: { en: 'Time', pt: 'Tempo' },
     exerciseList: { en: 'Exercise List', pt: 'Lista de exercícios' },
     currentExercise: { en: 'Current Exercise', pt: 'Exercício atual' },
+    currentBadge: { en: 'Current', pt: 'Atual' },
+    upNextNamed: { en: 'Up next: {name}', pt: 'A seguir: {name}' },
+    lastExercise: { en: 'Last exercise', pt: 'Último exercício' },
+    goToNamed: { en: 'Go to {name}', pt: 'Ir para {name}' },
+    finishWorkoutShort: { en: 'Finish workout', pt: 'Encerrar treino' },
+    allSetsComplete: { en: 'All sets complete', pt: 'Todas as séries concluídas' },
     nextExercises: { en: 'Next Exercises', pt: 'Próximos exercícios' },
     earlierExercises: { en: 'Earlier', pt: 'Anteriores' },
     remainingExercises: { en: 'Remaining', pt: 'Restantes' },
@@ -297,6 +305,7 @@
   let restAlarmTimer = null;
   let flushing = null;
   let audioCtx = null;
+  let alertAudio = null;
   let audioReleaseTimer = null;
   let wakeLock = null;
   let plateSetId = null;
@@ -474,7 +483,8 @@
       total: rest.total,
       label: rest.label || '',
       fired: Boolean(rest.fired),
-      chimed: Boolean(rest.chimed)
+      chimed: Boolean(rest.chimed),
+      alertDismissed: Boolean(rest.alertDismissed)
     };
   }
 
@@ -486,7 +496,8 @@
         elapsed: Math.max(0, Number(state.elapsed) || 0),
         running: Boolean(state.running),
         startedAt: state.running ? Number(state.startedAt) || Date.now() : null,
-        held: Boolean(state.held)
+        held: Boolean(state.held),
+        used: Boolean(state.used || state.running || state.held)
       };
     }
     return out;
@@ -500,7 +511,8 @@
         elapsed: Math.max(0, Number(state?.elapsed) || 0),
         running: Boolean(state?.running),
         startedAt: state?.running ? Number(state.startedAt) || Date.now() : null,
-        held: Boolean(state?.held)
+        held: Boolean(state?.held),
+        used: Boolean(state?.used || state?.running || state?.held)
       };
     }
   }
@@ -514,7 +526,8 @@
         total: Number(saved.total) || 0,
         label: saved.label || '',
         fired: Boolean(saved.fired),
-        chimed: Boolean(saved.chimed)
+        chimed: Boolean(saved.chimed),
+        alertDismissed: Boolean(saved.alertDismissed)
       };
       return;
     }
@@ -526,7 +539,8 @@
       total: Number(saved.total) || 0,
       label: saved.label || '',
       fired: Boolean(saved.fired),
-      chimed: Boolean(saved.chimed)
+      chimed: Boolean(saved.chimed),
+      alertDismissed: Boolean(saved.alertDismissed)
     };
   }
 
@@ -735,6 +749,7 @@
       level: parsed.level
     };
     mutate([upsertOp('workout_sets', next)], { paintNow: false });
+    syncIdleDurationTimer(id);
     if (!element) return;
     if (patch.weight != null) element.value = weightField(next.weight_kg);
     if (patch.reps != null) element.value = next.reps == null ? '' : String(next.reps);
@@ -744,6 +759,53 @@
     if (patch.incline != null) element.value = next.incline_pct == null ? '' : String(next.incline_pct);
     if (patch.level != null) element.value = next.level == null ? '' : String(next.level);
     if (patch.rpe != null) element.value = next.rpe == null ? '' : String(next.rpe);
+  }
+
+  function visibleSetPatch(id) {
+    const patch = {};
+    for (const field of ['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level']) {
+      const input = document.querySelector(`[data-field="${CSS.escape(field)}"][data-id="${CSS.escape(id)}"]`);
+      if (input) patch[field] = input.value;
+    }
+    return patch;
+  }
+
+  function commitVisibleSetFields(id) {
+    if (!id) return;
+    const patch = visibleSetPatch(id);
+    if (Object.keys(patch).length) commitSet(id, patch);
+  }
+
+  function timerWasUsed(state) {
+    return Boolean(state && (state.running || state.held || state.used));
+  }
+
+  function syncIdleDurationTimer(id) {
+    const set = (bundle.sets || []).find((row) => row.id === id);
+    if (!set) return;
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+    const exercise = exerciseForSet(set);
+    const type = model().trackingTypeOf(exercise);
+    const seconds = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
+    if (model().isCardioType(type) && cardioTimers[id] && !cardioTimers[id].running && !timerWasUsed(cardioTimers[id])) {
+      cardioTimers[id] = { ...cardioTimers[id], elapsed: seconds };
+    }
+  }
+
+  function adoptTypedDuration(id) {
+    const set = (bundle.sets || []).find((row) => row.id === id);
+    if (!set) return;
+    const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
+    const exercise = exerciseForSet(set);
+    const type = model().trackingTypeOf(exercise);
+    const seconds = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
+    if (model().isCardioType(type) && cardioTimers[id] && !cardioTimers[id].running) {
+      cardioTimers[id] = { ...cardioTimers[id], elapsed: seconds };
+    }
+    if (type === 'timed_hold' && holdTimers[id] && !holdTimers[id].running) {
+      holdTimers[id] = { ...holdTimers[id], elapsed: seconds };
+    }
+    paintLiveClocks();
   }
 
   function captureActiveField() {
@@ -919,11 +981,50 @@
     audioReleaseTimer = setTimeout(() => {
       audioReleaseTimer = null;
       releaseAudio();
-    }, 1000);
+    }, 2200);
+  }
+
+  function alertAudioSrc() {
+    return `${assetUrl('assets/workout-alert.wav')}?v=20261230a`;
+  }
+
+  function ensureAlertAudio() {
+    if (alertAudio || typeof Audio !== 'function') return alertAudio;
+    try {
+      alertAudio = new Audio(alertAudioSrc());
+      alertAudio.preload = 'auto';
+      alertAudio.setAttribute('playsinline', '');
+      alertAudio.volume = 1;
+    } catch (error) {
+      alertAudio = null;
+    }
+    return alertAudio;
+  }
+
+  function unlockAlertAudio() {
+    if (!soundOn()) return;
+    const node = ensureAlertAudio();
+    if (!node) return;
+    try {
+      node.muted = true;
+      const played = node.play();
+      const finish = () => {
+        try {
+          node.pause();
+          node.currentTime = 0;
+        } catch (error) { /* already stopped */ }
+        node.muted = false;
+      };
+      if (played && typeof played.then === 'function') played.then(finish).catch(() => { node.muted = false; });
+      else finish();
+    } catch (error) {
+      try { node.muted = false; } catch (ignore) { /* audio stays locked until the next tap */ }
+    }
   }
 
   function primeAudio(sessionType) {
     if (!soundOn()) return;
+    unlockAlertAudio();
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     try {
@@ -942,14 +1043,15 @@
     } catch (error) { /* audio stays locked until the next tap */ }
   }
 
-  function tone(when, frequency, length) {
+  function tone(when, frequency, length, peak, type) {
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'sine';
+    const level = peak == null ? 0.18 : peak;
+    osc.type = type || 'sine';
     osc.frequency.setValueAtTime(frequency, when);
     gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(0.18, when + 0.02);
+    gain.gain.exponentialRampToValueAtTime(level, when + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -961,17 +1063,84 @@
     return document.hidden || document.visibilityState === 'hidden';
   }
 
-  function playRestChime() {
+  function softAlertNote(when, frequency, duration, decay, dest) {
+    if (!audioCtx) return;
+    const mix = audioCtx.createGain();
+    mix.gain.setValueAtTime(0.0001, when);
+    mix.gain.exponentialRampToValueAtTime(0.89, when + 0.004);
+    mix.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.89 * Math.exp(-duration / decay)), when + duration);
+    mix.connect(dest);
+    for (const [mult, level] of [[1, 1], [3, 0.2]]) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency * mult, when);
+      gain.gain.setValueAtTime(level, when);
+      osc.connect(gain);
+      gain.connect(mix);
+      osc.start(when);
+      osc.stop(when + duration + 0.02);
+    }
+  }
+
+  function playUrgentWebAudio() {
     if (!soundOn() || !audioCtx || audioCtx.state !== 'running') {
       releaseAudio();
       return false;
     }
     const now = audioCtx.currentTime;
-    tone(now, 880, 0.22);
-    tone(now + 0.26, 1175, 0.34);
-    if (rest) rest.chimed = true;
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-18, now);
+    compressor.knee.setValueAtTime(12, now);
+    compressor.ratio.setValueAtTime(3, now);
+    compressor.attack.setValueAtTime(0.006, now);
+    compressor.release.setValueAtTime(0.16, now);
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.89, now);
+    compressor.connect(master);
+    master.connect(audioCtx.destination);
+    softAlertNote(now, 1047, 0.09, 0.08, compressor);
+    softAlertNote(now + 0.16, 1047, 0.09, 0.08, compressor);
+    softAlertNote(now + 0.32, 1568, 0.28, 0.2, compressor);
     releaseAudioSoon();
     return true;
+  }
+
+  function playUrgentAlert() {
+    if (!soundOn()) return false;
+    setAmbientAudioSession();
+    const node = ensureAlertAudio();
+    if (node) {
+      try {
+        node.muted = false;
+        node.volume = 1;
+        node.currentTime = 0;
+        const played = node.play();
+        if (played && typeof played.then === 'function') {
+          played.catch(() => { playUrgentWebAudio(); });
+          if (rest) rest.chimed = true;
+          return true;
+        }
+        if (rest) rest.chimed = true;
+        return true;
+      } catch (error) { /* fall through to Web Audio */ }
+    }
+    if (!audioCtx) primeAudio('ambient');
+    if (audioCtx && audioCtx.state === 'suspended' && audioCtx.resume) {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.then === 'function') {
+        resumed.then(() => playUrgentWebAudio()).catch(() => { releaseAudio(); });
+        if (rest) rest.chimed = true;
+        return true;
+      }
+    }
+    const played = playUrgentWebAudio();
+    if (played && rest) rest.chimed = true;
+    return played;
+  }
+
+  function playRestChime() {
+    return playUrgentAlert();
   }
 
   function playSetCheckBeep() {
@@ -1057,28 +1226,52 @@
     }
   }
 
+  function restFlashNode() {
+    let node = $('workout-rest-flash');
+    if (node) return node;
+    node = document.createElement('button');
+    node.id = 'workout-rest-flash';
+    node.className = 'wo-rest-flash is-hidden';
+    node.type = 'button';
+    node.setAttribute('aria-live', 'assertive');
+    document.body.append(node);
+    node.addEventListener('click', () => dismissRestFlash());
+    return node;
+  }
+
+  function showRestFlash() {
+    const node = restFlashNode();
+    node.textContent = t('restOverGo');
+    node.classList.remove('is-hidden');
+    document.body.classList.add('wo-rest-flash-on');
+  }
+
+  function hideRestFlash() {
+    const node = $('workout-rest-flash');
+    if (node) node.classList.add('is-hidden');
+    document.body.classList.remove('wo-rest-flash-on');
+  }
+
+  function dismissRestFlash() {
+    if (rest) rest.alertDismissed = true;
+    hideRestFlash();
+    persistRest();
+  }
+
+  function syncRestFlash() {
+    if (rest && rest.fired && !rest.alertDismissed) showRestFlash();
+    else hideRestFlash();
+  }
+
   function playRestChimeNow() {
     if (rest) rest.chimed = true;
     if (!soundOn()) return;
-    setTransientAudioSession();
-    if (!audioCtx) primeAudio('transient');
-    if (!audioCtx) {
-      setAmbientAudioSession();
-      return;
-    }
-    if (audioCtx.state === 'suspended' && audioCtx.resume) {
-      const resumed = audioCtx.resume();
-      if (resumed && typeof resumed.then === 'function') {
-        resumed.then(() => playRestChime()).catch(() => { releaseAudio(); });
-        return;
-      }
-    }
-    playRestChime();
+    playUrgentAlert();
   }
 
   function beep() {
     try {
-      if (navigator.vibrate) navigator.vibrate([180, 70, 220]);
+      if (navigator.vibrate) navigator.vibrate([240, 90, 240, 90, 480]);
     } catch (error) { /* vibration is optional */ }
     notifyRestDone();
     if (restAlertHidden()) {
@@ -1168,7 +1361,9 @@
       frozen: Math.max(0, Math.ceil((rest.deadline - Date.now()) / 1000)),
       total: rest.total,
       label: rest.label,
-      fired: rest.fired
+      fired: rest.fired,
+      chimed: rest.chimed,
+      alertDismissed: rest.alertDismissed
     };
     persistRest();
   }
@@ -1185,7 +1380,9 @@
       deadline: Date.now() + rest.frozen * 1000,
       total: rest.total,
       label: rest.label,
-      fired: rest.fired
+      fired: rest.fired,
+      chimed: rest.chimed,
+      alertDismissed: rest.alertDismissed
     };
     persistRest();
     scheduleRestAlarm();
@@ -1205,7 +1402,7 @@
     const minus = $('workout-rest-minus');
     const plus = $('workout-rest-plus');
     const mute = $('workout-rest-mute');
-    if (skip) skip.textContent = done ? t('nextSet') : t('skip');
+    if (skip) skip.textContent = done ? restEndButtonLabel() : t('skip');
     if (dismiss) {
       dismiss.textContent = t('dismiss');
       dismiss.classList.toggle('is-hidden', !done);
@@ -1227,6 +1424,7 @@
       clearRestAlarm();
       box.classList.add('is-hidden');
       box.classList.remove('is-done');
+      hideRestFlash();
       return;
     }
     if (!active()) {
@@ -1235,6 +1433,7 @@
       clearRestAlarm();
       box.classList.add('is-hidden');
       box.classList.remove('is-done');
+      hideRestFlash();
       document.body.classList.remove('wo-resting');
       return;
     }
@@ -1247,6 +1446,7 @@
       paintRing(rest.frozen);
       box.classList.toggle('is-done', rest.frozen <= 0);
       syncRestChrome(rest.frozen <= 0);
+      syncRestFlash();
       return;
     }
     const remain = Math.ceil((rest.deadline - Date.now()) / 1000);
@@ -1259,15 +1459,18 @@
       syncRestChrome(true);
       if (!rest.fired) {
         rest.fired = true;
+        rest.alertDismissed = false;
         persistRest();
         beep();
       }
+      syncRestFlash();
     } else {
       if (clock) clock.textContent = model().formatRest(remain);
-      if (label) label.textContent = rest.label ? `${t('rest')} · ${rest.label}` : t('rest');
+      if (label) label.textContent = restRunningLabel();
       paintRing(remain);
       box.classList.remove('is-done');
       syncRestChrome(false);
+      hideRestFlash();
       scheduleRestAlarm();
     }
   }
@@ -1280,6 +1483,7 @@
       rest.total = Math.max(Number(rest.total) || 0, rest.frozen);
       rest.fired = false;
       rest.chimed = false;
+      rest.alertDismissed = false;
       persistRest();
       paintRest();
       return;
@@ -1289,6 +1493,7 @@
     rest.total = Math.max(Number(rest.total) || 0, remain);
     rest.fired = false;
     rest.chimed = false;
+    rest.alertDismissed = false;
     persistRest();
     paintRest();
   }
@@ -1328,8 +1533,10 @@
       total: seconds,
       label: model().nameOf(exercise, lang),
       fired: false,
-      chimed: false
+      chimed: false,
+      alertDismissed: false
     };
+    hideRestFlash();
     if (soundOn()) primeAudio();
     persistRest();
     paintRest();
@@ -1444,22 +1651,21 @@
     return document.activeElement === next;
   }
 
-  function goToNextOpenSet() {
+  function restRunningLabel() {
     const session = active();
-    if (!session) return;
-    const entries = sessionEntries(session);
-    let entry = currentFocus(session);
-    let nextSet = entry ? model().setsFor(bundle, entry.id).find((row) => !row.is_done) : null;
-    if (!nextSet) {
-      const nextEntry = model().nextUncompletedEntry(bundle, entries, entry?.id);
-      if (nextEntry) {
-        focusId = nextEntry.id;
-        persist();
-        paint();
-        entry = nextEntry;
-        nextSet = model().setsFor(bundle, entry.id).find((row) => !row.is_done);
-      }
-    }
+    const entry = session ? currentFocus(session) : null;
+    const cue = session ? model().restNextCue(bundle, session, entry?.id, lang) : null;
+    return cue?.label || t('rest');
+  }
+
+  function restEndButtonLabel() {
+    const session = active();
+    const entry = session ? currentFocus(session) : null;
+    const action = session ? model().restEndAction(bundle, session, entry?.id, lang) : null;
+    return action?.label || t('nextSet');
+  }
+
+  function focusOpenSet(nextSet) {
     const target = nextSet
       ? (document.querySelector(`[data-field="reps"][data-id="${nextSet.id}"]`)
         || document.querySelector(`[data-field="seconds"][data-id="${nextSet.id}"]`)
@@ -1473,20 +1679,70 @@
     }
   }
 
-  function revealNextWork(entryId) {
-    const entry = entryId ? (bundle.sessionExercises || []).find((row) => row.id === entryId) : null;
-    if (entry && model().supersetKey(entry)) return;
+  function goToNextOpenSet() {
+    const session = active();
+    if (!session) return;
+    const entry = currentFocus(session);
+    const action = model().restEndAction(bundle, session, entry?.id, lang);
+    if (!action || action.kind === 'same') {
+      const nextSet = entry ? model().setsFor(bundle, entry.id).find((row) => !row.is_done) : null;
+      focusOpenSet(nextSet);
+      return;
+    }
+    if (action.kind === 'finish') {
+      requestFinishWorkout();
+      return;
+    }
+    if (action.targetId) {
+      clearAdvance();
+      focusId = action.targetId;
+      persist();
+      paint();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  let listOpenTimer = null;
+
+  function clearListOpenTimer() {
+    if (!listOpenTimer) return;
+    clearTimeout(listOpenTimer);
+    listOpenTimer = null;
+  }
+
+  function scrollNextSetIntoView(entryId) {
     const sets = entryId ? model().setsFor(bundle, entryId) : [];
-    const next = sets.find((row) => !row.is_done);
-    const node = next
-      ? (document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`)?.closest('.wo-focus-set, .wo-set')
+    const next = currentOpenSet(sets);
+    const card = next
+      ? (document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`)?.closest('.wo-focus-set')
         || document.querySelector(`[data-act="set-done"][data-id="${next.id}"]`))
-      : document.querySelector('.wo-focus-nav');
-    if (!node) return;
-    const floor = window.innerHeight - 12;
-    const box = node.getBoundingClientRect();
-    if (box.bottom > floor) window.scrollBy(0, box.bottom - floor + 8);
-    else if (box.top < 72) window.scrollBy(0, box.top - 80);
+      : null;
+    if (!card) return;
+    const stick = document.querySelector('.wo-focus-stick');
+    const top = Math.round((stick?.getBoundingClientRect().bottom || 0) + 8);
+    const restBox = document.getElementById('workout-rest');
+    const restTop = restBox && !restBox.classList.contains('is-hidden')
+      ? restBox.getBoundingClientRect().top
+      : window.innerHeight;
+    const box = card.getBoundingClientRect();
+    let delta = box.top - top;
+    if (box.bottom - delta > restTop - 8) delta = box.bottom - (restTop - 8);
+    if (Math.abs(delta) < 2) return;
+    try { window.scrollBy({ top: delta, behavior: 'smooth' }); } catch (error) { window.scrollBy(0, delta); }
+  }
+
+  function scheduleExerciseListOpen(entryId) {
+    clearListOpenTimer();
+    listOpenTimer = setTimeout(() => {
+      listOpenTimer = null;
+      const session = active();
+      if (!session || focusId !== entryId) return;
+      if (!model().entryIsComplete(bundle, entryId)) return;
+      if (listOpen || exitOpen || restPrefOpen) return;
+      listOpen = true;
+      persist();
+      paint();
+    }, 350);
   }
 
   function requestFinishWorkout() {
@@ -2338,7 +2594,7 @@
   function cardioFields(set, entry, exercise) {
     const type = model().trackingTypeOf(exercise);
     const wrap = el('div', 'wo-cardio');
-    const state = cardioTimers[set.id] || { elapsed: model().durationSecondsOf(set, type, entry.count_unit) || 0, running: false, startedAt: null };
+    const state = cardioTimers[set.id] || { elapsed: model().durationSecondsOf(set, type, entry.count_unit) || 0, running: false, startedAt: null, held: false, used: false };
     cardioTimers[set.id] = state;
     const clock = el('strong', 'wo-cardio-clock', model().formatClock(timerSeconds(state)));
     clock.dataset.cardioClock = set.id;
@@ -2364,7 +2620,7 @@
   function holdFields(set, entry, exercise) {
     const wrap = el('div', 'wo-hold');
     const seeded = set.is_done ? (model().durationSecondsOf(set, 'timed_hold', entry.count_unit) || 0) : 0;
-    const state = holdTimers[set.id] || { elapsed: seeded, running: false, startedAt: null };
+    const state = holdTimers[set.id] || { elapsed: seeded, running: false, startedAt: null, held: false, used: false };
     holdTimers[set.id] = state;
     const clock = el('strong', 'wo-hold-clock', model().formatClock(timerSeconds(state)));
     clock.dataset.holdClock = set.id;
@@ -2513,22 +2769,20 @@
     copy.append(title);
     copy.append(el('span', '', listTarget(session, entry)));
     const badges = el('div', 'wo-list-badges');
-    if (done) badges.append(el('span', 'wo-list-badge is-done', t('completedExercises')));
-    if (current) badges.append(el('span', 'wo-list-badge is-current', t('currentExercise')));
-    if (entry.id === upNextId) badges.append(el('span', 'wo-list-badge is-up-next', t('upNext')));
+    if (current) badges.append(el('span', 'wo-list-badge is-current', t('currentBadge')));
+    if (!current && done) badges.append(el('span', 'wo-list-badge is-done', t('completedExercises')));
+    if (!current && entry.id === upNextId) badges.append(el('span', 'wo-list-badge is-up-next', t('upNext')));
     if (badges.childElementCount) copy.append(badges);
-    const mark = done ? el('span', 'wo-list-check', '✓') : muscleBadgeNode(exercise?.muscle_group);
+    const mark = done ? el('span', `wo-list-check${current ? ' is-current' : ''}`, '✓') : muscleBadgeNode(exercise?.muscle_group);
     if (done) mark.setAttribute('aria-hidden', 'true');
     button.append(copy, mark);
     return button;
   }
 
   function listUpNextId(session, entries, current) {
-    if (current && !model().entryIsComplete(bundle, current.id)) {
-      const after = model().nextUncompletedEntry(bundle, entries, current.id);
-      return after?.id || current.id;
-    }
-    return model().nextUncompletedEntry(bundle, entries, current?.id)?.id || null;
+    const next = model().nextUncompletedEntry(bundle, entries, current?.id);
+    if (next && next.id !== current?.id) return next.id;
+    return null;
   }
 
   function paintExerciseList(session) {
@@ -2546,31 +2800,16 @@
     const entries = sessionEntries(session);
     const current = currentFocus(session);
     const upNextId = listUpNextId(session, entries, current);
-    const progress = model().sessionExerciseProgress(bundle, session.id);
-    const remaining = [];
-    const completed = [];
     for (const group of model().sessionExerciseGroups(entries)) {
-      if (group.entries.every((entry) => model().entryIsComplete(bundle, entry.id))) completed.push(group);
-      else remaining.push(group);
-    }
-    if (completed.length) {
-      const doneHead = el('p', 'wo-list-kicker is-done');
-      const check = el('span', 'wo-list-kicker-check', '✓');
-      check.setAttribute('aria-hidden', 'true');
-      doneHead.append(check, document.createTextNode(` ${t('doneExercises')} (${progress.completed}/${progress.total})`));
-      sheet.append(doneHead);
-      for (const group of completed) sheet.append(listGroupCard(session, group, current?.id, upNextId));
-    }
-    if (remaining.length) {
-      sheet.append(el('p', 'wo-list-kicker is-current', t('remainingExercises')));
-      for (const group of remaining) sheet.append(listGroupCard(session, group, current?.id, upNextId));
+      sheet.append(listGroupCard(session, group, current?.id, upNextId));
     }
     const tools = el('div', 'wo-list-tools');
     tools.append(actionButton('button secondary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
     if (model().finisherForDate(bundle, today())) tools.append(actionButton('button secondary wo-go', t('addFinisher'), 'add-finisher'));
     tools.append(actionButton('button secondary wo-go', restPrefLabel(), 'open-rest-pref'));
     tools.append(actionButton('button secondary wo-go', session.paused_at ? t('resume') : t('pause'), 'focus-pause'));
-    tools.append(actionButton('button secondary wo-go', t('finishWorkout'), 'end-workout'));
+    const workoutDone = model().sessionExerciseProgress(bundle, session.id).remaining === 0;
+    tools.append(actionButton(`${workoutDone ? 'button primary wo-list-finish' : 'button secondary'} wo-go`, t('finishWorkout'), 'end-workout'));
     if (pendingFinish) tools.append(finishConfirm());
     sheet.append(tools);
     back.append(sheet);
@@ -2724,8 +2963,8 @@
     return wrap;
   }
 
-  function focusSetRow(set, entry, exercise, index, last, isPr) {
-    const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}`);
+  function focusSetRow(set, entry, exercise, index, last, isPr, isNext) {
+    const row = el('div', `wo-focus-set${set.is_done ? ' is-done' : ''}${set.is_warmup ? ' is-warm' : ''}${isNext ? ' is-next' : ''}`);
     const prior = model().priorSetAt(last, index);
     const type = model().trackingTypeOf(exercise);
     const unit = lang === 'en' ? 'lb' : 'kg';
@@ -2819,6 +3058,99 @@
     return card;
   }
 
+  function focusThumb(session, entry, index, currentId) {
+    const exercise = model().exerciseMap(bundle).get(entry.exercise_id);
+    const done = model().entryIsComplete(bundle, entry.id);
+    const button = actionButton(`wo-focus-thumb${entry.id === currentId ? ' is-current' : ''}${done ? ' is-done' : ''}`, '', 'focus-jump', { id: entry.id });
+    button.setAttribute('aria-label', `${index + 1}. ${exercise ? model().nameOf(exercise, lang) : t('name')}`);
+    if (exercise) button.append(photoBlock(exercise, 'card'));
+    else button.append(el('span', 'wo-focus-thumb-fallback', String(index + 1)));
+    button.append(el('span', 'wo-focus-thumb-num', String(index + 1)));
+    if (done) {
+      const check = el('span', 'wo-focus-thumb-check', '✓');
+      check.setAttribute('aria-hidden', 'true');
+      button.append(check);
+    }
+    return button;
+  }
+
+  function paintFocusStrip(session, entries, currentId) {
+    const strip = el('div', 'wo-focus-strip');
+    strip.setAttribute('role', 'navigation');
+    strip.setAttribute('aria-label', t('exerciseList'));
+    const indexById = new Map(entries.map((entry, index) => [entry.id, index]));
+    for (const group of model().sessionExerciseGroups(entries)) {
+      if (group.entries.length > 1) {
+        const wrap = el('div', 'wo-focus-ss');
+        wrap.append(el('span', 'wo-focus-ss-tag', 'SS'));
+        for (const entry of group.entries) wrap.append(focusThumb(session, entry, indexById.get(entry.id), currentId));
+        strip.append(wrap);
+      } else {
+        const entry = group.entries[0];
+        strip.append(focusThumb(session, entry, indexById.get(entry.id), currentId));
+      }
+    }
+    return strip;
+  }
+
+  function paintFocusContext(session, entry) {
+    const cue = model().focusContext(bundle, session, entry?.id, lang);
+    const bar = el('div', 'wo-focus-context');
+    bar.hidden = true;
+    if (!cue) return bar;
+    const name = el('strong', 'wo-focus-context-name', cue.name);
+    const meta = el('span', 'wo-focus-context-meta', cue.supersetLine ? `${cue.setLine} · ${cue.supersetLine}` : cue.setLine);
+    const next = el('span', 'wo-focus-context-next', cue.last ? cue.upNext : fillCopy('upNextNamed', { name: cue.upNext }));
+    bar.append(name, meta, next);
+    return bar;
+  }
+
+  function paintStickyNext(session, entry) {
+    const action = model().stickyNextAction(bundle, session, entry?.id, lang);
+    document.body.classList.toggle('wo-next-ready', Boolean(action));
+    if (!action) return null;
+    const bar = el('div', 'wo-sticky-next');
+    const label = action.kind === 'finish' ? action.label : `${action.label} →`;
+    const button = action.kind === 'finish'
+      ? actionButton('button primary wo-sticky-next-btn', label, 'end-workout')
+      : actionButton('button primary wo-sticky-next-btn', label, 'sticky-next', { id: action.targetId });
+    bar.append(button);
+    return bar;
+  }
+
+  let focusChromeObserver = null;
+
+  function syncFocusChrome() {
+    const stick = document.querySelector('.wo-focus-stick');
+    const hero = document.querySelector('.wo-focus-hero');
+    const context = document.querySelector('.wo-focus-context');
+    const current = document.querySelector('.wo-focus-thumb.is-current');
+    if (current) {
+      try { current.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (error) { /* older phones skip this */ }
+    }
+    if (focusChromeObserver) {
+      focusChromeObserver.disconnect();
+      focusChromeObserver = null;
+    }
+    if (!stick || !hero || !context) {
+      document.body.classList.remove('wo-next-ready');
+      return;
+    }
+    const showContext = (visible) => {
+      context.hidden = visible;
+      stick.classList.toggle('is-context', !visible);
+    };
+    if (typeof IntersectionObserver === 'function') {
+      focusChromeObserver = new IntersectionObserver((entries) => {
+        const hit = entries[0];
+        showContext(Boolean(hit?.isIntersecting));
+      }, { root: null, threshold: 0.15, rootMargin: `-${Math.round(stick.getBoundingClientRect().height || 0)}px 0px 0px 0px` });
+      focusChromeObserver.observe(hero);
+    } else {
+      showContext(hero.getBoundingClientRect().bottom > (stick.getBoundingClientRect().bottom || 0));
+    }
+  }
+
   function paintFocus(session) {
     const root = el('div', 'wo-focus');
     const plates = paintPlates();
@@ -2829,6 +3161,7 @@
       focusId = entry.id;
       noteFocusVisit(entry);
     }
+    const stick = el('div', 'wo-focus-stick');
     const top = el('div', 'wo-focus-top');
     top.append(backButton(t('back'), 'focus-leave', null, t('backToToday')));
     const tools = el('div', 'wo-focus-top-tools');
@@ -2839,7 +3172,9 @@
     tools.append(restPill);
     tools.append(actionButton('wo-focus-pill', t('sessionTools'), 'open-exit'));
     top.append(tools);
-    root.append(top);
+    stick.append(top);
+    if (entry) stick.append(paintFocusStrip(session, entries, entry.id), paintFocusContext(session, entry));
+    root.append(stick);
     const stats = model().sessionLiveStats(bundle, session, new Date());
     const bar = el('div', `wo-focus-stats${session.paused_at ? ' is-paused' : ''}`);
     const time = actionButton('wo-focus-stat', '', 'focus-pause');
@@ -2860,6 +3195,7 @@
     bar.append(time, volume, reps);
     root.append(bar);
     if (!entry) {
+      document.body.classList.remove('wo-next-ready');
       root.append(el('p', 'small muted', t('emptySession')));
       root.append(actionButton('button primary wo-go', t('addExercise'), 'open-picker', { mode: 'add' }));
       root.append(extraWorkButton());
@@ -2906,7 +3242,8 @@
       exercise,
       index,
       last,
-      prs.has(set.id) || beatsLastSession(set, last)
+      prs.has(set.id) || beatsLastSession(set, last),
+      Boolean(openSet && set.id === openSet.id)
     )));
     root.append(actionButton('button secondary wo-go', model().isCardioType(model().trackingTypeOf(exercise)) ? t('addInterval') : t('addSet'), 'add-set', { id: entry.id }));
     const currentDone = model().entryIsComplete(bundle, entry.id);
@@ -2963,6 +3300,8 @@
       else if (next) tools.append(actionButton('button secondary wo-go', t('supersetNext'), 'link-session', { id: entry.id }));
       root.append(tools);
     }
+    const stickyNext = entry ? paintStickyNext(session, entry) : null;
+    if (stickyNext) root.append(stickyNext);
     if (listOpen) root.append(paintExerciseList(session));
     if (exitOpen) root.append(paintExitSheet(session));
     if (restPrefOpen) root.append(paintRestPrefSheet());
@@ -3072,7 +3411,9 @@
 
   function seedExtraSets(exercise) {
     const last = model().lastWorkingSets(bundle, exercise.id)[0] || null;
-    return [model().extraDraftFromLast(exercise, last, lang)];
+    const type = model().trackingTypeOf(exercise);
+    const count = model().defaultSetCount(type, model().defaultTargets(type).target_sets);
+    return Array.from({ length: count }, () => model().extraDraftFromLast(exercise, last, lang));
   }
 
   function pickExtraExercise(exerciseId) {
@@ -3146,22 +3487,7 @@
     wrap.append(el('p', 'small muted', t('extraBrowse')));
     const list = el('div', 'wo-picker');
     list.id = 'workout-extra-list';
-    const rows = model().filterExercises(bundle.exercises, {
-      query: extraLog.query,
-      muscle: extraLog.muscle,
-      lang,
-      includeArchived: false
-    });
-    if (!rows.length) list.append(el('p', 'small muted', t('noChart')));
-    for (const exercise of rows) {
-      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
-      button.append(photoBlock(exercise, 'thumb'));
-      const copy = el('div', 'wo-pick-copy');
-      copy.append(el('strong', '', model().nameOf(exercise, lang)));
-      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
-      button.append(copy);
-      list.append(button);
-    }
+    for (const node of extraRows()) list.append(node);
     wrap.append(list);
     wrap.append(customForm());
     return wrap;
@@ -3694,7 +4020,7 @@
       lang,
       includeArchived: false
     });
-    if (!rows.length) return [el('p', 'small muted', t('noChart'))];
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
     return rows.map((exercise) => {
       const row = el('div', 'wo-pick-row');
       const button = actionButton('wo-pick', '', 'pick', { id: exercise.id });
@@ -3708,6 +4034,25 @@
         row.append(actionButton('text-button', t('archive'), 'archive', { id: exercise.id }));
       }
       return row;
+    });
+  }
+
+  function extraRows() {
+    const rows = model().filterExercises(bundle.exercises, {
+      query: extraLog.query,
+      muscle: extraLog.muscle,
+      lang,
+      includeArchived: false
+    });
+    if (!rows.length) return [el('p', 'small muted', t('noMatch'))];
+    return rows.map((exercise) => {
+      const button = actionButton('wo-pick', '', 'extra-pick', { id: exercise.id });
+      button.append(photoBlock(exercise, 'thumb'));
+      const copy = el('div', 'wo-pick-copy');
+      copy.append(el('strong', '', model().nameOf(exercise, lang)));
+      copy.append(el('span', '', `${model().muscleLabel(exercise.muscle_group, lang)} · ${model().equipmentLabel(exercise.equipment, lang)}`));
+      button.append(copy);
+      return button;
     });
   }
 
@@ -3922,6 +4267,9 @@
     paintElapsed(active());
     const kept = restoreFocus();
     if (!kept) window.scrollTo(0, y);
+    const listSheet = document.querySelector('.wo-list-sheet');
+    if (listSheet && document.querySelector('.wo-list-finish')) listSheet.scrollTop = listSheet.scrollHeight;
+    syncFocusChrome();
     ensureTicks();
     syncWakeLock();
     syncNavHistory();
@@ -4245,13 +4593,17 @@
     if (act === 'minutes-step') {
       const current = model().durationMinutesOf(set, type, entry?.count_unit) || 0;
       const next = Math.max(0, Math.round((current + dir) * 10) / 10);
-      mutate([upsertOp('workout_sets', { ...set, duration_seconds: Math.round(next * 60), reps: Math.round(next) })]);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: Math.round(next * 60), reps: Math.round(next) })], { paintNow: false });
+      adoptTypedDuration(id);
+      paint();
       return;
     }
     if (act === 'seconds-step') {
       const current = model().durationSecondsOf(set, type, entry?.count_unit) || 0;
       const next = Math.max(0, current + dir * 5);
-      mutate([upsertOp('workout_sets', { ...set, duration_seconds: next, reps: next })]);
+      mutate([upsertOp('workout_sets', { ...set, duration_seconds: next, reps: next })], { paintNow: false });
+      adoptTypedDuration(id);
+      paint();
       return;
     }
     if (act === 'speed-step') {
@@ -4281,12 +4633,15 @@
   }
 
   function toggleDone(id) {
+    commitVisibleSetFields(id);
     const set = (bundle.sets || []).find((row) => row.id === id);
     if (!set) return;
     const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
     const session = entry ? (bundle.sessions || []).find((row) => row.id === entry.session_id) : null;
     const done = !set.is_done;
+    const wasComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
     if (soundOn()) primeAudio();
+    dismissRestFlash();
     if (done) playSetCheckBeep();
     if (done && session?.status === 'active') {
       const move = model().restAfterSet(model().sessionExercisesFor(bundle, session.id), entry.id);
@@ -4297,28 +4652,38 @@
     const type = model().trackingTypeOf(exercise);
     let nextSet = { ...set, is_done: done, completed_at: done ? nowIso() : null };
     if (done && model().isCardioType(type)) {
-      const timed = timerSeconds(cardioTimers[set.id]);
-      if (timed > 0) {
+      const timer = cardioTimers[set.id];
+      const timed = timerSeconds(timer);
+      if (timerWasUsed(timer) && timed > 0) {
         nextSet.duration_seconds = timed;
         nextSet.reps = Math.max(1, Math.round(timed / 60));
       }
-      if (cardioTimers[set.id]) cardioTimers[set.id] = { ...cardioTimers[set.id], running: false, elapsed: timed, startedAt: null };
+      if (timer) {
+        const elapsed = timerWasUsed(timer) ? timed : (model().durationSecondsOf(nextSet, type, entry?.count_unit) || 0);
+        cardioTimers[set.id] = { ...timer, running: false, elapsed, startedAt: null, held: false, used: timerWasUsed(timer) };
+      }
     }
     if (done && type === 'timed_hold') {
-      const timed = timerSeconds(holdTimers[set.id]);
-      if (timed > 0) {
+      const timer = holdTimers[set.id];
+      const timed = timerSeconds(timer);
+      if (timerWasUsed(timer) && timed > 0) {
         nextSet.duration_seconds = timed;
         nextSet.reps = timed;
       }
-      if (holdTimers[set.id]) holdTimers[set.id] = { ...holdTimers[set.id], running: false, elapsed: timed, startedAt: null };
+      if (timer) {
+        const elapsed = timerWasUsed(timer) ? timed : (model().durationSecondsOf(nextSet, type, entry?.count_unit) || 0);
+        holdTimers[set.id] = { ...timer, running: false, elapsed, startedAt: null, held: false, used: timerWasUsed(timer) };
+      }
     }
     const ops = [upsertOp('workout_sets', nextSet)];
     if (done && model().isCardioType(type) && session && !session.did_cardio) {
       ops.push(upsertOp('workout_sessions', { ...session, did_cardio: true, updated_at: nowIso() }));
     }
     mutate(ops);
-    const isSuperset = Boolean(entry && model().supersetKey(entry));
-    if (done && entry && !isSuperset) revealNextWork(entry.id);
+    const nowComplete = entry ? model().entryIsComplete(bundle, entry.id) : false;
+    if (done && entry && !nowComplete) scrollNextSetIntoView(entry.id);
+    if (done && entry && !wasComplete && nowComplete) scheduleExerciseListOpen(entry.id);
+    if (!done) clearListOpenTimer();
     if (!done && rest && entry) {
       const stillOpen = model().setsFor(bundle, entry.id).some((row) => !row.is_done);
       if (stillOpen && rest.label) {
@@ -4513,6 +4878,10 @@
       return;
     }
     mutate(ops);
+    try {
+      if (navigator.vibrate) navigator.vibrate([180, 60, 180, 60, 180, 60, 360]);
+    } catch (error) { /* vibration is optional */ }
+    playUrgentAlert();
     const next = model().nextPlanRoutine(bundle);
     selectedRoutineId = null;
     if (!skipRecap) {
@@ -4680,7 +5049,7 @@
       discardOldAndStart();
       return;
     }
-    if (act === 'focus-jump' || act === 'focus-up-next') {
+    if (act === 'focus-jump' || act === 'focus-up-next' || act === 'sticky-next') {
       clearAdvance();
       focusId = id;
       listOpen = false;
@@ -4815,27 +5184,27 @@
       const seeded = set && (model().isCardioType(type) || set.is_done)
         ? (model().durationSecondsOf(set, type, entry?.count_unit) || 0)
         : 0;
-      const current = bag[id] || { elapsed: seeded, running: false, startedAt: null };
-      bag[id] = { ...current, running: true, startedAt: Date.now(), held: false };
+      const current = bag[id] || { elapsed: seeded, running: false, startedAt: null, held: false, used: false };
+      bag[id] = { ...current, running: true, startedAt: Date.now(), held: false, used: true };
       persist();
       ensureTicks();
       paint();
     } else if (act === 'cardio-pause' || act === 'hold-pause') {
       const bag = act === 'cardio-pause' ? cardioTimers : holdTimers;
-      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
-      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null, held: false };
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null, held: false, used: false };
+      bag[id] = { elapsed: timerSeconds(current), running: false, startedAt: null, held: true, used: true };
       persist();
       paint();
     } else if (act === 'cardio-reset' || act === 'hold-reset') {
       const bag = act === 'cardio-reset' ? cardioTimers : holdTimers;
-      bag[id] = { elapsed: 0, running: false, startedAt: null, held: false };
+      bag[id] = { elapsed: 0, running: false, startedAt: null, held: false, used: false };
       persist();
       paint();
     } else if (act === 'cardio-finish' || act === 'hold-finish') {
       const bag = act === 'cardio-finish' ? cardioTimers : holdTimers;
-      const current = bag[id] || { elapsed: 0, running: false, startedAt: null };
+      const current = bag[id] || { elapsed: 0, running: false, startedAt: null, held: false, used: false };
       const seconds = timerSeconds(current);
-      bag[id] = { elapsed: seconds, running: false, startedAt: null, held: false };
+      bag[id] = { elapsed: seconds, running: false, startedAt: null, held: true, used: true };
       const set = (bundle.sets || []).find((row) => row.id === id);
       if (set) {
         const entry = (bundle.sessionExercises || []).find((row) => row.id === set.session_exercise_id);
@@ -5077,14 +5446,8 @@
       extraLog.query = event.target.value;
       extraLog.browseAll = true;
       const list = $('workout-extra-list');
-      if (list) {
-        paint();
-        const next = $('workout-extra-search');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(next.value.length, next.value.length);
-        }
-      } else paint();
+      if (list) list.replaceChildren(...extraRows());
+      else paint();
       return;
     }
     if (field === 'extra-note' && extraLog) {
@@ -5107,6 +5470,7 @@
     if (['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
       markTypedField(event.target.dataset.id, field);
       commitSet(event.target.dataset.id, { [field]: event.target.value });
+      if (field === 'minutes' || field === 'seconds') adoptTypedDuration(event.target.dataset.id);
     }
     if (field === 'session-note' || field === 'entry-note') {
       const table = field === 'session-note' ? 'workout_sessions' : 'workout_session_exercises';
@@ -5343,6 +5707,7 @@
       document.body.classList.add('wo-typing');
       const field = event.target.dataset?.field;
       if (!restoringFocus && field && ['weight', 'reps', 'rpe', 'seconds', 'minutes', 'speed', 'incline', 'level'].includes(field)) {
+        dismissRestFlash();
         try { event.target.select(); } catch (error) { /* some mobile keyboards skip select */ }
       }
     });
@@ -5395,6 +5760,12 @@
       if (done) goToNextOpenSet();
     });
     $('workout-rest-dismiss')?.addEventListener('click', () => { rest = null; persistRest(); paintRest(); });
+    $('workout-rest-flash')?.addEventListener('click', () => dismissRestFlash());
+    document.addEventListener('pointerdown', () => {
+      if (!soundOn()) return;
+      primeAudio();
+      playMissedRestChime();
+    }, { passive: true });
     $('workout-rest-mute')?.addEventListener('click', () => {
       const nextOn = !soundOn();
       try { localStorage.setItem(SOUND_KEY, nextOn ? 'on' : 'off'); } catch (error) { /* storage off */ }
@@ -5605,6 +5976,7 @@
     setSync('');
     $('workout-livebar')?.classList.add('is-hidden');
     $('workout-rest')?.classList.add('is-hidden');
+    hideRestFlash();
     $('workout-progress')?.classList.add('is-hidden');
     document.body.classList.remove('wo-typing', 'wo-sheet-open', 'wo-focus-session', 'wo-resting');
     document.documentElement.classList.remove('wo-focus-session');

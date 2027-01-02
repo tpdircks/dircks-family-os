@@ -1,5 +1,5 @@
 /* Service worker for the Workouts app only. Scope is /workouts/, so it does not control Life OS. */
-const VERSION = '20261223b';
+const VERSION = '20261230a';
 const CACHE = `workouts-app-${VERSION}`;
 const ASSETS = [
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   `../theme.js?v=${VERSION}`,
   `../workout-model.js?v=${VERSION}`,
   `../workout.js?v=${VERSION}`,
+  `../assets/workout-alert.wav?v=${VERSION}`,
   '../config.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js'
 ];

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '20261223b';
+  const VERSION = '20261230a';
   const config = window.FAMILY_OS_CONFIG;
   let client = null;
   let idleTimer = null;

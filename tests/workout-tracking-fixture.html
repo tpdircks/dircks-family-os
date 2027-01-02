@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tracking type fixture</title>
-  <link rel="stylesheet" href="../styles.css?v=20261220c">
-  <script src="../workout-model.js?v=20261220c"></script>
-  <script src="../workout.js?v=20261220c"></script>
+  <link rel="stylesheet" href="../styles.css?v=20261230a">
+  <script src="../workout-model.js?v=20261230a"></script>
+  <script src="../workout.js?v=20261230a"></script>
 </head>
 <body>
   <section id="panel-workouts" data-tab-panel="workouts">
@@ -188,6 +188,39 @@
       assert(document.querySelector('input[data-field="speed"]')?.value === '3', 'history shows cardio speed');
       assert(document.querySelector('input[data-field="incline"]')?.value === '2', 'history shows incline');
       assert(!viewText().includes('1 x 30 reps'), 'history does not show cardio as reps');
+
+      function typeField(name, value, fireInput) {
+        const input = document.querySelector(`input[data-field="${name}"]`);
+        input.focus();
+        input.value = value;
+        if (fireInput) input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+
+      paint('walk', { duration_seconds: 1500, speed_kph: model.speedToKph(3, 'en'), incline_pct: 2, reps: 25 }, 'minutes');
+      assert(document.querySelector('input[data-field="minutes"]')?.value === '25', 'incline walk starts from the prefilled duration');
+      typeField('minutes', '40', true);
+      document.querySelector('[data-act="set-done"][data-id="set-1"]')?.click();
+      assert(document.querySelector('input[data-field="minutes"]')?.value === '40', 'typed incline walk minutes stay after checking the set');
+      assert(document.querySelector('[data-act="set-done"][data-id="set-1"]')?.getAttribute('aria-pressed') === 'true', 'incline walk set is marked done after the typed duration is saved');
+
+      paint('walk', { duration_seconds: 1500, speed_kph: model.speedToKph(3, 'en'), incline_pct: 2, reps: 25 }, 'minutes');
+      typeField('minutes', '42', false);
+      document.querySelector('[data-act="set-done"][data-id="set-1"]')?.click();
+      assert(document.querySelector('input[data-field="minutes"]')?.value === '42', 'incline walk minutes typed without an input event still save on check');
+
+      paint('bench', { reps: 8, weight_kg: model.weightToKg(135, 'en') }, 'reps');
+      typeField('weight', '145', true);
+      typeField('reps', '10', true);
+      document.querySelector('[data-act="set-done"][data-id="set-1"]')?.click();
+      assert(document.querySelector('input[data-field="weight"]')?.value === '145', 'typed bench weight stays after checking without blurring');
+      assert(document.querySelector('input[data-field="reps"]')?.value === '10', 'typed bench reps stay after checking without blurring');
+
+      paint('bench', { reps: 8, weight_kg: model.weightToKg(135, 'en') }, 'reps');
+      typeField('weight', '155', false);
+      typeField('reps', '6', false);
+      document.querySelector('[data-act="set-done"][data-id="set-1"]')?.click();
+      assert(document.querySelector('input[data-field="weight"]')?.value === '155', 'bench weight typed without an input event still saves on check');
+      assert(document.querySelector('input[data-field="reps"]')?.value === '6', 'bench reps typed without an input event still save on check');
     } catch (error) {
       errors.push(error.message || String(error));
     }
